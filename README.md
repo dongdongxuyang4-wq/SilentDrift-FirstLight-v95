@@ -4,6 +4,8 @@
 
 `main` 分支根目录保存了与 `SilentDrift-FirstLight-v95-source.zip` 一致的 v95 源码快照，可直接查看、检索和比较。
 
+完整创作历史见 [《静默漂移》创造全史：从一句设想到 First Light v95](./创作过程.md)。
+
 ## 版本范围
 
 - 版本：v95
