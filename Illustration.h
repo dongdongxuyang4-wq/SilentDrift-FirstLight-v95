@@ -1,0 +1,2117 @@
+#pragma once
+#include "Render.h"
+#include "Climax.h"
+
+const V sketch=rgb(41,34,58),clear{-1,0,0};
+class Cutout {
+public:
+    Renderer& surface;
+    D2D1::Matrix3x2F root;
+    Cutout(Renderer& renderer,float x,float y,float size,bool mirror=false)
+        :surface(renderer),root(D2D1::Matrix3x2F::Scale(mirror?-size:size,size)*D2D1::Matrix3x2F::Translation(x,y)){base();}
+    ~Cutout(){surface.resetTransform();}
+    void base(){surface.transform(root);}
+    void p(const char* path,V fill,float edge=1.52f,V color=sketch,float alpha=1){
+        surface.shape(path,fill,color,edge*.71f,alpha);
+    }
+    void e(float x,float y,float w,float h,V fill,float a=1){surface.ellipse(x,y,w,h,fill,a);}
+};
+inline void drawArchiveKey(Renderer& r,float x,float y,float radius,float angle,V tint,float alpha=1.f){
+    const float dx=std::cos(angle)*radius,dy=std::sin(angle)*radius;
+    const float edge=std::max(1.3f,radius*.16f);
+    const V ink=rgb(40,31,52);
+    r.ellipse(x-dx*.52f,y-dy*.52f,radius*.42f,radius*.42f,tint,alpha*.19f);
+    r.circle(x-dx*.52f,y-dy*.52f,radius*.34f,ink,alpha);
+    r.circle(x-dx*.52f,y-dy*.52f,radius*.26f,tint,alpha,false);
+    const float fromX=x-dx*.21f,fromY=y-dy*.21f,toX=x+dx*.82f,toY=y+dy*.82f;
+    r.line(fromX,fromY,toX,toY,ink,alpha,edge*2.3f);
+    r.line(fromX,fromY,toX,toY,tint,alpha,edge);
+    for(float tooth:{.49f,.80f}){
+        const float tipX=x+dx*tooth,tipY=y+dy*tooth;
+        r.line(tipX,tipY,tipX-dy*.25f,tipY+dx*.25f,tint,alpha,edge);
+    }
+}
+inline void drawBladeMotion(Renderer& r,float x,float foot,float height,const BladeMotion& blade,bool mirror){
+    const float contact=blade.contact(),length=blade.length();
+    const float settle=contact+(length-contact)*.43f;
+    const float anticipation=smooth(blade.age/contact),recovery=smooth((blade.age-contact)/(length-contact));
+    const int frame=blade.age<contact?0:blade.age<settle?blade.phase:4;
+    const float lean=mix(-4.2f*anticipation,5.3f*(1.f-recovery),smooth((blade.age-contact+.025f)/.06f));
+    const float leanSide=mirror?-1.f:1.f;
+    const float bodyShift=leanSide*height*(.046f*recovery-.028f*anticipation);
+    r.sprite(Picture::BladePoses,frame,x+bodyShift,foot+height*.016f,height*(1+.023f*(1-recovery)),
+        mirror,lean*leanSide);
+}
+inline void drawDefenseMotion(Renderer& r,const Game& g,int frame,float x,float foot,float height,bool fullFx){
+    const float heading=g.riposte>0?g.defense.bearing:g.facing;
+    const bool mirror=std::sin(heading-g.yaw)<0;
+    const float span=height*1.11f;
+    const float base=foot+span*(frame>=3?.103f:.048f);
+    if(fullFx&&frame==4){
+        for(int n=2;n>=1;n--){
+            const V at=mix(g.s.at,g.defense.dashOrigin,n*.30f);
+            float gx,gy;
+            if(r.project(at,gx,gy))r.sprite(Picture::DefensePoses,4,gx,gy+span*.103f,span,mirror,0,.25f-n*.066f);
+        }
+    }
+    r.sprite(Picture::DefensePoses,frame,x,base,span,mirror);
+}
+inline void drawDefenseContact(Renderer& r,const Game& g,bool fullFx){
+    const bool parried=g.defense.parryAt>=g.defense.evadeAt;
+    const float elapsed=g.time-(parried?g.defense.parryAt:g.defense.evadeAt);
+    if(elapsed<0||elapsed>.22f)return;
+    // Live parries have a directional contact below. Keep the original pose
+    // accent for authored scenes and the independent perfect-dodge circle.
+    if(parried&&std::any_of(g.combatContacts.begin(),g.combatContacts.end(),[&](const CombatContact& mark){
+        return mark.kind==CombatKind::Parry&&mark.time==g.defense.parryAt;
+    }))return;
+    float x,y;
+    if(!r.project(g.defense.contact,x,y))return;
+    const float age=sat(elapsed/.22f),alpha=(1-age)*(1-age);
+    const V tint=parried?rgb(255,209,138):rgb(137,243,225);
+    const float size=std::max(12.f,r.height*.031f);
+    r.ellipse(x,y,size*mix(.34f,1.25f,age),size*mix(.34f,1.25f,age),tint,alpha*.31f);
+    const float radius=size*mix(.34f,1.05f,age);
+    if(parried){
+        const float edge=std::max(1.6f,size*.075f);
+        for(int pass=0;pass<2;pass++){
+            const V ink=pass?tint:rgb(24,28,36);
+            const float width=pass?edge:edge*2.f;
+            const float opacity=alpha*(pass?.96f:.58f);
+            r.line(x,y-radius,x+radius,y,ink,opacity,width);
+            r.line(x+radius,y,x,y+radius,ink,opacity,width);
+            r.line(x,y+radius,x-radius,y,ink,opacity,width);
+            r.line(x-radius,y,x,y-radius,ink,opacity,width);
+        }
+    }else{
+        r.circle(x,y,radius,tint,alpha*.89f,false);
+    }
+    if(fullFx)for(int i=0;i<7;i++){
+        const float angle=i*2*PI/7.f+(parried?.22f:PI*.2f);
+        const float dx=std::cos(angle),dy=std::sin(angle);
+        const float start=size*mix(.28f,.85f,age),end=start+size*(i%2?.60f:1.22f);
+        r.line(x+dx*start,y+dy*start,x+dx*end,y+dy*end,tint,alpha*.89f,i%2?1.4f:2.7f);
+    }
+}
+inline void drawClimaxMotion(Renderer& r,float time,bool fullFx){
+    const float width=float(r.width),height=float(r.height);
+    const auto shot=climaxShot(time);
+    const V warm=rgb(255,212,140),pale=rgb(224,223,250),cold=rgb(24,30,64);
+    const float strikeAge=time-ArchiveClashTime;
+    const float shock=strikeAge>=0?std::exp(-strikeAge*12.f):0.f;
+    const float shake=std::sin(strikeAge*90.f)*shock*width*.014f;
+    if(shot==ClimaxShot::Approach){
+        const float move=smooth((time-.47f)/1.61f);
+        r.painting(Picture::ClimaxApproach,1.035f+move*.061f,width*(.018f-move*.036f),height*.012f*move);
+        const float left=width*mix(.255f,.463f,move),right=width*mix(.76f,.569f,move);
+        const int frame=time<.65f?0:time<.92f?3:time<1.53f?4:2;
+        const float step=std::sin(time*16.f)*height*.012f*std::sin(move*PI);
+        const float base=height*.862f+step;
+        r.ellipse(left,base,height*.099f,height*.024f,cold,.50f);
+        r.ellipse(right,base,height*.105f,height*.024f,cold,.48f);
+        if(fullFx&&frame==4){
+            r.sprite(Picture::DefensePoses,4,left-width*.047f,base+height*.07f,height*.68f,false,-2.0f,.18f);
+            r.sprite(Picture::DefensePoses,4,left-width*.082f,base+height*.07f,height*.68f,false,-2.0f,.10f);
+        }
+        r.sprite(Picture::DefensePoses,frame,left,base+height*(frame>=3?.071f:.033f),height*.69f,false,0);
+        r.sprite(time<1.14f?Picture::ArchiveCaptain:Picture::ArchiveStrike,0,right,base,height*.69f,true,-3.f*move);
+    }else if(shot==ClimaxShot::Clash){
+        const float p=sat(strikeAge/(ArchiveRecoilTime-ArchiveClashTime));
+        r.painting(Picture::ClimaxClash,1.032f+.092f*smooth(p),shake+width*.017f*p,-height*.018f*p);
+    }else{
+        const float p=smooth((time-ArchiveRecoilTime)/(ArchiveClimaxDuration-ArchiveRecoilTime));
+        r.painting(Picture::ClimaxRecoil,1.042f+.063f*p,-width*.020f*p,height*.012f*(1-p));
+    }
+    const float centerX=width*.476f+shake,centerY=height*.350f;
+    if(strikeAge>=0&&strikeAge<1.56f){
+        const float stage=sat(strikeAge/1.56f),spread=smooth(stage);
+        const float rx=width*mix(.04f,.67f,spread),ry=height*mix(.064f,.51f,spread);
+        r.ellipse(centerX,centerY,rx,ry,warm,(1-stage)*.55f,false);
+        r.panel(0,0,width,height,warm,shock*.43f);
+        const int streaks=fullFx?19:7;
+        for(int i=0;i<streaks;i++){
+            const float a=i*2*PI/streaks+rand01(i+17)*.19f;
+            const float dx=std::cos(a),dy=std::sin(a);
+            const float size=height*mix(.039f,.33f,rand01(i*17+14));
+            const float next=1-stage;
+            r.line(centerX+dx*rx*.70f,centerY+dy*ry*.70f,
+                centerX+dx*(rx+size),centerY+dy*(ry+size*.62f),i%3==0?pale:warm,next*next*.83f,i%3==0?2.2f:1.1f);
+        }
+    }
+    const float age=std::max(0.f,time-ArchiveClashTime);
+    if(age>0.04f){
+        const int chips=fullFx?32:12;
+        for(int i=0;i<chips;i++){
+            const float a=rand01(i*19+86)*PI*2,speed=mix(.23f,.77f,rand01(i*31+71));
+            const float x=centerX+std::cos(a)*age*speed*width*.56f;
+            const float y=centerY+std::sin(a)*age*speed*height*.68f+age*age*height*.062f;
+            const float radius=mix(3.f,10.f,rand01(i+61))*height/760.f;
+            const float alpha=sat(1-age/(1.4f+rand01(i*7+19)*1.6f));
+            const float slant=std::cos(time*5.3f+i*.81f);
+            r.line(x-radius,y-slant*radius,x+radius,y+slant*radius,i%4==0?warm:pale,alpha*.78f,std::max(1.f,radius*.32f));
+        }
+    }
+    r.fade(0,height*.68f,width,height*.32f,rgb(12,17,34),0,.94f,false);
+    r.panel(0,0,width,height*.054f,rgb(10,13,28),.97f);
+    r.panel(0,height*.96f,width,height*.04f,rgb(10,13,28),.97f);
+    // Carry the contact light through the recoil cut while existing debris fades.
+    const float recoilAge=time-ArchiveRecoilTime;
+    if(strikeAge>=0){
+        const float afterglow=(1-smooth(recoilAge/.61f))*smooth(strikeAge/.08f);
+        r.ellipse(centerX,centerY,width*.055f,height*.021f,warm,afterglow*.14f);
+    }
+    const float opening=1-smooth(time/.32f),ending=smooth((time-(ArchiveClimaxDuration-.33f))/.33f);
+    if(opening+ending>0)r.panel(0,0,width,height,rgb(15,18,34),std::max(opening,ending));
+}
+inline V finishAxis(const ArchiveFinish& beat){
+    V axis=beat.captain-beat.origin;
+    axis.y=0;
+    return length(axis)>.05f?unit(axis):V{0,0,1};
+}
+struct ArchiveDecoration{float x,z,height;int cell;};
+inline constexpr ArchiveDecoration archiveDecorations[]={
+    {-8.8f,-19.f,5.5f,1},{9.1f,-18.3f,2.5f,2},{7.8f,-12.8f,4.4f,0},{-9.2f,-7.6f,2.7f,2},
+    {-16.0f,-2.8f,5.8f,1},{16.8f,1.9f,2.7f,2},{-10.1f,6.8f,3.5f,3},{13.8f,8.6f,5.2f,1},
+    {-20.6f,15.4f,4.2f,0},{17.3f,16.2f,2.4f,2},{-37.8f,19.4f,5.8f,1},{38.6f,24.8f,5.8f,1},
+    {21.7f,33.7f,4.4f,0},{-21.2f,32.9f,5.1f,1},{10.2f,36.5f,4.4f,3},{-13.2f,41.4f,3.4f,2},
+    {8.6f,46.6f,4.2f,0},{-7.8f,53.8f,4.7f,1},{8.9f,55.1f,4.7f,1},{-8.1f,64.6f,2.1f,2},
+    {12.3f,66.3f,5.6f,1},{-13.9f,73.8f,5.3f,1},{14.9f,75.3f,4.7f,3},
+    {-12.5f,82.1f,2.3f,2},{10.5f,84.7f,4.9f,1},{-7.2f,89.1f,3.1f,3}
+};
+inline void drawArchiveProp(Renderer& r,const ArchiveDecoration& prop,float x,float y,float size,float clock){
+    r.ellipse(x+size*.11f,y,size*.39f,size*.11f,rgb(27,25,60),.42f);
+    r.sprite(Picture::ArchiveProps,prop.cell,x,y,size,prop.x>0,
+             prop.cell==1?std::sin(clock*.74f+prop.z)*.52f:0);
+}
+inline void renderFinishArena(Renderer& r,const Game& game,const ArchiveFinish& beat,float time){
+    const V axis=finishAxis(beat),side{axis.z,0,-axis.x};
+    const float distance=horizontal(beat.origin,beat.captain);
+    const float lock=smooth((time-.69f)/1.83f);
+    const float strike=time-ArchiveFinishContact;
+    const float kick=strike>=0?std::sin(strike*68)*std::exp(-strike*11):0;
+    const float span=mix(std::max(6.15f,distance*.73f+2.1f),5.65f,lock);
+    const V target=mix(beat.origin,beat.captain,mix(.50f,.76f,lock))+V{0,1.65f,0};
+    const V camera=target+side*(span*1.48f)-axis*mix(1.f,2.2f,lock)+V{0,.29f+kick*.23f,0};
+    r.render(game,camera,target,game.time+time*.22f,false,false,true);
+}
+inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,bool fullFx){
+    const float w=float(r.width),h=float(r.height);
+    const V axis=finishAxis(beat);
+    const float age=time-ArchiveFinishContact;
+    const float attack=smooth((time-.19f)/.30f),recoil=smooth(age/.47f);
+    const float rest=smooth((age-.39f)/1.38f);
+    const bool echo=beat.source==FinishSource::Echo;
+    const bool sword=echo||beat.source==FinishSource::Blade;
+    const bool parry=beat.source==FinishSource::Parry;
+    const bool glyph=beat.source==FinishSource::Spell;
+    const V amber=rgb(255,201,118),cyan=rgb(141,239,250),lilac=rgb(196,171,255);
+    const V tint=echo||glyph?lilac:sword||parry?amber:cyan;
+    const float gap=horizontal(beat.origin,beat.captain);
+    const V attacker=beat.origin+axis*(sword?std::min(.49f,gap*.22f)*attack*(1.f-rest*.35f):0);
+    const V defender=beat.captain+axis*(recoil*.86f-rest*.24f);
+    const auto heightAt=[&](V pos,float& x,float& foot,float height=2.9f){
+        if(!r.project(pos,x,foot))return 0.f;
+        float topX,topY;
+        return r.project(pos+V{0,height,0},topX,topY)?std::max(0.f,foot-topY):0.f;
+    };
+    const V side{axis.z,0,-axis.x},focus=mix(beat.origin,beat.captain,.5f);
+    std::array<const ArchiveDecoration*,std::size(archiveDecorations)> backdrop{};
+    size_t visible=0;
+    for(const auto& prop:archiveDecorations){
+        const float depth=dot(V{prop.x,0,prop.z}-focus,side);
+        if(depth<-2.7f)backdrop[visible++]=&prop;
+    }
+    std::sort(backdrop.begin(),backdrop.begin()+visible,[&](const auto* a,const auto* b){
+        return a->x*side.x+a->z*side.z<b->x*side.x+b->z*side.z;
+    });
+    for(size_t i=0;i<visible;i++){
+        const auto& prop=*backdrop[i];
+        float x=0,y=0;
+        const float size=heightAt({prop.x,floorAt(4,prop.x,prop.z),prop.z},x,y,prop.height);
+        if(size>0)drawArchiveProp(r,prop,x,y,size,time);
+    }
+    float ax=0,ay=0,bx=0,by=0;
+    const float aSize=heightAt(attacker,ax,ay),bSize=heightAt(defender,bx,by);
+    r.panel(0,0,w,h,rgb(17,31,64),.19f+rest*.12f);
+    if(bSize>0)r.ellipse(bx,by,bSize*.31f,bSize*.071f,rgb(14,16,35),.55f);
+    if(aSize>0){
+        r.ellipse(ax,ay,aSize*.29f,aSize*.065f,rgb(14,16,35),echo?(1.f-rest)*.23f:.50f);
+        if(sword&&age<.67f){
+            BladeMotion motion{beat.combo,0,false};
+            motion.age=age<0?motion.contact()*attack:mix(motion.contact(),motion.length(),smooth(age/.66f));
+            if(echo){
+                const int frame=age<0?0:age<.31f?beat.combo:4;
+                r.sprite(Picture::BladePoses,frame,ax,ay+aSize*.025f,aSize,false,age<0?-4.f:4.f,.60f);
+            }else drawBladeMotion(r,ax,ay,aSize,motion,false);
+        }else if(parry&&age<.53f){
+            const int frame=age<0?0:age<.17f?1:2;
+            r.sprite(Picture::DefensePoses,frame,ax,ay+aSize*.058f,aSize*1.05f,false,-recoil*3.f);
+        }else{
+            r.sprite(Picture::Hero,!sword&&!parry&&age<.46f?4:0,ax,ay,aSize,false,-rest*3.f,echo?(1-rest)*.54f:1.f);
+        }
+    }
+    if(echo){
+        float x=0,y=0;
+        const float size=heightAt(beat.hero,x,y);
+        if(size>0&&std::abs(x-ax)>aSize*.22f)r.sprite(Picture::Hero,0,x,y,size,x>bx,0,.90f);
+    }
+    if(bSize>0){
+        if(age<.52f)r.sprite(age<0?Picture::ArchiveStrike:Picture::ArchiveCaptain,0,bx,
+            by+std::sin(recoil*PI)*bSize*.045f,bSize,true,mix(-attack*5.f,14.f*recoil,smooth((age+.07f)/.13f)));
+        else r.sprite(Picture::LastWatchLowered,0,bx,by,bSize*(.93f+std::sin(age*3.4f)*.008f),true,5.f*(1-rest));
+    }
+    if(aSize>0&&bSize>0&&age>-.22f&&age<.72f){
+        const float startY=ay-aSize*.57f,endY=by-bSize*.53f;
+        const float bloom=age>=0?std::exp(-age*9.f):0;
+        const float outgoing=smooth((age+.20f)/.20f);
+        const float decay=1-smooth(std::max(0.f,age)/.55f);
+        const float size=h*.069f;
+        if(!sword&&!parry){
+            const float endX=mix(ax,bx,outgoing),travelY=mix(startY,endY,outgoing);
+            if(glyph)for(int ring=0;ring<3;ring++){
+                const float reach=size*(.65f+ring*.45f)*(1+outgoing*.45f);
+                r.ellipse(endX,travelY,reach,reach*.51f,tint,decay*.71f,false);
+            }
+            r.line(ax,startY,endX,travelY,tint,decay*.88f,h*(glyph?.003f:.008f));
+            r.line(ax,startY,endX,travelY,rgb(239,254,255),decay*.85f,h*.002f);
+        }else if(sword||age>=0){
+            const float x=mix(ax,bx,.79f),y=mix(startY,endY,.76f);
+            const float swing=smooth((age+.14f)/.48f);
+            const float slant=beat.combo==1?.72f:beat.combo==2?-.64f:-1.21f;
+            float lastX=0,lastY=0;
+            const int segments=parry?23:17;
+            for(int i=0;i<=segments;i++){
+                const float arc=parry?i*2*PI/segments:-1.98f+i*2.56f/segments+swing*.91f;
+                const float dx=std::cos(arc)*size*(parry?1.33f:2.4f);
+                const float dy=std::sin(arc)*size*(parry?1.33f:1.04f);
+                const float px=x+dx*std::cos(slant)-dy*std::sin(slant),py=y+dx*std::sin(slant)+dy*std::cos(slant);
+                if(i)r.line(lastX,lastY,px,py,tint,decay*.92f,h*(parry?.004f:.007f));
+                lastX=px;lastY=py;
+            }
+        }
+        r.ellipse(bx,endY,size*(.45f+recoil),size*(.45f+recoil),tint,bloom*.34f,false);
+        if(age>=0)for(int i=0;i<(fullFx?20:7);i++){
+            const float angle=rand01(i*13+52)*2*PI;
+            const float speed=mix(1.4f,5.6f,rand01(i*11+28))*size;
+            const float x=bx+std::cos(angle)*age*speed,y=endY+std::sin(angle)*age*speed+age*age*size*2.2f;
+            const float tail=size*.20f*(1-recoil*.6f);
+            r.line(x-std::cos(angle)*tail,y-std::sin(angle)*tail,x,y,tint,decay*.94f,h*.0026f);
+        }
+        r.panel(0,0,w,h,tint,bloom*(fullFx?.20f:.085f));
+    }
+}
+inline void contactShadow(Renderer& r,float x,float foot,float height,float strength=1.f,float lift=0.f){
+    const V tone=rgb(24,29,48);
+    const float width=height*(.154f+.042f*lift),depth=height*(.044f+.017f*lift);
+    const float fade=strength*(1-.61f*lift);
+    r.ellipse(x,foot+height*.007f,width*1.27f,depth*1.31f,tone,fade*.23f);
+    r.ellipse(x,foot+height*.006f,width,depth,tone,fade*.39f);
+}
+inline void person2D(Renderer& r,float x,float foot,float pixelsPerUnit,int style,float clock,float gait,float pose,
+                     bool reverse,bool mirror,bool glide,bool climb,float opacity=1.f,bool shadow=true){
+    float height=castHeight(pixelsPerUnit,style);
+    if(shadow&&!glide&&!climb)contactShadow(r,x,foot,height,opacity);
+    float stride=std::sin(gait);
+    const bool walking=gait!=0;
+    float breathing=std::sin(clock*2*PI/2.5f)*.0077f;
+    float swing=walking?stride*1.9f:breathing*29;
+    float y=foot-(walking?std::abs(stride)*height*.021f:0.f);
+    height*=1+breathing;
+    if(style==0){
+        if(!glide&&(climb||(walking&&!reverse&&pose<=0))){
+            r.sprite(Picture::ExpeditionHero,climb?2:0,x,y,height*(climb?1.09f:.94f),mirror,swing,opacity);
+            return;
+        }
+        int frame=reverse?1:0;
+        if(walking)frame=reverse?(stride>0?2:3):0;
+        if(climb){frame=stride>=0?2:3;swing=reverse?2.f:-3.f;}
+        if(pose>0) {frame=4;swing=-5.f+(1-pose/.30f)*10;}
+        if(glide){frame=5; height*=1.12f; y+=height*.03f;swing=stride*3.3f;}
+        r.sprite(Picture::Hero,frame,x,y,height,mirror,swing,opacity);
+        return;
+    }
+    if(style==1){
+        // Shore encounters, station previews, map cast and archive companion.
+        const Picture linSheet=reverse?(mirror?Picture::PearlBackLeft:Picture::PearlBackRight):
+            (mirror?Picture::PearlFrontRight:Picture::PearlFront);
+        const int linStep=walking?1+(int(std::floor(std::abs(gait)*2.f/PI))%4):0;
+        r.sprite(linSheet,linStep,x,foot,height,false,walking?0.f:swing,opacity);
+        return;
+    }
+    const float castFoot=(glide||climb)?y:foot;
+    if(style==8){r.sprite(Picture::Extra,0,x,castFoot,height,mirror,swing,opacity);return;}
+    const int cell=style==9?8:style;
+    r.sprite(Picture::Cast,cell,x,castFoot,height,mirror,swing,opacity);
+}
+inline void station2D(Renderer& r,float x,float y,float size,V signal,bool gate){
+    if(gate){
+        Cutout d(r,x,y-95*size,size);
+        d.p("M -64 99 L -64 26 L -52 15 L 54 15 L 65 26 L 65 100 L 52 108 L -53 107 Z",rgb(73,99,121),2.25f);
+        d.p("M -50 97 L -50 29 L -12 31 L -4 42 L -4 92 L -14 100 Z M 7 42 L 14 31 L 49 30 L 49 96 L 11 102 L 7 95 Z",rgb(108,135,144),1.7f);
+        d.p("M 0 28 L 0 96 M -38 51 L -19 64 M 22 64 L 38 51",clear,3.1f,signal);
+        d.e(0,55,14,9,signal,.15f);
+    }else{
+        r.sprite(Picture::Scenery,7,x,y,size*48);
+        r.ellipse(x,y-size*30,size*13,size*6,signal,.32f);
+    }
+}
+inline void drawDawnWatchPavilion(Renderer& r,float x,float y,float pix,int choice,float clock){
+    const V ink=rgb(27,35,60),steel=rgb(87,109,143),light=rgb(157,180,201);
+    const V tint=choice==2?dawnAllocationTint(choice):rgb(226,166,113);
+    const float glow=choice==2?.85f+.13f*std::sin(clock*2.1f):.30f;
+    r.ellipse(x,y,pix*3.04f,pix*.45f,ink,.47f);
+    Cutout d(r,x,y,pix*.060f);
+    d.p("M -43 -4 L 40 -4 L 47 4 L -49 4 Z",rgb(55,66,94),1.5f,ink);
+    d.p("M -38 -5 L -38 -45 L 33 -52 L 39 -42 L 38 -5 Z",rgb(52,65,96),2.1f,ink);
+    d.p("M -29 -8 L -29 -39 L 25 -44 L 27 -8 Z",rgb(28,45,73),1.65f,ink);
+    d.p("M -12 -7 L -12 -33 L 20 -36 L 22 -9 Z",rgb(12,30,52),1.2f,steel);
+    d.p("M -41 -48 L -34 -58 L 31 -63 L 47 -50 L 37 -43 Z",rgb(107,124,160),2.3f,ink);
+    d.p("M -41 -48 L 47 -50 L 37 -43 L -41 -43 Z",rgb(56,73,104),1.65f,ink);
+    d.p("M -36 -52 L 29 -58 L 39 -52",clear,1.25f,light);
+    d.p("M -36 -43 L -31 -43 L -31 -4 L -36 -4 Z M 31 -44 L 36 -44 L 36 -4 L 31 -4 Z",steel,1.5f,ink);
+    d.p("M -41 -17 L -22 -18 L -22 -13 L -41 -12 Z",steel,1.3f,ink);
+    d.p("M -23 -34 L -23 -27 L -16 -28 L -16 -35 Z",light,1.2f,ink);
+    d.p("M 16 -62 L 16 -76 L 22 -79 M 11 -73 L 20 -73",clear,1.8f,ink);
+    d.e(22,-79,7,4,tint,glow*.29f);
+    d.e(22,-79,2,1.6f,tint,glow);
+    for(int row=0;row<2;row++)for(int n=0;n<9;n++){
+        d.e(-8+n*3.f,-30+row*4.f-n*.20f,1.f,.81f,tint,glow);
+    }
+    d.p("M -9 -21 L -4 -21 L -1 -23 L 4 -21 L 8 -19 L 11 -22 L 17 -22",clear,1.55f,tint,glow);
+}
+inline bool canvasPoint(Renderer& r,V at,float& x,float& y,float& pixels){
+    float x2,y2;
+    if(!r.project(at,x,y)||!r.project(at+V{0,1,0},x2,y2))return false;
+    pixels=std::max(.5f,y-y2);
+    return true;
+}
+inline void spellStroke(Renderer& r,V origin,float radius,int count,V shade,float opacity,bool ticks,int groundChapter=0){
+    float prevX=0,prevY=0;bool prev=false;
+    for(int i=0;i<=count;i++){
+        float a=2*PI*i/count;
+        float x,y;
+        const V radial{std::sin(a),0,std::cos(a)};
+        auto point=[&](float distance,float lift){
+            V p=origin+radial*distance;
+            p.y=(groundChapter?floorAt(groundChapter,p.x,p.z):origin.y)+lift;
+            return p;
+        };
+        bool found=r.project(point(radius,.055f),x,y);
+        if(prev&&found){
+            r.line(prevX,prevY,x,y,shade,opacity*.17f,8);
+            r.line(prevX,prevY,x,y,shade,opacity,2.1f);
+        }
+        if(ticks&&found&&i%3==0){
+            float tx,ty;
+            if(r.project(point(radius*.86f,.06f),tx,ty))
+                r.line(x,y,tx,ty,shade,opacity,1.45f);
+        }
+        prev=found;
+        if(found){prevX=x;prevY=y;}
+    }
+}
+inline void prismBeam(Renderer& r,V origin,float bearing,V tint,float opacity,bool fired,bool dashed){
+    const V aim{std::sin(bearing),0,std::cos(bearing)},right{aim.z,0,-aim.x};
+    auto mark=[&](float forward,float crosswise,float& x,float& y){
+        const V p=origin+aim*forward+right*crosswise;
+        return r.project({p.x,floorAt(3,p.x,p.z)+.10f,p.z},x,y);
+    };
+    const int steps=int(std::ceil(DawnScanReach));
+    const float edgeWidth=fired?6.f:2.4f;
+    for(float flank:{-DawnScanHalfWidth,DawnScanHalfWidth}){
+        float lastX=0,lastY=0;bool previous=false;
+        for(int i=0;i<=steps;i++){
+            const float forward=i==steps?DawnScanReach:float(i);
+            float x,y;bool visible=mark(forward,flank,x,y);
+            if(visible&&previous&&(!dashed||fired||i%2||i==steps))
+                r.line(lastX,lastY,x,y,tint,opacity,edgeWidth);
+            previous=visible;if(visible){lastX=x;lastY=y;}
+        }
+    }
+    for(int i=0;i<=steps;i++){
+        const bool edge=i==0||i==steps;
+        if(!edge&&dashed&&!fired&&i%3!=1)continue;
+        const float forward=i==steps?DawnScanReach:float(i);
+        float a,b,c,d;
+        if(mark(forward,-DawnScanHalfWidth,a,b)&&mark(forward,DawnScanHalfWidth,c,d))
+            r.line(a,b,c,d,tint,edge?opacity:opacity*(fired?.42f:.29f),edge?edgeWidth:(fired?11.f:2.f));
+    }
+}
+inline void regulatorMarks(Renderer& r,V at,float angle,int pattern,V tint,float alpha,bool fired){
+    if(pattern==DawnRing){
+        spellStroke(r,at,DawnRingOuter,56,tint,alpha,true,3);
+        spellStroke(r,at,DawnRingInner,26,rgb(116,236,219),alpha,false,3);
+        return;
+    }
+    const auto lanes=dawnScanLayout(pattern);
+    for(int lane=0;lane<lanes.count;lane++)
+        prismBeam(r,at,angle+lanes.headings[lane],tint,alpha,fired,pattern==DawnReturnScan);
+}
+
+inline void drawRegulatorBody(Renderer& r,float x,float y,float pix,float clock,bool overload,float charge,float opacity=1.f){
+    const float height=pix*(overload?4.77f:4.50f),bob=std::sin(clock*3.1f)*pix*.11f;
+    r.ellipse(x,y,pix*1.22f,pix*.34f,rgb(24,26,62),.55f*opacity);
+    const float sway=std::sin(clock*(overload?3.15f:2.f))*(overload?3.f:2.f);
+    r.sprite(overload?Picture::RegulatorOverload:Picture::DawnProps,overload?0:5,x,y-pix*.44f+bob,
+        height,false,sway,opacity);
+    if(charge>0)r.ellipse(x,y-height*.66f,pix*.95f,pix*.52f,rgb(255,170,141),.27f*opacity);
+}
+inline void captainMarks(Renderer& r,V at,float angle,int pattern,V tint,float alpha,bool fired){
+    const float outside=pattern==4?5.7f:pattern==5?10.5f:8.8f;
+    const float inside=pattern==6?2.5f:0.f;
+    auto point=[&](float a,float radius,float& x,float& y){
+        V p=at+V{std::sin(angle+a)*radius,0,std::cos(angle+a)*radius};
+        return r.project({p.x,floorAt(4,p.x,p.z)+.10f,p.z},x,y);
+    };
+    auto sector=[&](float start,float end){
+        const int count=26;
+        for(int i=1;i<=count;i++){
+            const float a=mix(start,end,float(i-1)/count),b=mix(start,end,float(i)/count);
+            for(float radius:{inside,outside}){
+                if(radius==0)continue;
+                float x,y,xx,yy;
+                if(point(a,radius,x,y)&&point(b,radius,xx,yy)){
+                    r.line(x,y,xx,yy,tint,alpha*.24f,fired?17.f:8.f);
+                    r.line(x,y,xx,yy,tint,alpha,fired?5.f:2.f);
+                }
+            }
+        }
+        if(pattern!=4)for(float a:{start,end}){
+            float x,y,xx,yy;
+            if(point(a,inside,x,y)&&point(a,outside,xx,yy))r.line(x,y,xx,yy,tint,alpha,fired?7.f:2.4f);
+        }
+    };
+    if(pattern==4)sector(-PI,PI);
+    else if(pattern==5)sector(-.37f,.37f);
+    else {sector(-2.74f,-.31f);sector(.31f,2.74f);}
+}
+inline void bridgeMarks(Renderer& r,V origin,float bearing,int pattern,bool echo,V tint,float alpha){
+    const V north{std::sin(bearing),0,std::cos(bearing)},east{north.z,0,-north.x};
+    const auto edge=[&](V from,V to,float opacity){
+        float x,y,xx,yy;
+        if(r.project(from+V{0,.12f,0},x,y)&&r.project(to+V{0,.12f,0},xx,yy)){
+            r.line(x,y,xx,yy,tint,alpha*opacity*.19f,4.8f);
+            r.line(x,y,xx,yy,tint,alpha*opacity,2.0f);
+        }
+    };
+    if(pattern==BridgeLunge){
+        // bridgeThreat includes a short strip behind the attack origin.
+        const V start=origin-north*.30f,endpoint=origin+north*BridgeLungeRange;
+        for(float side:{-BridgeLungeWidth,BridgeLungeWidth})edge(start+east*side,endpoint+east*side,1);
+        edge(start-east*BridgeLungeWidth,start+east*BridgeLungeWidth,.92f);
+        edge(endpoint-east*BridgeLungeWidth,endpoint+east*BridgeLungeWidth,.92f);
+        for(float gap:{2.25f,4.75f,7.25f}){
+            const V tip=origin+north*gap;
+            for(float side:{-.65f,.65f})edge(tip-north*.54f+east*side,tip,.78f);
+        }
+        return;
+    }
+    const float radius=echo?BridgeEchoRange:BridgeSweepRange,angle=echo?BridgeEchoArc:BridgeSweepArc;
+    const auto point=[&](float offset,float distance){
+        return origin+V{std::sin(bearing+offset)*distance,0,std::cos(bearing+offset)*distance};
+    };
+    // The inner disk in bridgeThreat applies at every bearing.
+    constexpr float inner=.25f;
+    for(float side:{-angle,angle})edge(point(side,inner),point(side,radius),.66f);
+    for(int i=0;i<12;i++){
+        const float a=mix(angle,2*PI-angle,i/12.f),b=mix(angle,2*PI-angle,(i+1)/12.f);
+        edge(point(a,inner),point(b,inner),.66f);
+    }
+    for(int i=0;i<18;i++){
+        if(echo&&i%3==1)continue;
+        const V from=point(mix(-angle,angle,i/18.f),radius),to=point(mix(-angle,angle,(i+1)/18.f),radius);
+        edge(from,to,.96f);
+    }
+}
+enum class WarningShape{Thrust,Sweep,Echo};
+
+inline void warningSymbol(Renderer& r,float x,float y,float size,WarningShape shape,float alpha=1){
+    const V light=rgb(251,249,230),dark=rgb(16,24,43);
+    const V rim=shape==WarningShape::Echo?rgb(151,216,255):
+        (shape==WarningShape::Thrust?rgb(255,146,132):rgb(226,193,255));
+    r.ellipse(x,y,size*1.13f,size*1.13f,dark,alpha*.98f);
+    r.ellipse(x,y,size*1.08f,size*1.08f,rim,alpha*.90f,false);
+    const float weight=std::max(2.f,size*.15f);
+    const auto stroke=[&](float ax,float ay,float bx,float by){
+        r.line(x+ax*size,y+ay*size,x+bx*size,y+by*size,light,alpha,weight);
+    };
+    if(shape==WarningShape::Thrust){
+        stroke(0,-.69f,-.59f,.48f);
+        stroke(-.59f,.48f,.59f,.48f);
+        stroke(.59f,.48f,0,-.69f);
+    }else if(shape==WarningShape::Echo){
+        r.ellipse(x,y,size*.65f,size*.65f,light,alpha,false);
+        stroke(0,0,0,-.42f);
+        stroke(0,0,.36f,.16f);
+    }else{
+        for(float base:{.03f,.49f})for(int i=0;i<8;i++){
+            const float a=mix(-.98f,.98f,i/8.f),b=mix(-.98f,.98f,(i+1)/8.f);
+            stroke(.86f*std::sin(a),base-.53f*std::cos(a),.86f*std::sin(b),base-.53f*std::cos(b));
+        }
+    }
+}
+inline void warningAt(Renderer& r,V origin,float bearing,float advance,WarningShape shape,float alpha){
+    const V point=origin+V{std::sin(bearing)*advance,.16f,std::cos(bearing)*advance};
+    float x,y;
+    if(r.project(point,x,y))warningSymbol(r,x,y,std::clamp(r.height*.017f,10.f,20.f),shape,alpha);
+}
+inline void drawCombatContacts(Renderer& r,const Game& g,bool fullFx){
+    for(const auto& mark:g.combatContacts){
+        const float left=mark.remaining(g.time);
+        if(!mark.serial||left<=0.f||g.time<mark.time)continue;
+        float x,y,pixels;
+        if(!canvasPoint(r,mark.at,x,y,pixels)||x<0.f||y<0.f||x>=float(r.width)||y>=float(r.height))continue;
+        float tipX,tipY;
+        float dx=0.f,dy=0.f;
+        if(r.project(mark.at+mark.direction*.45f,tipX,tipY)){dx=tipX-x;dy=tipY-y;}
+        const float projected=std::hypot(dx,dy);
+        if(projected>.5f){dx/=projected;dy/=projected;}
+        else{
+            dx=mark.direction.x*std::cos(g.yaw)-mark.direction.z*std::sin(g.yaw);
+            dy=-mark.direction.x*std::sin(g.yaw)-mark.direction.z*std::cos(g.yaw);
+        }
+        const float age=sat(1.f-left/mark.duration);
+        const float spread=1.f-(1.f-age)*(1.f-age);
+        const float opacity=1.f-smooth((age-.16f)/.84f);
+        const bool ally=mark.source==CombatSource::Support;
+        const float radius=std::clamp(pixels*.28f,8.f,std::max(9.f,float(r.height)*.039f))*(ally?.76f:1.f);
+        const float weight=std::clamp(radius*.105f,1.35f,3.15f);
+        const V shieldTint=rgb(132,247,212),amber=rgb(255,210,121),ice=rgb(194,181,255);
+        // Local u follows the projected strike. Local v crosses the contact plane.
+        const auto stroke=[&](float u,float v,float endU,float endV,V tone,float width=1.f){
+            const float ax=x+radius*(u*dx-v*dy),ay=y+radius*(u*dy+v*dx);
+            const float bx=x+radius*(endU*dx-endV*dy),by=y+radius*(endU*dy+endV*dx);
+            const float lineWeight=weight*width;
+            r.line(ax,ay,bx,by,rgb(22,30,47),opacity*.64f,lineWeight+1.7f);
+            r.line(ax,ay,bx,by,tone,opacity,lineWeight);
+        };
+        const float reach=.54f+.56f*spread;
+        switch(mark.kind){
+        case CombatKind::Miss:{
+            // Two separating wisps stay at the blade tip. No impact star or flash.
+            const float lead=.51f*spread;
+            for(float side:{-1.f,1.f}){
+                const float gap=side*(.14f+.21f*spread);
+                stroke(lead-.67f,gap*1.38f,lead,gap,rgb(158,187,201),.65f);
+            }
+            break;
+        }
+        case CombatKind::Hit:{
+            const V accent=ally?shieldTint:mark.source==CombatSource::Echo?ice:
+                mark.source==CombatSource::Pulse?rgb(126,224,255):amber;
+            if(ally){
+                for(float side:{-1.f,1.f})stroke(-reach,side*.23f,.28f,side*.08f,accent);
+            }else{
+                stroke(-.53f,.19f,reach,-.43f,accent,1.19f);
+                stroke(-.14f,-reach*.64f,.19f,reach*.77f,rgb(255,245,198),.93f);
+                if(fullFx)stroke(.21f,.10f,reach*.72f,.42f,accent,.73f);
+            }
+            break;
+        }
+        case CombatKind::Blocked:
+            for(float side:{-1.f,1.f}){
+                stroke(-.14f,0.f,-.07f,side*.56f,ice,1.25f);
+                stroke(-.07f,side*.56f,.27f,side*.92f,ice);
+                stroke(-.33f-.22f*spread,side*.22f,-reach,side*.6f,rgb(165,203,255),.82f);
+            }
+            break;
+        case CombatKind::Parry:
+            for(float side:{-1.f,1.f}){
+                stroke(-reach,0.f,0.f,side*reach*.76f,amber,1.22f);
+                stroke(0.f,side*reach*.76f,reach,0.f,amber,1.22f);
+                if(fullFx)stroke(-reach*.68f,side*.44f,-reach*1.44f,side*.86f,amber,.74f);
+            }
+            stroke(-reach*.75f,0.f,.26f,0.f,rgb(255,248,205),1.31f);
+            break;
+        case CombatKind::Absorb:{
+            const float flex=.18f*std::sin(age*PI);
+            for(float side:{-1.f,1.f}){
+                stroke(flex,0.f,.13f+flex*.44f,side*.55f,shieldTint,1.21f);
+                stroke(.13f+flex*.44f,side*.55f,.56f,side*.94f,shieldTint);
+                stroke(-.36f+flex,0.f,-.17f,side*.62f,rgb(164,224,249),.81f);
+            }
+            break;
+        }
+        case CombatKind::Wound:{
+            const V coral=rgb(255,117,97);
+            stroke(-.64f+.43f*spread,.14f,.22f,-.14f,coral,1.32f);
+            stroke(.22f,-.14f,.13f,.17f,coral,1.32f);
+            stroke(.13f,.17f,reach,-.04f,coral,1.32f);
+            for(float side:{-1.f,1.f}){
+                stroke(reach-.44f,side*.29f,reach,-.04f,rgb(255,189,139),.91f);
+                if(mark.shield>0.f)stroke(-.19f,side*reach*.57f,.16f,side*reach,shieldTint,.94f);
+            }
+            break;
+        }
+        }
+        mark.drawPass=g.combatDrawPass;mark.drawSerial=mark.serial;
+        mark.drawX=x;mark.drawY=y;mark.drawDX=dx;mark.drawDY=dy;
+    }
+}
+inline void combat2D(Renderer& r,const Game& g,bool fullFx){
+    if(g.bridge.echoTimer>0&&g.clearPath(g.bridge.echoOrigin,g.s.at)){
+        const float beat=sat(1-g.bridge.echoTimer/BridgeEchoTime);
+        bridgeMarks(r,g.bridge.echoOrigin,g.bridge.echoBearing,BridgeSweep,true,rgb(151,216,255),.47f+beat*.43f);
+        warningAt(r,g.bridge.echoOrigin,g.bridge.echoBearing,BridgeEchoRange*.79f,WarningShape::Echo,.72f+beat*.28f);
+    }
+    for(const auto& e:g.enemies)if(e.hp>0&&e.charge>0&&e.stun<=0.f&&!g.shipGuardBehindDoor(e)&&
+                                  g.clearPath(e.at,g.s.at)){
+        if(e.echoWindup)warningAt(r,e.at,e.yaw,1.75f,WarningShape::Echo,.94f);
+        if(e.id==BridgeGuardId){
+            const bool ready=e.charge<=.20f;
+            bridgeMarks(r,e.at,e.attackBearing,e.pattern,false,ready?rgb(255,226,134):rgb(248,129,119),ready?1.f:.71f);
+            const bool thrust=e.pattern==BridgeLunge;
+            warningAt(r,e.at,e.attackBearing,thrust?BridgeLungeRange*.64f:BridgeSweepRange*.65f,
+                thrust?WarningShape::Thrust:WarningShape::Sweep,.96f);
+        }else if(e.id==RiftKeeperId&&!e.clockRing){
+            const V tint=e.charge<.23f?rgb(255,210,112):rgb(239,143,126);
+            float px=0,py=0;bool prior=false;
+            for(int i=0;i<=24;i++){
+                const float a=e.attackBearing+mix(-.95f,.95f,i/24.f);
+                const float x=e.at.x+std::sin(a)*RiftSweepReach,z=e.at.z+std::cos(a)*RiftSweepReach;
+                float sx,sy;const bool visible=r.project({x,surface(x,z)+.15f,z},sx,sy);
+                if(visible&&prior)r.line(px,py,sx,sy,tint,.87f,2.3f);
+                if(visible&&(i==0||i==24)){
+                    float cx,cy;if(r.project(e.at+V{0,.12f,0},cx,cy))r.line(cx,cy,sx,sy,tint,.67f,1.6f);
+                }
+                if(visible){px=sx;py=sy;}prior=visible;
+            }
+        }else if(e.id==DefenseDummyId){
+            const bool ready=e.charge<=(e.clockRing?.145f:.26f);
+            const V tint=ready?rgb(255,219,133):rgb(213,140,244);
+            const float outer=e.clockRing?8.25f:3.23f;
+            const float inner=e.clockRing?1.84f:.92f;
+            spellStroke(r,e.at,outer,40,tint,ready?.97f:.64f,true);
+            spellStroke(r,e.at,mix(inner,outer,sat(e.charge/e.warning)),32,tint,ready?.97f:.58f,false);
+            if(e.clockRing)spellStroke(r,e.at,inner,22,rgb(133,231,212),.60f,true);
+        }else if(e.id==CaptainId){
+            const bool parry=e.pattern==4&&e.charge<=.23f;
+            captainMarks(r,e.at,e.attackBearing,e.pattern,parry?rgb(255,225,138):rgb(247,130,171),parry?1.f:.68f,false);
+            warningAt(r,e.at,e.attackBearing,3.f,e.pattern==5?WarningShape::Thrust:WarningShape::Sweep,.93f);
+        }else if(e.id==RegulatorId){
+            const float glow=.52f+.40f*(1-sat(e.charge/e.warning));
+            regulatorMarks(r,e.at,e.attackBearing,e.pattern,rgb(255,168,112),glow,false);
+            warningAt(r,e.at,e.attackBearing,e.pattern==DawnRing?5.f:7.f,
+                e.pattern==DawnRing?WarningShape::Sweep:WarningShape::Thrust,.92f);
+            if(e.pattern==DawnTripleScan)
+                regulatorMarks(r,e.at,e.attackBearing,DawnReturnScan,rgb(131,214,255),.51f,false);
+        }else if(e.clockRing){
+            spellStroke(r,e.at,8.25f,64,rgb(249,117,133),.91f,true);
+            spellStroke(r,e.at,2.05f,32,rgb(132,231,207),.95f,false);
+            spellStroke(r,e.at,mix(8.25f,2.05f,sat(e.charge/1.24f)),48,rgb(239,128,146),.68f,false);
+        }else if(e.echoWindup){
+            // Echo lures lock the facing, but point-blank contact still hits from behind.
+            constexpr float halfArc=1.12f, contact=.24f, reach=2.73f+.5f;
+            const V tint=rgb(235,123,124);
+            float px=0,py=0;bool prior=false;
+            const auto mark=[&](float offset,float radius){
+                const float a=e.yaw+offset;
+                float x,y;
+                const bool visible=r.project(e.at+V{std::sin(a)*radius,.055f,std::cos(a)*radius},x,y);
+                if(visible&&prior){
+                    r.line(px,py,x,y,tint,.15f,8);
+                    r.line(px,py,x,y,tint,.89f,2.1f);
+                }
+                if(visible){px=x;py=y;}
+                prior=visible;
+            };
+            mark(-halfArc,contact);
+            for(int i=0;i<=20;i++)mark(mix(-halfArc,halfArc,i/20.f),reach);
+            for(int i=0;i<=10;i++)mark(mix(halfArc,2*PI-halfArc,i/10.f),contact);
+        }else spellStroke(r,e.at,e.boss?4.55f:3.23f,32,rgb(235,123,124),.89f,false);
+    }
+    if(g.s.chapter==3&&g.regulator.echoTimer>0&&g.clearPath(g.regulator.echoOrigin,g.s.at)){
+        regulatorMarks(r,g.regulator.echoOrigin,g.regulator.echoBearing,DawnReturnScan,rgb(131,214,255),
+            .89f+.11f*std::sin(g.regulator.echoTimer*27.f),false);
+        spellStroke(r,g.regulator.echoOrigin,.82f,18,rgb(152,227,255),.81f,true);
+        warningAt(r,g.regulator.echoOrigin,g.regulator.echoBearing,5.f,WarningShape::Echo,.96f);
+    }
+    for(auto c:g.slashes){
+        if(c.phase==21||c.phase==22||c.phase==24){
+            const bool echo=c.phase==24;
+            bridgeMarks(r,c.at,c.yaw,c.phase==22?BridgeLunge:BridgeSweep,echo,
+                echo?rgb(156,226,255):rgb(254,213,145),sat(c.life/.42f));
+            continue;
+        }
+        if(c.phase>=17){
+            captainMarks(r,c.at,c.yaw,c.phase-13,rgb(255,189,127),sat(c.life/.49f),true);
+            continue;
+        }
+        if(c.phase>=10){
+            regulatorMarks(r,c.at,c.yaw,c.phase-9,c.phase==9+DawnReturnScan?rgb(155,233,255):rgb(255,182,141),
+                sat(c.life/.55f),true);
+            continue;
+        }
+        if(c.phase==6){
+            float phase=1-c.life/.85f,radius=1.0f+7.8f*smooth(phase*1.4f);
+            V gold=rgb(247,184,93);float visible=sat(c.life*2.35f);
+            spellStroke(r,c.at,radius,54,gold,visible,true);
+            spellStroke(r,c.at,radius*.73f,36,rgb(255,231,149),visible*.9f,false);
+            continue;
+        }
+        if(c.phase==5){spellStroke(r,c.at+V{0,.52f,0},1.55f,26,rgb(126,226,198),c.life/.30f,false);continue;}
+        if(c.phase==8||c.phase==9){
+            const bool hostile=c.phase==8;
+            float elapsed=1.f-c.life/(hostile?.62f:.43f);
+            const V tint=hostile?rgb(255,114,138):rgb(137,248,222);
+            const float radius=mix(hostile?2.05f:.6f,hostile?8.25f:4.7f,smooth(elapsed));
+            spellStroke(r,c.at+V{0,.15f,0},radius,48,tint,1-elapsed,true);
+            if(fullFx){
+                spellStroke(r,c.at+V{0,.24f,0},radius*.88f,40,tint,(1-elapsed)*.48f,false);
+            }
+            continue;
+        }
+        float phase=1-c.life/.30f;
+        float angle=c.yaw+(c.phase==2?-1.f:1.f)*(phase-.48f)*1.77f;
+        const float rad=c.phase==3?3.7f:2.75f;
+        V glow=c.phase==7?rgb(188,158,255):c.phase==4?rgb(249,121,111):c.phase==3?rgb(245,191,111):rgb(131,234,222);
+        float oldX=0,oldY=0;bool prior=false;
+        for(int i=0;i<=20;i++){
+            float t=i/20.f,a=angle+(t-.5f)*2.48f,localRad=rad+std::sin(t*PI)*.26f;
+            float x,y;
+            bool visible=r.project(c.at+V{std::sin(a)*localRad,1.02f+std::sin(a-angle)*.66f,std::cos(a)*localRad},x,y);
+            float fade=sat(c.life*4.7f)*std::sin(t*PI);
+            if(c.missed)fade*=.43f*sat(1.f-phase*1.46f);
+            if(prior&&visible){
+                if(fullFx&&!c.missed)r.line(oldX,oldY,x,y,glow,fade*.34f,std::max(1.f,25*fade));
+                r.line(oldX,oldY,x,y,glow,fade,std::max(1.f,11*fade));
+                r.line(oldX,oldY,x,y,rgb(253,251,232),fade,std::max(1.f,3.2f*fade));
+            }
+            prior=visible;if(visible){oldX=x;oldY=y;}
+        }
+    }
+    if(!fullFx)return;
+    for(auto p:g.effects){
+        float x,y,pix;
+        if(!canvasPoint(r,p.at,x,y,pix))continue;
+        float strength=sat(p.life/p.maxLife),size=std::clamp(pix*p.size,1.15f,10.f);
+        r.ellipse(x,y,size*2.1f,size*2.1f,p.color,strength*.19f);
+        Cutout d(r,x,y,size*.16f);
+        d.p("M 0 -8 L 4 0 L 0 8 L -4 0 Z",mix(p.color,rgb(255,253,216),.37f),0,sketch,strength);
+    }
+}
+template<class Circuit>
+inline void drawCircuitArcs(Renderer& r,const Circuit& circuit,float clock,int echoIndex){
+    for(int index=1;index<int(circuit.from.size());index++){
+        const int from=circuit.from[index];
+        if(from<0)continue;
+        const V a=circuit.points[from]+V{0,.77f,0},b=circuit.points[index]+V{0,.77f,0};
+        const V rayColor=from==echoIndex||index==echoIndex?rgb(215,175,255):rgb(140,248,216);
+        float px=0,py=0;bool had=false;
+        for(int i=0;i<=12;i++){
+            const float t=i/12.f;
+            V at=mix(a,b,t);
+            at.y+=std::sin(PI*t)*(.23f+.11f*std::sin(clock*15+t*31+index));
+            float x,y;
+            const bool found=r.project(at,x,y);
+            if(found&&had){
+                r.line(px,py,x,y,rayColor,.25f,9);
+                r.line(px,py,x,y,rayColor,.94f,2.4f);
+            }
+            if(found){px=x;py=y;}had=found;
+        }
+        const float offset=std::fmod(clock*1.45f+index*.19f,1.f);
+        float x,y;
+        if(r.project(mix(a,b,offset)+V{0,.24f,0},x,y))r.ellipse(x,y,6,4,rayColor,.71f);
+    }
+}
+inline void drawArchiveDial(Renderer& r,float x,float y,float radius,float phase,float holdLeft){
+    const V ring=rgb(47,58,95),edge=rgb(183,163,193),gold=rgb(255,211,127);
+    const bool held=holdLeft>0;
+    r.circle(x,y,radius,ring,.91f);r.circle(x,y,radius,edge,.72f,false);
+    // Keep the exact gold interval visible between the coarse hour ticks.
+    const float start=held?0.f:ArchiveDialOpen;
+    const float finish=held?sat(holdLeft/ArchiveDialHold):ArchiveDialClose;
+    for(int j=0;j<32;++j){
+        const float a=2.f*PI*mix(start,finish,j/32.f),b=2.f*PI*mix(start,finish,(j+1)/32.f);
+        const float rim=radius*1.08f;
+        r.line(x+rim*std::sin(a),y-rim*std::cos(a),x+rim*std::sin(b),y-rim*std::cos(b),
+               gold,.95f,std::max(1.8f,radius*.091f));
+    }
+    for(int i=0;i<24;i++){
+        const float step=i/24.f,a=step*2.f*PI;
+        const bool window=step>=ArchiveDialOpen&&step<ArchiveDialClose;
+        const float inner=radius*(window?.77f:.87f),outer=radius*.96f;
+        r.line(x+inner*std::sin(a),y-inner*std::cos(a),x+outer*std::sin(a),y-outer*std::cos(a),
+            window?gold:edge,.94f,std::max(1.f,radius*(window?.069f:.035f)));
+    }
+    const float a=phase*2.f*PI,dx=std::sin(a),dy=-std::cos(a);
+    r.line(x,y,x+dx*radius*.73f,y+dy*radius*.73f,held?gold:rgb(229,241,255),.97f,std::max(2.f,radius*.091f));
+    r.circle(x,y,radius*.115f,held?gold:edge);
+}
+inline void drawArchiveMastPuzzles(Renderer& r,const Game& g){
+    if(g.archiveMastActive(0)){
+        const auto& posts=archiveEchoPosts();
+        int recorded=0;
+        if(g.trace.state==TraceState::Recording)for(const auto& footprint:g.trace.frames){
+            if(onArchivePad(footprint.at,posts[recorded])&&++recorded==2)break;
+        }
+        for(int i=0;i<2;i++){
+            const bool taken=(g.archiveMastReady(0)||g.trace.state==TraceState::Playing)&&g.archiveMast.echoSamples>i;
+            const V hue=taken?rgb(139,248,210):recorded>i?rgb(250,197,116):ArchiveMastColors[0];
+            const float alpha=taken?.97f:.60f;
+            if(!r.drewArchiveMasts())spellStroke(r,posts[i]+V{0,.10f,0},1.18f,22,hue,alpha,true);
+            if(r.groundOccludes(posts[i],.52f))continue;
+            float x,y,pix;
+            if(canvasPoint(r,posts[i]+V{0,.52f,0},x,y,pix)&&x>0&&x<r.width&&y>0&&y<r.height){
+                const float size=std::clamp(pix*.31f,9.f,24.f);
+                r.circle(x,y,size,rgb(28,52,82),.86f);
+                r.circle(x,y,size,hue,alpha,false);
+                r.write(i?L"2":L"1",x-size,y-size*.74f,2*size,2*size,1.04f*size,hue,true,true);
+            }
+        }
+        float ax,ay,bx,by;
+        if(!r.drewArchiveMasts()&&r.project(posts[0]+V{0,.15f,0},ax,ay)&&r.project(posts[1]+V{0,.15f,0},bx,by))
+            for(int i=0;i<6;i++){
+                const float t=i/6.f;
+                r.line(mix(ax,bx,t),mix(ay,by,t),mix(ax,bx,t+.096f),mix(ay,by,t+.096f),ArchiveMastColors[0],.67f,2.f);
+            }
+    }
+    if(!r.drewArchiveMasts()&&g.archiveMastActive(1)){
+        const V pad=archiveClockPad();
+        const bool ready=g.archiveMast.window(g.time);
+        const V tint=ready?rgb(255,211,127):ArchiveMastColors[1];
+        spellStroke(r,pad+V{0,.12f,0},1.55f,25,tint,ready?.95f:.65f,true);
+    }
+}
+inline void drawArchiveConduits(Renderer& r,const Game& g,float clock,float latestProgress,int latestMast){
+    const bool guide=(g.s.finalArc&ArchiveMasts)==ArchiveMasts&&!(g.s.finalArc&ArchiveDuel)&&latestProgress>=1.f;
+    for(int branch=0;branch<2;branch++){
+        if(!(g.s.finalArc&(branch?ArchiveEast:ArchiveWest)))continue;
+        const V hue=ArchiveMastColors[branch];
+        const float visible=branch==latestMast?latestProgress:1.f;
+        V previous=archiveConduitPoint(branch,0.f)+V{0,.24f,0};
+        if(!r.drewArchiveMasts())for(int i=1;i<=20;i++){
+            const float end=std::min(i*.05f,visible);
+            if(end<=(i-1)*.05f)break;
+            const V point=archiveConduitPoint(branch,end)+V{0,.24f,0};
+            float ax,ay,bx,by;
+            if(r.project(previous,ax,ay)&&r.project(point,bx,by)&&
+                std::max(ax,bx)>-25&&std::min(ax,bx)<r.width+25&&std::max(ay,by)>-25&&std::min(ay,by)<r.height+25){
+                const float wave=.50f+.26f*std::sin(clock*4.f-i*.60f);
+                r.line(ax,ay,bx,by,hue,.19f,5.f);
+                r.line(ax,ay,bx,by,hue,wave,1.9f);
+            }
+            previous=point;
+        }
+        if(guide)for(float progress:{.1f,.29f,.48f,.64f,.8f}){
+            const V base=archiveConduitPoint(branch,progress)+V{0,.31f,0};
+            const V tip=archiveConduitPoint(branch,progress+.027f)+V{0,.31f,0};
+            if(r.groundOccludes(base,.15f))continue;
+            float ax,ay,bx,by;
+            if(!r.project(base,ax,ay)||!r.project(tip,bx,by)||bx<0||bx>r.width||by<0||by>r.height)continue;
+            const float length=std::hypot(bx-ax,by-ay);
+            if(length<3.f)continue;
+            const float size=std::clamp(length*.48f,3.f,7.f);
+            const float dx=(bx-ax)*size/length,dy=(by-ay)*size/length;
+            const float pulse=.67f+.27f*std::sin(clock*4.6f-progress*15.f);
+            r.line(bx-dx-dy*.76f,by-dy+dx*.76f,bx,by,hue,pulse,2.1f);
+            r.line(bx-dx+dy*.76f,by-dy-dx*.76f,bx,by,hue,pulse,2.1f);
+        }
+    }
+}
+inline void sideMarkers(Renderer& r,const Game& g,float clock,float allocationAge,float confluenceAge,int latestMast){
+    if(g.inRift()&&g.riftStormActive()){
+        const V center=riftField(g.time);
+        const V teal=rgb(121,230,218),whiteGlass=rgb(212,249,239);
+        for(int ring=0;ring<2;ring++){
+            const float rad=ring==0?RiftFieldRadius:2.65f+.70f*std::sin(clock*2.f);
+            float ox=0,oy=0;bool prior=false;
+            for(int i=0;i<=36;i++){
+                const float a=i*(2*PI/36)+clock*.54f;
+                const float x=center.x+std::cos(a)*rad,z=center.z+std::sin(a)*rad;
+                float sx,sy;const bool visible=r.project({x,surface(x,z)+.23f+ring*.32f,z},sx,sy);
+                if(i%6!=0&&visible&&prior)r.line(ox,oy,sx,sy,ring?whiteGlass:teal,ring?.29f:.80f,ring?1.6f:2.7f);
+                if(visible){ox=sx;oy=sy;}prior=visible;
+            }
+        }
+    }
+    if(g.drill.active){
+        const V center=defenseFloor();
+        spellStroke(r,center+V{0,.16f,0},5.25f,34,rgb(188,200,160),.29f,true);
+    }
+    if(g.nearHarbor()&&g.s.harborAccepted){
+        if(!(g.s.harborMarks&HarborWindRead)){
+            const V base=harborVent(),eye=harborWindEye();
+            for(int i=0;i<3;i++){
+                const float phase=std::fmod(clock*.36f+i/3.f,1.f);
+                const V center=base+V{0,.32f+phase*10.7f,0};
+                spellStroke(r,center,2.7f+phase*.7f,22,rgb(142,231,233),.37f*std::sin(phase*PI),true);
+            }
+            spellStroke(r,eye,2.26f,28,rgb(175,250,224),.81f,true);
+            float x,y;
+            if(r.project(eye,x,y))r.circle(x,y,5,rgb(191,249,235),.86f);
+        }
+        if(g.s.harborMarks&HarborLampLit){
+            const V lamp=g.locate(harborStops()[1])+V{0,3.3f,0};
+            const float direction=clock*.65f;
+            const V target=lamp+V{std::cos(direction)*11.f,-1.4f,std::sin(direction)*11.f};
+            float x,y,tx,ty;
+            if(r.project(lamp,x,y)&&r.project(target,tx,ty)){
+                r.line(x,y,tx,ty,rgb(255,205,113),.16f,15.f);
+                r.line(x,y,tx,ty,rgb(255,221,156),.47f,3.2f);
+            }
+        }
+    }
+    if(g.s.chapter==4&&g.s.dispatchStage==DispatchFight){
+        const auto& station=dispatchStops()[1];
+        const V field{station.x,floorAt(4,station.x,station.z+4),station.z+4};
+        const V shade=g.dispatchShielded()?rgb(194,150,251):rgb(255,211,140);
+        spellStroke(r,field,7.3f,44,shade,.43f,true);
+        spellStroke(r,field,6.9f+.12f*std::sin(clock*2.1f),40,shade,.24f,false);
+    }
+    if(g.s.chapter==4&&g.s.dispatchStage==DispatchDecode){
+        const bool west=g.s.rescueRoute==1;
+        const V receiver=dispatchPad(g.s.rescueRoute,1);
+        const V violet=rgb(199,166,255),golden=rgb(255,211,140);
+        if(west){
+            const V origin=dispatchPad(1,0);
+            const bool echo=g.dispatchEchoReady();
+            spellStroke(r,origin,1.31f,28,violet,echo?.98f:.61f,true);
+            spellStroke(r,receiver,1.31f,28,rgb(138,249,213),echo?.93f:.53f,true);
+            if(echo){
+                float x,y,tx,ty;
+                if(r.project(origin+V{0,.24f,0},x,y)&&r.project(receiver+V{0,.24f,0},tx,ty)){
+                    r.line(x,y,tx,ty,violet,.68f,2.8f);
+                    const float seek=std::fmod(clock*1.4f,1.f);
+                    r.circle(mix(x,tx,seek),mix(y,ty,seek),4,golden,.96f);
+                }
+            }
+        }else{
+            const bool lit=g.dispatch.clockReady();
+            const V tint=lit?golden:rgb(133,172,255);
+            spellStroke(r,receiver,1.29f,28,tint,lit?.96f:.65f,true);
+            spellStroke(r,receiver,1.63f,28,tint,lit?.71f:.31f,false);
+        }
+    }
+    if(g.rescue.active){
+        const int route=g.s.rescueRoute;
+        const V tint=route==1?rgb(144,235,208):rgb(246,198,128);
+        const int firstLeg=g.s.rescueStage==1?std::max(0,g.rescue.leg-1):1;
+        for(int leg=firstLeg;leg<4;leg++){
+            const V start=rescuePoint(route,leg),end=rescuePoint(route,leg+1);
+            for(int i=0;i<7;i++){
+                V a=mix(start,end,i/7.f),b=mix(start,end,(i+.72f)/7.f);
+                a.y=floorAt(3,a.x,a.z)+.20f;b.y=floorAt(3,b.x,b.z)+.20f;
+                float x,y,xx,yy;
+                if(r.project(a,x,y)&&r.project(b,xx,yy)){
+                    const float pulse=.43f+.21f*std::sin(i*.85f+leg*1.9f-clock*3.25f);
+                    r.line(x,y,xx,yy,tint,pulse,2.4f);
+                }
+            }
+        }
+        if(g.s.rescueStage==2){
+            if(route==1)spellStroke(r,rescueEchoPlate(),1.61f,28,rgb(191,160,248),g.rescueEchoReady()?1.f:.54f,true);
+            else{
+                const V lamp=g.rescueClockReady()?rgb(255,222,143):rgb(139,180,238);
+                spellStroke(r,rescueTerminal(route),1.65f,28,lamp,g.rescueClockReady()?.98f:.55f,true);
+            }
+        }
+    }
+    if(g.s.chapter==2&&g.s.wellSeen&&horizontal(g.s.at,g.locate(wellStops()[0]))<43.f){
+        const auto circuit=g.wellGrid();
+        drawCircuitArcs(r,circuit,clock,4);
+        if(g.s.wellMethod){
+            const V at=g.locate(wellStops()[2]);
+            const V tint=g.s.wellChoice==2?rgb(184,182,255):rgb(127,248,213);
+            spellStroke(r,at,2.12f,34,tint,.45f+.18f*std::sin(clock*2.8f),true);
+            if(g.s.wellChoice==1)spellStroke(r,at,3.2f+std::fmod(clock*.8f,1.1f),36,tint,.32f,false);
+            if(g.s.wellChoice){
+                float ax=0,ay=0;bool was=false;
+                const int count=g.s.wellChoice==1?20:10;
+                for(int i=0;i<=count;i++){
+                    const float t=float(i)/count;
+                    const float x=at.x+(g.s.wellChoice==1?t*12.f:-t*6.f);
+                    const float z=at.z+std::sin(t*2.4f)*(g.s.wellChoice==1?4.2f:8.7f);
+                    float bx,by;
+                    const bool shown=r.project({x,surface(x,z)+.12f,z},bx,by);
+                    if(shown&&was){
+                        const float wave=.51f+.31f*std::sin(t*17-clock*4.2f);
+                        r.line(ax,ay,bx,by,tint,wave*.39f,g.s.wellChoice==1?8.f:3.f);
+                        r.line(ax,ay,bx,by,tint,wave*.63f,1.6f);
+                    }
+                    if(shown){ax=bx;ay=by;}was=shown;
+                }
+            }
+        }
+    }
+    if(!g.rescue.active&&g.nearRegionalRelay(44.f)&&bit(g.s.relaySeen,g.s.chapter-3)){
+        const bool dawn=g.s.chapter==3;
+        drawCircuitArcs(r,g.regionalGrid(),clock,dawn?-1:2);
+        if(dawn){
+            const V tint=rgb(122,163,193);
+            for(int i=0;i<18;i++){
+                const float z=-19.f+i;
+                float x,y,a,b;
+                if(r.project(relayPoint(3,-14.2f,z)+V{0,.08f,0},x,y)&&
+                   r.project(relayPoint(3,-14.2f,z+.85f)+V{0,.08f,0},a,b))
+                    r.line(x,y,a,b,tint,.74f,3);
+            }
+            const V route=relayPoint(3,-14.2f,-10);
+            spellStroke(r,route,1.35f,23,rgb(193,223,238),.72f,false);
+        }
+    }
+    if(g.s.chapter==2&&g.tide.flight){
+        for(int gate=g.tide.gate;gate<3;gate++){
+            const V center=tideWind(gate);
+            const bool active=gate==g.tide.gate;
+            const V hue=active?rgb(101,246,223):rgb(118,169,213);
+            const float amplitude=.89f+.10f*std::sin(clock*3.3f+gate);
+            float px=0,py=0;bool drawn=false;
+            for(int j=0;j<=40;j++){
+                const float a=2*PI*j/40;
+                float x,y;
+                const bool point=r.project(center+V{0,2.65f*std::sin(a),2.61f*std::cos(a)},x,y);
+                if(point&&drawn&&j%11!=0){
+                    r.line(px,py,x,y,hue,active?.27f:.15f,active?9.f:5.f);
+                    r.line(px,py,x,y,hue,amplitude*(active?1.f:.65f),active?2.6f:1.3f);
+                }
+                if(point){px=x;py=y;}drawn=point;
+            }
+            float x,y;
+            if(r.project(center+V{0,3.3f,0},x,y)){
+                r.circle(x,y,10,hue,.85f,false);
+                r.write(std::to_wstring(gate+1),x-10,y-9,20,19,13,rgb(40,93,105),true,true);
+            }
+        }
+    }
+    if(g.s.chapter==4){
+        const bool lit=(g.s.finalArc&ArchiveMasts)==ArchiveMasts&&(confluenceAge<0||confluenceAge>=ArchiveConfluenceOpen);
+        drawArchiveConduits(r,g,clock,confluenceAge<0?1.f:archiveConfluenceFlow(confluenceAge),latestMast);
+        drawArchiveMastPuzzles(r,g);
+        for(float side:{-1.f,1.f}){
+            for(int i=0;i<19;i++){
+                const float z=-23.f+6.25f*i,x=side*4.25f;
+                float px,py,scale;
+                if(!canvasPoint(r,{x,floorAt(4,x,z),z},px,py,scale)||px<-25||px>r.width+25||py<-25||py>r.height+25)continue;
+                const V hue=lit?rgb(249,204,137):rgb(150,165,223);
+                r.line(px,py,px,py-scale*1.35f,rgb(62,55,89),1.f,std::max(2.f,scale*.09f));
+                r.ellipse(px,py-scale*1.39f,scale*.31f,scale*.26f,hue,.24f+.10f*std::sin(clock*2.f-i*.39f));
+                r.circle(px,py-scale*1.39f,scale*.093f,hue,1);
+            }
+        }
+        const float gateAlpha=confluenceAge<0?(lit?0.f:1.f):1-smooth((confluenceAge-ArchiveConfluenceOpen)/.75f);
+        if(gateAlpha>.001f){
+            for(int i=-5;i<=5;i++){
+                const float x=i*1.75f,z=ArchiveGateZ;
+                float a,b,c,d;
+                const V at{x,floorAt(4,x,z),z};
+                if(r.project(at,a,b)&&r.project(at+V{0,2.85f,0},c,d)){
+                    r.line(a,b,c,d,rgb(142,157,232),.18f*gateAlpha,9.f);
+                    r.line(a,b,c,d,rgb(193,197,250),.64f*gateAlpha,1.5f);
+                }
+            }
+        }
+        return;
+    }
+    if(g.s.chapter==3){
+        const auto& stations=dawnStations();
+        const bool live=(g.s.dawn&DawnBothPumps)==DawnBothPumps;
+        const int count=g.s.dawnChoice?DawnStationCount:30;
+        for(int index=0;index<count;index++){
+            const V at=stations[index];
+            float x,y,pix;
+            if(!canvasPoint(r,at,x,y,pix)||x< -32||x>float(r.width)+32||y< -32||y>float(r.height)+32)continue;
+            const bool feed=at.z>4&&at.z<35&&((at.x<-9&&(g.s.dawn&DawnWest))||
+                (at.x>6&&(g.s.dawn&DawnEast)));
+            const float level=g.s.dawnChoice?dawnStationLevel(g.s.dawnChoice,index,allocationAge):1.f;
+            const V tint=g.s.dawnChoice?(level>.17f?dawnAllocationTint(g.s.dawnChoice):rgb(229,142,89)):
+                live||feed?rgb(116,226,246):rgb(255,200,145);
+            const float undulate=.78f+.12f*std::sin(clock*1.5f+at.x*.37f);
+            r.ellipse(x,y,pix*.57f,pix*.31f,tint,.20f*undulate*level);
+            r.line(x,y,x,y-pix*.72f,rgb(53,58,92),.91f,std::max(1.3f,pix*.077f));
+            r.ellipse(x,y-pix*.72f,pix*.24f,pix*.22f,tint,.25f*undulate*level);
+            r.circle(x,y-pix*.72f,pix*.082f,tint,.42f+.55f*level);
+        }
+        for(int branch=0;branch<2;branch++){
+            const bool powered=(g.s.dawn&(branch?DawnEast:DawnWest))!=0;
+            if(!powered)continue;
+            const V tint=dawnFeedTint(branch);
+            const auto& trail=dawnFeedTrails()[branch];
+            // The first west link is recessed in the terrain mesh.
+            for(int step=branch==0?4:0;step<20;step++){
+                float x=0,y=0,xx=0,yy=0;
+                if(!r.project(trail[step],x,y)||!r.project(trail[step+1],xx,yy))continue;
+                r.line(x,y,xx,yy,rgb(29,57,81),.60f,4.1f);
+                r.line(x,y,xx,yy,tint,.78f,1.7f);
+                const float flow=std::fmod(clock*.86f+1.f+(step/4)*.18f-(step%4)*.21f,1.f);
+                r.ellipse(mix(x,xx,flow),mix(y,yy,flow),3.5f,1.7f,tint,.87f*std::sin(flow*PI));
+            }
+        }
+        if(g.s.dawn&DawnLinked){
+            const V plate{0,floorAt(3,0,86),86};
+            spellStroke(r,plate,9.4f,50,rgb(145,126,201),.31f,true);
+        }
+        for(int i=0;i<2;i++){
+            if(!(g.s.dawn&DawnPhase))break;
+            const V p=dawnPrism(i);
+            const bool lit=(g.s.dawn&(i?DawnPrismRight:DawnPrismLeft))!=0;
+            const V tone=lit?rgb(95,246,210):rgb(213,170,255);
+            spellStroke(r,p,1.50f,24,tone,lit?.95f:.75f,true);
+            float x,y,pix;
+            if(canvasPoint(r,p,x,y,pix)){
+                r.line(x,y,x,y-pix*2.4f,tone,.47f,pix*.14f);
+                r.ellipse(x,y-pix*2.3f,pix*.54f,pix*.51f,tone,.17f);
+                r.circle(x,y-pix*2.3f,pix*.28f,tone,.93f);
+            }
+        }
+        if(g.s.dawn&DawnLinked){
+            const std::array<V,5> nodes={g.locate(dawnStops()[4]),V{-6,floorAt(3,-6,53),53},
+                V{-3,floorAt(3,-3,62),62},V{0,floorAt(3,0,71),71},g.locate(dawnStops()[5])};
+            for(size_t i=1;i<nodes.size();i++){
+                float x,y,a,b;
+                if(r.project(nodes[i-1]+V{0,.14f,0},x,y)&&r.project(nodes[i]+V{0,.14f,0},a,b)){
+                    r.line(x,y,a,b,rgb(39,103,147),.70f,6);
+                    r.line(x,y,a,b,rgb(136,232,250),.91f,2.3f);
+                    const float t=std::fmod(clock*.68f+float(i)*.27f,1.f);
+                    r.ellipse(mix(x,a,t),mix(y,b,t),5,3,rgb(206,249,253),.79f);
+                }
+            }
+        }
+        return;
+    }
+    if(g.s.chapter!=2)return;
+    if(g.arena.active){
+        const V center=g.locate(sideStops()[4]);
+        spellStroke(r,center,15.5f,74,rgb(233,141,184),.69f,true);
+    }
+    if(!r.drewVaultInlays()&&!(g.s.side&VaultOpened))for(int i=0;i<2;i++){
+        const V p=vaultPlate(i);
+        const bool underfoot=g.onPlate(g.s.at,i);
+        const bool echoContact=g.trace.state==TraceState::Playing&&g.onPlate(g.trace.at,i);
+        const bool lit=underfoot||echoContact;
+        const V color=underfoot?rgb(237,211,255):echoContact?rgb(92,209,251):rgb(120,96,184);
+        spellStroke(r,p,1.35f,24,color,lit?.98f:.76f,true);
+        spellStroke(r,p,.88f,16,mix(color,rgb(101,255,221),sat(g.plateSync/VaultHold)),lit?.93f:.59f,false);
+        float x,y,pix;
+        if(canvasPoint(r,p+V{0,.35f,0},x,y,pix)){
+            r.ellipse(x,y,pix*.30f,pix*.18f,color,.85f);
+            r.write(i?L"Ⅱ":L"Ⅰ",x-pix,y-pix*.52f,pix*2,pix,pix*.55f,lit?rgb(51,37,96):rgb(255,247,255),true,true);
+        }
+    }
+    if(!g.trial.active)return;
+    for(int i=g.trial.next;i<std::min(5,g.trial.next+2);i++){
+        const bool current=i==g.trial.next;
+        const V p=courseRing(i),color=current?rgb(84,246,222):rgb(137,191,178);
+        spellStroke(r,p,2.65f,32,color,current?.91f:.42f,current);
+        float x,y,pix;
+        if(!canvasPoint(r,p,x,y,pix))continue;
+        float lift=y-pix*2.3f;
+        r.line(x,y,x,lift,color,current?.75f:.38f,pix*.086f);
+        r.ellipse(x,lift,pix*.66f,pix*.64f,rgb(25,77,96),current?.81f:.50f);
+        r.circle(x,lift,pix*.56f,color,current?.9f:.59f,false);
+        const float pulse=(std::sin(clock*4.f)*.08f+.84f)*pix;
+        if(current)r.circle(x,lift,pulse,color,.44f,false);
+        r.write(std::to_wstring(i+1),x-pix,lift-pix*.37f,pix*2,pix,pix*.61f,rgb(231,251,248),true,true);
+    }
+}
+inline void witnessRing(Renderer& r,V at,float radius,V color,float alpha,bool ticks){
+    float x,y,x1,y1,x2,y2;
+    if(!r.project(at,x,y)||!r.project(at+V{radius,0,0},x1,y1)||!r.project(at+V{0,0,radius},x2,y2)){
+        spellStroke(r,at,radius,20,color,alpha,ticks);
+        return;
+    }
+    const float rx=std::hypot(x1-x,x2-x),ry=std::hypot(y1-y,y2-y);
+    r.ellipse(x,y,rx+1.7f,ry+1.4f,color,alpha*.26f,false);
+    r.ellipse(x,y,rx,ry,color,alpha,false);
+    if(ticks)for(int i=0;i<10;i++){
+        const float angle=i*2*PI/10;
+        const float dx=rx*std::cos(angle),dy=ry*std::sin(angle);
+        r.line(x+dx*.88f,y+dy*.88f,x+dx,y+dy,color,alpha,1.4f);
+    }
+}
+inline void drawWitnessCorridor(Renderer& r,const Game& g,float clock,bool fullFx){
+    if(g.s.chapter!=4||!g.witness.active())return;
+    const int branch=g.witness.branch;
+    const V violet=rgb(188,131,255),cyan=rgb(118,249,229);
+    for(int i=0;i<3;i++){
+        const auto field=witnessField(branch,i,g.time);
+        if(horizontal(field.at,g.s.at)>28.f)continue;
+        if(fullFx){
+            witnessRing(r,field.at+V{0,.11f,0},field.radius,violet,.82f,true);
+            witnessRing(r,field.at+V{0,.14f,0},field.radius*(.66f+.06f*std::sin(clock*3.7f+i)),violet,.46f,false);
+        }else witnessRing(r,field.at+V{0,.11f,0},field.radius,violet,.76f,true);
+        float x,y,pix;
+        if(!canvasPoint(r,field.at,x,y,pix))continue;
+        float fromX=x,fromY=y-pix*1.15f;
+        for(int j=1;j<=7;j++){
+            const float t=j/7.f;
+            const float toX=x+std::sin(clock*5.f+j*1.28f+i)*pix*.47f*std::sin(t*PI);
+            const float toY=y-pix*(1.15f+t*1.9f);
+            r.line(fromX,fromY,toX,toY,violet,.51f*(1-t),pix*.043f);
+            fromX=toX;fromY=toY;
+        }
+    }
+    for(int i=0;i<2;i++){
+        const V post=witnessShelter(branch,i);
+        witnessRing(r,post+V{0,.12f,0},WitnessShelterRadius,cyan,.90f,true);
+        float x,y,pix;
+        if(!canvasPoint(r,post,x,y,pix))continue;
+        const float sway=std::sin(clock*2.4f+i)*pix*.124f,head=y-pix*1.74f;
+        r.line(x,y,x+sway,head,rgb(33,74,90),.93f,pix*.14f);
+        r.ellipse(x+sway,head,pix*.30f,pix*.45f,cyan,.24f);
+        r.ellipse(x+sway,head,pix*.11f,pix*.21f,cyan,.96f);
+    }
+}
+struct WorldDressing {
+    const V* center=nullptr;
+    float beaconAge=-1.f;
+    const V* movingFerry=nullptr;
+    bool hideRegulator=false;
+    float dawnAllocationAge=-1.f;
+    const V* archiveCompanion=nullptr;
+    float archiveCompanionGait=0;
+    float archiveConfluenceAge=-1.f;
+    int archiveLatestMast=-1;
+    float archiveDuelAge=-1.f;
+};
+
+// Keep the painted pump body. The two local fittings differ even when
+// the lamp colour is lost against the sky at a shallow camera angle.
+inline void drawCanalPump(Renderer& r,const Game& g,const Stop& pump,float x,float y,float pix,float clock,bool title){
+    const bool east=pump.index!=0,live=g.visited(pump);
+    const bool release=east&&!live&&(g.s.dawn&DawnEastAligned);
+    const bool primed=!east&&!live&&g.westCharge>0;
+    const V iron=rgb(39,54,77),metal=rgb(167,182,201),brass=rgb(225,170,104);
+    const bool amber=release||(primed&&g.westCharge<3.f);
+    const V tint=live?rgb(103,231,185):amber?rgb(255,181,74):dawnFeedTint(pump.index);
+    const float cx=x,cy=y-pix*1.66f;
+    const float distance=horizontal(g.s.at,g.locate(pump));
+    const float opacity=mix(.45f,1.f,smooth((distance-.46f)/1.45f));
+    r.ellipse(x,y-.14f*pix,.84f*pix,.19f*pix,iron,.44f*opacity);
+    r.sprite(Picture::DawnProps,1,x,y-.14f*pix,3.5f*pix,false,0,opacity);
+    const float glow=live?.94f:release?.79f+.19f*std::sin(clock*4.8f):primed?.91f:.39f;
+    r.ellipse(cx,cy,pix*.75f,pix*.67f,tint,.27f*glow*opacity);
+    if(pix<8.f)return;
+    const float radius=pix*.41f;
+    r.circle(cx,cy,radius*1.21f,iron,.96f*opacity);
+    r.circle(cx,cy,radius*1.11f,metal,.84f*opacity);
+    r.circle(cx,cy,radius,iron,opacity);
+    if(east){
+        // Paired latch jaws only part after accepting the valve prompt.
+        const float jaw=live?.61f:.15f;
+        for(int s:{-1,1}){
+            const float latch=cx+s*radius*jaw;
+            r.line(latch,cy-radius*.57f,latch,cy+radius*.57f,release?brass:metal,opacity,radius*.21f);
+        }
+        const float angle=live?PI*.5f:0.f;
+        const float dx=std::cos(angle)*radius*.91f,dy=std::sin(angle)*radius*.91f;
+        r.line(cx-dx,cy-dy,cx+dx,cy+dy,brass,opacity,radius*.20f);
+        r.circle(cx+dx,cy+dy,radius*.24f,tint,glow*opacity);
+        r.circle(cx,cy,radius*.19f,tint,opacity);
+        // Repeat both floor contacts above the handwheel for grazing views.
+        for(int j=0;j<2;++j){
+            const bool echo=g.trace.state==TraceState::Playing&&g.onDawnPlate(g.trace.at,j);
+            const bool player=g.onDawnPlate(g.s.at,j);
+            const V contact=player&&echo?rgb(255,196,204):player?rgb(255,189,94):echo?rgb(94,227,255):iron;
+            const float sx=cx+(j?1.f:-1.f)*radius*.64f,sy=cy-radius*1.42f;
+            r.circle(sx,sy,radius*.24f,metal,opacity);
+            r.circle(sx,sy,radius*.18f,live||release?tint:(g.s.dawn&DawnWardOpen)?contact:iron,opacity);
+        }
+        if(release&&!title&&g.talk.title.empty()&&distance<8.f&&pix>13.f){
+            const float top=y-pix*3.67f-24.f;
+            r.card(x-56.f,top,112.f,24.f,5.f,iron,.91f,brass);
+            r.write(g.target==&pump?L"交互 · 手动开阀":L"回到双闸开阀",x-56.f,top,112.f,24.f,14.f,tint,true,true);
+        }
+    }else{
+        const float fraction=live?1.f:sat(g.westCharge/DawnWestChargeTime);
+        for(int j=0;j<=8;++j){
+            const float a=PI*(-.75f+j*.1875f);
+            const V tick=j*.125f<=fraction&&fraction>0?tint:metal;
+            r.circle(cx+std::sin(a)*radius*.81f,cy-std::cos(a)*radius*.81f,radius*.073f,tick,opacity);
+        }
+        const float a=PI*(-.75f+fraction*1.5f);
+        r.line(cx,cy,cx+std::sin(a)*radius*.71f,cy-std::cos(a)*radius*.71f,brass,opacity,radius*.11f);
+        r.circle(cx,cy,radius*.18f,tint,glow*opacity);
+    }
+}
+inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bool fullFx=true,WorldDressing dressing={}){
+    ++g.combatDrawPass;
+    r.setWorldArt(g.s.chapter);
+    if(g.aboardRecall()){
+        const float hum=.72f+.20f*std::sin(clock*2.2f);
+        for(int line=0;line<3;line++){
+            const float lane=(line-1)*.39f,level=g.s.recallGrid[line]/4.f;
+            const V tint=RecallBusColors[line];
+            for(int tile=-24;tile<34;tile+=3){
+                float x,y,xx,yy;
+                if(!r.project({lane,.075f,float(tile)},x,y)||!r.project({lane,.075f,tile+1.9f},xx,yy))continue;
+                const float power=level*(.68f+.32f*std::sin(clock*4.f-tile*.34f));
+                r.line(x,y,xx,yy,rgb(18,33,49),.86f,3.1f);
+                r.line(x,y,xx,yy,tint,hum*power*(g.s.recallChoice==2?.55f:1.f),1.8f);
+            }
+        }
+        if(!g.s.recallChoice)spellStroke(r,RecallEchoPad+V{0,.12f,0},1.52f,24,
+            g.recallEchoReady()?rgb(158,255,226):rgb(141,203,255),g.recallEchoReady()?.93f:.59f,true);
+    }
+    drawWitnessCorridor(r,g,clock,fullFx);
+    struct Layer{float depth;std::function<void()> paint;};
+    std::vector<Layer> layers;layers.reserve(64);
+    auto append=[&](V at,auto paint,bool useGroundPoint=false,bool depthCull=true,float rise=3.8f){
+        if(depthCull&&r.deckOccludesLayer(at,rise))return;
+        float x,y,pix;
+        if(!canvasPoint(r,at,x,y,pix))return;
+        if(y<-95||y>r.height+130||x<-135||x>r.width+135)return;
+        float footY=y;
+        if(useGroundPoint){
+            float floorX,floorY;
+            const V ground{at.x,floorAt(g.s.chapter,at.x,at.z),at.z};
+            if(r.project(ground,floorX,floorY))footY=floorY;
+        }
+        const float depth=r.usesPlayLayerDepth()?-r.layerDistance(at):footY;
+        layers.push_back({depth,[=]{paint(x,y,pix);}});
+    };
+    if(g.s.chapter==1&&!g.aboardRecall()&&g.bridge.phase&&!bit(g.s.dead,BridgeGuardId)&&
+       !r.drewBridgeGuidesInWorld()){
+        for(int i=0;i<2;i++)append(bridgeLamp(i),[&,i](float x,float y,float pix){
+            const bool on=bit(g.bridge.lamps,i);
+            const V hue=on?rgb(136,245,226):rgb(255,177,107);
+            station2D(r,x,y,pix*.042f,hue,false);
+            r.ellipse(x,y-pix*1.39f,pix*.47f,pix*.29f,hue,(on?.41f:.25f)+std::sin(clock*4.f+i)*.12f);
+            if(!on)r.circle(x,y-pix*1.83f,pix*.16f,hue,.88f);
+        });
+    }
+    if(g.aboardRecall()){
+        for(float z:{-11.7f,6.5f,23.2f,33.0f})append({0,0,z},[&,z](float x,float y,float pix){
+            const float rise=z<0?3.65f:4.05f,width=z<0?5.6f:6.25f;
+            const float voltage=g.s.recallGrid[1]/4.f;
+            const V filament=g.s.recallChoice==1?rgb(255,206,132):rgb(166,214,245);
+            r.ellipse(x,y,pix*width*.87f,pix*.25f,rgb(13,23,41),.31f);
+            if(!r.uprightSprite(Picture::RecallBulkhead,{0,0,z},width,rise,.97f))return;
+            for(float side:{-.52f,.48f}){
+                float sx,sy;
+                if(r.project({side*width,rise*.90f,z},sx,sy))
+                    r.ellipse(sx,sy,pix*.39f,pix*.24f,filament,voltage*(.22f+.12f*std::sin(z+clock*1.9f)));
+            }
+        });
+    }
+    if(g.s.chapter==2){
+        if(!r.drewShoreSceneryInWorld())for(const auto& p:scenery())append(p.at,[&,item=&p](float x,float y,float pix){
+            if(r.groundOccludes(item->at,item->size))return;
+            float dist=horizontal(item->at,g.s.at);
+            if(item->tree){
+                // Soften nearby canopies when a scripted close-up stages the actors.
+                const float canopy=dressing.center?smooth((horizontal(*dressing.center,item->at)-10.f)/4.f):1.f;
+                if(canopy<=.015f)return;
+                const float height=std::clamp(pix*item->size,4.f,r.height*.7f);
+                r.ellipse(x+height*.074f,y,height*.28f,height*.069f,rgb(70,97,78),.19f*canopy);
+                r.sprite(Picture::Scenery,item->hue<.5f?0:1,x,y,height,item->at.x<0,
+                    std::sin(clock*1.4f+item->at.x*.24f)*1.09f,sat(1.19f-dist*.0028f)*canopy);
+            }else{
+                const float height=std::clamp(pix*item->size,3.f,95.f);
+                r.ellipse(x+height*.08f,y,height*.40f,height*.11f,rgb(70,97,78),.16f);
+                r.sprite(Picture::Scenery,2,x,y,height,item->at.z<0,0,sat(1.17f-dist*.0022f));
+            }
+        });
+        for(int i=0;i<2;i++)append(g.prism(i),[&,i](float x,float y,float pix){
+            station2D(r,x,y,std::max(.19f,pix*.024f),bit(g.s.puzzle,i)?rgb(130,235,197):rgb(238,178,109),false);
+        });
+        if(g.inRift()){
+            static constexpr float crystal[][3]={{82,34,2.7f},{87,48,3.25f},{91,38,2.3f},{98,39,3.5f},
+                {101,47,4.6f},{88,54,2.0f},{101,57,4.5f},{80,45,1.16f},{99,53,1.65f}};
+            for(int i=0;i<9;i++){
+                const auto& place=crystal[i];
+                const V at{place[0],surface(place[0],place[1]),place[1]};
+                append(at,[&,i](float x,float y,float pix){
+                    r.ellipse(x,y,pix*.59f,pix*.16f,rgb(24,62,69),.32f);
+                    r.sprite(Picture::RiftProps,i==3||i==7?3:2,x,y,pix*crystal[i][2],i%2!=0);
+                });
+            }
+            const V observer{78.9f,surface(78.9f,32.8f),32.8f};
+            append(observer,[&,observer](float x,float y,float pix){
+                person2D(r,x,y,pix,3,clock,0,0,false,g.s.at.x<observer.x,false,false);
+            });
+        }
+        if(g.nearHarbor()){
+            if(!r.drewShoreLandmarksInWorld())for(const auto& prop:coastalStrand){
+                const V at{prop.x,surface(prop.x,prop.z),prop.z};
+                append(at,[&,item=&prop,at](float x,float y,float pix){
+                    if(r.groundOccludes(at,item->height))return;
+                    const float h=pix*item->height;
+                    r.ellipse(x,y,h*.35f,h*.10f,rgb(25,57,73),.43f);
+                    r.sprite(Picture::ExpeditionProps,item->cell,x,y,h,item->z<16,
+                        item->cell==1?std::sin(clock*1.7f+item->z)*1.8f:0.f);
+                });
+            }
+            if(g.s.harborBerth){
+                const V boat=harborBoat(g.s.harborBerth,g.harbor.moored);
+                append(boat,[&](float x,float y,float pix){
+                    const float bob=std::sin(clock*2.9f)*pix*.13f;
+                    const V teal=rgb(109,209,203);
+                    r.ellipse(x,y+pix*.14f,2.8f*pix,.58f*pix,rgb(27,71,88),.34f);
+                    r.sprite(Picture::HarborCutter,0,x,y+bob,pix*4.0f,g.s.harborBerth==2,std::sin(clock*1.48f)*1.3f);
+                    r.ellipse(x,y+pix*.10f,2.06f*pix,.28f*pix,teal,g.s.harborArrived?.22f:.45f);
+                });
+            }
+        }
+        if(g.tide.escort){
+            const V courier=g.tide.courier;
+            append(courier,[&](float x,float y,float pix){
+                const float bob=(.19f+.17f*std::sin(clock*5.2f))*pix;
+                const V light=g.tide.ambush?rgb(255,166,113):rgb(255,223,141);
+                r.ellipse(x,y,pix*.78f,pix*.25f,rgb(48,72,82),.29f);
+                r.ellipse(x,y-pix*1.24f-bob,pix*.99f,pix*.60f,light,.27f);
+                r.sprite(Picture::TideProps,1,x,y-pix*.74f-bob,pix*1.54f,g.tide.ambush,std::sin(clock*4.7f)*5.5f);
+            });
+        }
+        const V hub=g.locate(tideStops()[0]);
+        if(!r.drewCrewInWorld()&&horizontal(g.s.at,hub)<40.f){
+            const V at=tidePostAttendant();
+            append(at,[&](float x,float y,float pix){
+                person2D(r,x,y,pix,1,clock,0,0,false,false,false,false);
+            });
+        }
+        if(g.s.wellSeen){
+            const WellGrid circuit=g.wellGrid();
+            for(int i=0;i<2;i++){
+                const float x=i?-12.6f:-18.2f,z=64.f;
+                append({x,surface(x,z),z},[&](float sx,float sy,float pix){
+                    r.sprite(Picture::WellAssets,3,sx,sy,pix*.85f,false,0,.87f);
+                });
+                append(g.well.cores[i],[&,i,lit=circuit.live[i+1]](float sx,float sy,float pix){
+                    if(g.well.carried!=i)r.ellipse(sx,sy,pix*.57f,pix*.19f,rgb(44,54,67),.33f);
+                    if(lit)r.ellipse(sx,sy-pix*.70f,pix*.95f,pix*.88f,rgb(115,250,208),.21f);
+                    r.sprite(Picture::WellAssets,1,sx,sy,pix*1.42f,false,g.well.roll[i]);
+                    if(lit)r.ellipse(sx,sy-pix*.67f,pix*.12f,pix*.12f,rgb(192,255,225),.78f);
+                });
+            }
+        }
+        if(!r.drewShoreLandmarksInWorld()&&horizontal(g.s.at,g.locate(wellStops()[0]))<47.f){
+            for(size_t i=0;i<std::size(wellRimLocations);++i){
+                V point=wellRimLocations[i];
+                point.y=surface(point.x,point.z);
+                append(point,[&,i](float x,float y,float pix){
+                    const int part=i==2||i==5?2:0;
+                    r.sprite(Picture::ExpeditionProps,part,x,y,pix*(part==2?1.37f:1.5f),i%2!=0);
+                });
+            }
+        }
+        if(!r.drewShoreLandmarksInWorld())for(const auto& prop:ShoreLandmarks){
+            const V at{prop.x,surface(prop.x,prop.z),prop.z};
+            append(at,[&,item=&prop,at](float x,float y,float pix){
+                if(r.groundOccludes(at,item->size))return;
+                const float height=pix*item->size;
+                r.ellipse(x+height*.13f,y,height*.33f,height*.084f,rgb(46,65,75),.32f);
+                const float haze=smooth((horizontal(g.s.at,at)-35.f)/110.f);
+                r.sprite(Picture::ExpeditionProps,item->frame,x,y,height,item->x>0,item->frame==2?std::sin(clock*1.4f+item->x)*1.45f:0,
+                         1-haze*.24f);
+            });
+        }
+    }else if(g.s.chapter==3){
+        static const std::vector<ScenicProp> basalt=[]{
+            std::vector<ScenicProp> out;
+            for(uint32_t i=0;i<168;i++){
+                const float x=mix(-53,53,rand01(113+i*87)),z=mix(-37,99,rand01(771+i*89));
+                const float y=dawnTerrain(x,z);
+                if(y<1.25f||std::abs(x)<5||z>69&&std::abs(x)<15)continue;
+                bool close=false;
+                for(const Stop& stop:dawnStops())if(std::hypot(x-stop.x,z-stop.z)<4.2f){close=true;break;}
+                if(!close)out.push_back({{x,y,z},mix(1.2f,4.2f,rand01(i+31)),0,false});
+            }
+            return out;
+        }();
+        for(const auto& p:basalt)append(p.at,[&,item=&p](float x,float y,float pix){
+            const float h=pix*item->size;
+            r.ellipse(x,y,h*.31f,h*.10f,rgb(27,28,63),.39f);
+            r.sprite(Picture::DawnProps,0,x,y,h,item->at.x>0,std::sin(clock*.9f+item->at.z)*.39f,.89f);
+        });
+    }else if(g.s.chapter==4){
+        for(const auto& prop:archiveDecorations){
+            append({prop.x,floorAt(4,prop.x,prop.z),prop.z},[&,item=&prop](float x,float y,float pix){
+                drawArchiveProp(r,*item,x,y,pix*item->height,clock);
+            });
+        }
+    }else if(g.s.chapter==1&&!g.aboardRecall()&&!r.drewShipGatesInWorld()){
+        for(float z:ShipBulkheadZ){
+            bool locked=z<0?!bit(g.s.crew,0):!g.s.reactor;
+            if(locked)append({0,0,z},[&](float x,float y,float pix){station2D(r,x,y,pix*.046f,rgb(238,181,118),true);});
+        }
+    }
+    g.forStops([&](const Stop& p){
+        if(!g.visible(p))return;
+        V at=g.locate(p);
+        append(at,[&,item=&p,at](float x,float y,float pix) {
+            if(r.groundOccludes(at,4.9f))return;
+            if(item->kind==Kind::Beacon){
+                const float height=pix*shoreStopCel(*item).height;
+                if(!r.drewTideLanternsInWorld()){
+                    r.ellipse(x,y,pix*1.41f,pix*.39f,rgb(23,44,60),.38f);
+                    r.sprite(Picture::Scenery,3,x,y,height);
+                }
+                const float level=shoreBeaconLampLevel(g.s.ending,0,dressing.beaconAge);
+                if(level>0){
+                    const V tint=shoreBeaconTint(g.s.ending);
+                    float lantern=y-height*.79f;
+                    if(r.drewTideLanternsInWorld()){
+                        const float datum=std::max(at.y,shoreSurfaceGrid().height(at.x,at.z));
+                        if(!r.project({at.x,datum+6.22f,at.z},x,lantern))return;
+                    }
+                    const float pulse=.91f+.09f*std::sin(clock*(g.s.ending==1?1.7f:3.3f));
+                    for(int ring=3;ring>=1;ring--)
+                        r.ellipse(x,lantern,pix*(.14f+ring*.14f),pix*(.10f+ring*.102f),tint,level*pulse*.106f);
+                    r.ellipse(x,lantern,pix*.095f,pix*.069f,tint,level*pulse*.72f);
+                }
+            }
+            else if(item->kind==Kind::ShoreRadio){
+                if(r.drewShoreRadiosInWorld())return;
+                const bool needle=item->index==1||item->index==2,desk=item->index==3;
+                const bool recorded=g.visited(*item);
+                const float beat=needle?g.shoreRadio.phase(item->index-1,g.time):0.f;
+                const bool open=needle&&!recorded&&g.shoreRadio.ready(item->index-1,g.time);
+                const V tint=open?rgb(255,213,135):recorded?rgb(141,237,209):item->color;
+                const V navy=rgb(26,51,69);
+                r.ellipse(x,y,pix*1.22f,pix*.36f,navy,.40f);
+                station2D(r,x,y,pix*(desk?.043f:.033f),tint,false);
+                if(item->index==0)r.noteShoreFallback(0);
+                const float height=pix*(desk?2.25f:2.93f),lamp=y-height;
+                r.line(x,y-pix*.72f,x,lamp,navy,.98f,pix*.14f);
+                for(const float direction:{-1.f,1.f}){
+                    const float tip=x+direction*pix*.59f;
+                    r.line(x,lamp+pix*.31f,tip,lamp,navy,.97f,pix*.104f);
+                    r.line(x,lamp+pix*.31f,tip,lamp,tint,.91f,pix*.038f);
+                }
+                r.circle(x,lamp,pix*.15f,tint);
+                r.ellipse(x,lamp,pix*.46f,pix*.33f,tint,open?.47f:.16f);
+                if(needle&&!recorded){
+                    const float wave=smooth(beat);
+                    r.ellipse(x,lamp,pix*(.20f+.68f*wave),pix*(.18f+.36f*wave),tint,.68f*(1-wave),false);
+                }
+                if(desk&&recorded&&g.s.side&ShoreRadioPublic)
+                    for(int i=-1;i<=1;i++)r.circle(x+pix*.26f*i,lamp+pix*.48f,pix*.083f,tint,.92f);
+            }
+            else if(item->kind==Kind::RecallGate||item->kind==Kind::RecallPanel||item->kind==Kind::RecallBridge){
+                const bool gate=item->kind==Kind::RecallGate,bridge=item->kind==Kind::RecallBridge;
+                if(gate&&!item->index&&r.drewRecallBuoy())return;
+                const V tint=bridge?(g.recallAligned()?item->color:rgb(158,160,184)):item->color;
+                r.ellipse(x,y,pix*1.28f,pix*.37f,rgb(21,33,56),.58f);
+                if(gate&&!item->index)r.sprite(Picture::TideProps,3,x,y,pix*4.12f);
+                else station2D(r,x,y,pix*(bridge?.046f:.035f),tint,gate);
+                r.ellipse(x,y-pix*.98f,pix*.53f,pix*.33f,tint,.15f+.11f*std::sin(clock*2.f+item->z));
+                if(bridge)person2D(r,x+pix*1.99f,y+pix*.09f,pix,8,clock,0,0,false,false,false,false);
+            }
+            else if(item->kind==Kind::Crew){
+                if(!r.drewCrewInWorld())
+                    person2D(r,x,y,pix,item->index+1,clock,0,0,false,false,false,false);
+            }else if(item->kind==Kind::ShipOrder){
+                const bool read=g.visited(*item);
+                const V tint=read?rgb(149,224,192):item->color;
+                if(!r.drewShipStationsInWorld()){
+                    station2D(r,x,y,pix*.031f,tint,false);
+                    r.ellipse(x,y-pix*.91f,pix*.56f,pix*.24f,tint,.15f+.11f*std::sin(clock*3.f),false);
+                }
+                if(item->index==1&&!read){
+                    float px,py,scale;
+                    if(canvasPoint(r,ShipOrderEchoPad+V{0,.025f,0},px,py,scale)){
+                        const bool linked=g.shipOrderEchoOnPad();
+                        const V pad=linked?rgb(154,238,214):rgb(255,207,111);
+                        r.ellipse(px,py,scale*1.14f,scale*.41f,pad,linked?.29f:.10f);
+                        r.ellipse(px,py,scale*1.14f,scale*.41f,pad,.84f,false);
+                        r.ellipse(px,py,scale*.80f,scale*.28f,pad,linked?.72f:.35f,false);
+                    }
+                }
+            }else if(g.s.chapter==1){
+                if(!r.drewShipStationsInWorld()||!isShipServiceConsole(item->kind))
+                    station2D(r,x,y,pix*.030f,item->color,false);
+            }
+            else if(item->kind==Kind::RescueDesk||item->kind==Kind::RescueLanding){
+                if(item->kind==Kind::RescueDesk?r.drewWardBuilding():r.drewWardReceiving())return;
+                const float h=pix*(item->kind==Kind::RescueDesk?4.2f:5.4f);
+                r.ellipse(x,y,h*.32f,h*.09f,rgb(30,24,54),.42f);
+                r.sprite(Picture::DawnProps,item->kind==Kind::RescueDesk?4:2,x,y,h);
+                r.ellipse(x,y-h*.53f,pix*.65f,pix*.66f,item->color,.29f);
+            }
+            else if(item->kind==Kind::DispatchDesk||item->kind==Kind::DispatchArena){
+                const bool arena=item->kind==Kind::DispatchArena;
+                const float height=pix*(arena?5.1f:4.75f);
+                r.ellipse(x,y,height*.35f,height*.095f,rgb(27,23,54),.48f);
+                r.sprite(Picture::ArchiveProps,arena?3:0,x,y,height,item->index!=0);
+                r.ellipse(x,y-height*.60f,pix*.60f,pix*.72f,item->color,.26f);
+                if(item->index&&g.s.dispatchChoice){
+                    const V tint=g.s.dispatchChoice==1?rgb(255,218,142):rgb(146,234,221);
+                    for(int i=-1;i<=1;i++)r.circle(x+pix*i*.21f,y-height*.67f,pix*.085f,tint,.83f);
+                }
+            }
+            else if(item->kind>=Kind::HarborSignal&&item->kind<=Kind::HarborDock){
+                const bool station=item->kind==Kind::HarborSignal;
+                const bool dock=item->kind==Kind::HarborDock;
+                const int frame=station?0:dock?3:2;
+                const float height=pix*(station?5.05f:dock?4.1f:3.5f);
+                if(r.drewShoreLandmarksInWorld()){
+                    if(horizontal(g.s.at,at)>23.f)return;
+                }else{
+                    r.ellipse(x,y,height*.38f,height*.10f,rgb(30,53,67),.44f);
+                    r.sprite(Picture::TideProps,frame,x,y,height,dock&&item->index==2);
+                }
+                if(station||g.visited(*item)||dock)
+                    r.ellipse(x,y-height*.64f,pix*.52f,pix*.57f,item->color,.26f);
+            }
+            else if(item->kind>=Kind::RiftStation&&item->kind<=Kind::RiftArena){
+                const bool station=item->kind==Kind::RiftStation,arenaMark=item->kind==Kind::RiftArena;
+                const float h=pix*(station?4.9f:arenaMark?2.8f:3.6f);
+                if(r.drewShoreLandmarksInWorld()){
+                    if(horizontal(g.s.at,at)>23.f)return;
+                }else{
+                    r.ellipse(x,y,h*.33f,h*.088f,rgb(24,54,67),.45f);
+                    r.sprite(Picture::RiftProps,station?0:arenaMark?3:1,x,y,h,arenaMark);
+                }
+                if(g.visited(*item)||station)r.ellipse(x,y-h*.53f,pix*.49f,pix*.54f,item->color,.25f);
+            }
+            else if(item->kind==Kind::RelayTerminal||item->kind==Kind::RelayOutput){
+                const bool output=item->kind==Kind::RelayOutput;
+                const float tall=pix*(output?4.4f:3.6f);
+                r.ellipse(x,y,tall*.31f,tall*.08f,rgb(32,38,67),.4f);
+                r.sprite(Picture::WellAssets,output?2:0,x,y,tall);
+                if(g.visited(*item)){
+                    r.ellipse(x,y-tall*.58f,pix*.70f,pix*.59f,item->color,.25f);
+                    r.circle(x,y-tall*.58f,pix*.12f,item->color,.92f);
+                }
+            }
+            else if(item->kind>=Kind::WellConsole&&item->kind<=Kind::WellGate){
+                const bool gate=item->kind==Kind::WellGate;
+                const float tall=pix*(gate?6.4f:item->kind==Kind::WellSource?3.1f:3.8f);
+                if(r.drewShoreLandmarksInWorld()){
+                    if(horizontal(g.s.at,at)>23.f)return;
+                }else{
+                    r.ellipse(x,y,tall*.35f,tall*.09f,rgb(33,50,66),.32f);
+                    r.sprite(Picture::WellAssets,gate?2:0,x,y,tall);
+                }
+                if(gate&&!g.s.wellMethod){
+                    const float power=sat(g.well.charge/WellChargeTime);
+                    const V light=mix(rgb(165,153,129),rgb(133,245,213),power);
+                    for(int i=-1;i<=1;i++){
+                        const float barX=x+tall*(.025f+i*.079f);
+                        r.line(barX,y-tall*.38f,barX,y-tall*.12f,light,.15f+power*.19f,pix*.23f);
+                        r.line(barX,y-tall*.38f,barX,y-tall*.12f,light,.44f+power*.31f,pix*.051f);
+                    }
+                }
+                if(item->kind!=Kind::WellConsole&&(gate?g.s.wellMethod!=0:g.s.wellPower)){
+                    const V tint=g.s.wellChoice==2?rgb(184,182,255):rgb(137,243,211);
+                    r.ellipse(x,y-tall*.69f,pix*.63f,pix*.76f,tint,.23f);
+                    r.circle(x,y-tall*.69f,pix*.15f,tint,.78f);
+                }
+            }
+            else if(item->kind>=Kind::TideHub&&item->kind<=Kind::TideDock){
+                if(item->kind==Kind::TideHub&&r.drewTidePostInWorld())return;
+                const bool hut=item->kind==Kind::TideHub||item->kind==Kind::TideEscort;
+                const bool relay=item->kind==Kind::TideRelay||item->kind==Kind::TideReceiver;
+                const float tall=pix*(item->kind==Kind::TideHub?6.4f:hut?4.3f:relay?3.25f:5.1f);
+                const float shift=hut?-pix*1.3f:item->kind==Kind::TideFlight?pix*1.12f:0.f;
+                if(item->kind!=Kind::TideHub&&r.drewShoreLandmarksInWorld()){
+                    if(horizontal(g.s.at,at)>23.f)return;
+                }else{
+                    r.ellipse(x+shift,y,tall*.35f,tall*.073f,rgb(42,72,78),.28f);
+                    r.sprite(Picture::TideProps,hut?0:relay?2:3,x+shift,y,tall, item->kind==Kind::TideEscort);
+                    if(item->kind==Kind::TideHub)r.noteShoreFallback(1);
+                }
+                if(relay){
+                    const float alpha=g.visited(*item)?.66f:.41f+.11f*std::sin(clock*3.f+item->z);
+                    r.ellipse(x+pix*.35f,y-tall*.65f,pix*.50f,pix*.46f,item->color,alpha*.4f);
+                    r.circle(x+pix*.35f,y-tall*.65f,pix*.24f,item->color,alpha);
+                }
+            }
+            else if(item->kind==Kind::WitnessHall||item->kind==Kind::WitnessSource){
+                const bool hall=item->kind==Kind::WitnessHall;
+                const float tall=pix*(hall?5.6f:3.95f),head=y-tall*.58f;
+                r.ellipse(x,y,tall*.39f,tall*.071f,rgb(27,28,58),.52f);
+                r.sprite(Picture::ArchiveProps,hall?0:3,x,y,tall,item->x>0);
+                r.ellipse(x,head,pix*.55f,pix*.42f,item->color,.28f);
+                if(hall)person2D(r,x+pix*2.15f,y+pix*.07f,pix,2,clock,0,0,false,false,false,false);
+            }
+            else if(g.s.chapter==4&&item->kind==Kind::ArchiveMast&&r.drewArchiveMasts()){
+                const int branch=item->index;
+                const bool filed=g.visited(*item),ready=g.archiveMastActive(branch)&&g.archiveMastReady(branch);
+                const V hue=ready?rgb(255,206,108):ArchiveMastColors[branch];
+                const float body=mix(.38f,1.f,smooth((horizontal(g.s.at,at)-.46f)/2.1f));
+                const float height=7.4f*pix,head=y-.69f*height;
+                r.ellipse(x,y,pix*1.11f,pix*.21f,rgb(29,30,61),.39f*body);
+                r.sprite(Picture::ArchiveProps,3,x,y,height,false,0,body);
+                const float light=filed?.95f:ready?.76f+.22f*std::sin(clock*4.7f):.30f;
+                r.ellipse(x,head,pix*.53f,pix*.45f,hue,.33f*light*body);
+                if(pix>=6.f){
+                    // A closed seal after the confirmation, an open fork while
+                    // the record is still at the desk awaiting collection.
+                    const float gauge=pix*.23f;
+                    r.circle(x,head,gauge*1.21f,rgb(52,55,85),.87f*body);
+                    if(filed)r.circle(x,head,gauge,hue,.94f*body,false);
+                    for(float sign:{-1.f,1.f}){
+                        const float dx=sign*gauge*(ready?.92f:.61f);
+                        r.line(x+dx,head-.55f*gauge,x+dx,head+.55f*gauge,hue,light*body,gauge*.29f);
+                    }
+                    if(filed||ready)r.circle(x,head,gauge*.34f,hue,light*body);
+                }
+            }
+            else if(g.s.chapter==4){
+                const bool mast=item->kind==Kind::ArchiveMast,core=item->kind==Kind::ArchiveCore;
+                const bool lobby=item->kind==Kind::ArchiveLobby,lift=item->kind==Kind::ArchiveLift;
+                if((lobby&&r.drewArchiveCounter())||(core&&r.drewArchiveCollector())||
+                   (item->kind==Kind::ArchiveEpilogue&&r.drewSeaHorn()))return;
+                const bool kiosk=lobby||item->kind==Kind::ArchiveWitness||item->kind==Kind::ReturnLetters;
+                const float tall=pix*(mast?7.4f:core?3.4f:kiosk?5.2f:3.6f);
+                r.ellipse(x,y,tall*.37f,tall*.061f,rgb(29,30,61),.39f);
+                r.sprite(Picture::ArchiveProps,kiosk?0:item->kind==Kind::ArchiveEpilogue?2:3,x,y,tall);
+                r.ellipse(x,y-tall*.69f,pix*.48f,pix*.44f,item->color,g.visited(*item)?.28f:.13f);
+                if(lobby||lift){
+                    const auto& docket=archiveDocket(g.s.dawnChoice);
+                    const float beacon=y-tall*.38f,beat=.77f+.13f*std::sin(clock*2.8f);
+                    for(int i=-1;i<=1;i++)
+                        r.ellipse(x+pix*i*.16f,beacon,pix*.063f,pix*.044f,docket.color,beat);
+                    r.ellipse(x,beacon,pix*.69f,pix*.25f,docket.color,.15f*beat);
+                }
+            }
+            else if(g.s.chapter==3&&item->kind==Kind::DawnPump){
+                drawCanalPump(r,g,*item,x,y,pix,clock,title);
+            }
+            else if(g.s.chapter==3&&item->kind==Kind::DawnBreaker){
+                const V metal=rgb(47,69,89),iron=rgb(96,130,143);
+                const float top=y-pix*1.72f;
+                const bool live=g.visited(*item),charging=g.westCharge>0;
+                const bool ready=charging&&(g.s.dawn&DawnWardOpen)&&horizontal(g.s.at,at)<=DawnWestReceiverRange&&
+                    std::abs(g.s.at.y-at.y)<=2.6f&&g.clearPath(g.s.at,at);
+                const bool urgent=charging&&g.westCharge<3.f;
+                const V tint=urgent?rgb(255,160,76):dawnFeedTint(0);
+                const float level=live?.92f:charging?.69f+.28f*std::sin(clock*(urgent?9.6f:5.7f)):.16f;
+                r.ellipse(x,y-.16f*pix,pix*.51f,pix*.16f,metal,.43f);
+                r.line(x,y-pix*.22f,x,top,metal,.98f,pix*.29f);
+                r.line(x+pix*.09f,y-pix*.26f,x+pix*.09f,top,iron,.87f,pix*.076f);
+                r.card(x-pix*.27f,top-pix*.21f,pix*.54f,pix*.39f,pix*.07f,metal,.96f,iron);
+                r.ellipse(x,top,pix*.61f,pix*.42f,tint,level*.28f);
+                r.ellipse(x,top,pix*.17f,pix*.10f,tint,level);
+                if(charging){
+                    const float fill=sat(g.westCharge/DawnWestChargeTime);
+                    r.line(x,y-.30f*pix,x,y-(.30f+fill*1.12f)*pix,tint,.94f,pix*.086f);
+                    if(ready)for(int s:{-1,1}){
+                        r.line(x+s*pix*.38f,top-pix*.16f,x+s*pix*.38f,top+pix*.16f,tint,level,pix*.054f);
+                        r.circle(x+s*pix*.38f,top,pix*.076f,tint,level);
+                    }
+                }
+            }
+            else if(g.s.chapter==3&&item->kind==Kind::DawnRecord&&item->index==0){
+                drawDawnWatchPavilion(r,x,y,pix,g.s.dawnChoice,clock);
+            }
+            else if(g.s.chapter==3){
+                if(item->kind==Kind::DawnWard&&r.drewWardBuilding()){
+                    if(dressing.dawnAllocationAge>=DawnAllocationDistrict&&dressing.dawnAllocationAge<DawnAllocationLift)
+                        person2D(r,x+pix*2.60f,y+pix*.23f,pix,3,clock,0,0,false,true,false,false);
+                    return;
+                }
+                const int cell=(item->kind==Kind::DawnFerry||item->kind==Kind::ReturnBoat||item->kind==Kind::ReturnLetters)?4:item->kind==Kind::DawnWard?2:
+                    item->kind==Kind::DawnTower?3:
+                    (item->kind==Kind::DawnLink||item->kind==Kind::ArchiveLift)?4:0;
+                const float height=pix*(cell==2?6.2f:cell==3?6.7f:cell==4?4.4f:3.5f);
+                const float offset=item->kind==Kind::DawnTower?pix*1.6f:0.f;
+                const bool fadeTower=item->kind==Kind::DawnTower&&(g.s.dawn&DawnFight)&&
+                    !bit(g.s.dead,RegulatorId);
+                const float visibility=fadeTower?mix(1.f,.27f,smooth(sat((g.s.at.z-70.f)/4.f))):1.f;
+                r.ellipse(x,y,height*.24f,height*.071f,rgb(19,24,53),.47f*visibility);
+                r.sprite(Picture::DawnProps,cell,x+offset,y,height,false,0,visibility);
+                const bool active=g.visited(*item);
+                const float f=.67f+.19f*std::sin(clock*2.f+item->z);
+                r.ellipse(x,y-height*.55f,pix*.34f,pix*.25f,item->color,(active?.68f:f*.48f)*visibility);
+                r.ellipse(x,y-height*.55f,pix*.69f,pix*.48f,item->color,(active?.18f:f*.22f)*visibility);
+                if(item->kind==Kind::DawnWard&&(g.s.dawn&DawnBothPumps)==DawnBothPumps){
+                    const float level=g.s.dawnChoice?dawnStationLevel(g.s.dawnChoice,0,dressing.dawnAllocationAge):.62f;
+                    const V tint=g.s.dawnChoice?dawnAllocationTint(g.s.dawnChoice):rgb(127,226,255);
+                    for(int ring=3;ring>=1;ring--)
+                        r.ellipse(x+pix*.36f,y-height*.54f,pix*(.52f+ring*.25f),pix*(.39f+ring*.22f),
+                            tint,.115f*level*f);
+                    if(dressing.dawnAllocationAge>=DawnAllocationDistrict&&dressing.dawnAllocationAge<DawnAllocationLift)
+                        person2D(r,x+pix*2.60f,y+pix*.23f,pix,3,clock,0,0,false,true,false,false);
+                }
+                if(item->kind==Kind::ArchiveLift&&g.s.dawnChoice){
+                    const V tint=dawnAllocationTint(g.s.dawnChoice);
+                    const float stage=dressing.dawnAllocationAge;
+                    const float lift=stage<0?1.f:smooth((stage-DawnAllocationLift)/.53f);
+                    r.ellipse(x,y-height*.48f,pix*1.52f,pix*.797f,tint,lift*f*.47f,false);
+                    r.ellipse(x,y-height*.48f,pix*.56f,pix*.42f,tint,lift*f*.31f);
+                }
+            }else{
+                if(item->kind==Kind::Vault&&r.drewClockGate())return;
+                if(item->kind==Kind::Echo&&(item->index==2||item->index==3)&&r.drewNorthernRecorders())return;
+                const auto art=shoreStopCel(*item);
+                const float height=pix*(art.frame<0?4.6f:art.height);
+                if(item->kind!=Kind::Course&&!(art.frame==3&&r.drewTideLanternsInWorld())&&(!r.drewShoreLandmarksInWorld()||art.frame<0))
+                    r.sprite(Picture::Scenery,art.frame<0?4:art.frame,x,y,height);
+                if(item->kind!=Kind::Course&&!g.visited(*item))
+                    r.ellipse(x,y-height*.76f,pix*.21f,pix*.21f,item->color,.31f);
+            }
+        },false,true,p.kind==Kind::Crew?castHeight(1.f,p.index+1):3.8f);
+    });
+    if(g.s.chapter==2&&!r.drewShoreLandmarksInWorld()){
+        const V tower=g.locate(shoreStops()[4]);
+        for(int i=0;i<3;i++)append(shoreBeaconLantern(tower,i),[&,i](float x,float y,float pix){
+            const V iron=rgb(43,57,69);
+            const float lamp=y-pix*1.48f,half=pix*.203f;
+            const float level=shoreBeaconLampLevel(g.s.ending,i,dressing.beaconAge);
+            const V tint=shoreBeaconTint(g.s.ending);
+            const V bronze=rgb(159,134,93);
+            r.ellipse(x,y,pix*.40f,pix*.13f,rgb(39,64,66),.32f);
+            r.line(x,y-pix*.06f,x,lamp,iron,.96f,pix*.094f);
+            r.line(x+pix*.028f,y-pix*.13f,x+pix*.028f,lamp,bronze,.65f,pix*.026f);
+            r.card(x-half,lamp-pix*.134f,2*half,pix*.254f,pix*.04f,iron,.98f,bronze);
+            r.line(x-half,lamp-pix*.15f,x,lamp-pix*.33f,iron,.98f,pix*.061f);
+            r.line(x,lamp-pix*.33f,x+half,lamp-pix*.15f,iron,.98f,pix*.061f);
+            r.ellipse(x,lamp,pix*.116f,pix*.074f,rgb(124,143,143),.77f);
+            if(level>.001f){
+                const float glow=.91f+.09f*std::sin(clock*(g.s.ending==1?1.5f+i*.43f:3.1f));
+                for(int ring=3;ring>=1;ring--)
+                    r.ellipse(x,lamp,pix*(.17f+ring*.089f),pix*(.13f+ring*.065f),tint,level*glow*.10f);
+                r.ellipse(x,lamp,pix*.124f,pix*.081f,tint,level*glow*.95f);
+            }
+        });
+    }
+    if(g.s.chapter==3||(g.s.chapter==2&&g.visible(shoreStops()[10]))){
+        const V berth=dressing.movingFerry?*dressing.movingFerry:dawnFerryPosition(g.s.chapter,g.s.chapter==3?1.f:0.f);
+        append(berth,[&](float x,float y,float pix){
+            const float bob=std::sin(clock*2.4f)*pix*.065f;
+            const bool mirrored=g.s.chapter==3;
+            const V tint=dawnFerryTint(g.s.ending);
+            r.ellipse(x,y+pix*.11f,pix*2.21f,pix*.36f,rgb(22,43,72),.31f);
+            r.sprite(Picture::MaintenanceFerry,0,x,y-bob,pix*2.53f,mirrored,std::sin(clock*1.57f)*1.6f);
+            r.ellipse(x+(mirrored?-1.f:1.f)*pix*.92f,y-pix*1.32f-bob,pix*.26f,pix*.22f,tint,.26f);
+        });
+    }
+    if(g.s.chapter==3){
+        const V ward=g.locate(dawnStops()[1]);
+        for(int i=0;i<5;i++){
+            const float step=(i+1)/6.f;
+            V post=mix(V{-2.f,0,-26.f},ward,step);
+            post.z-=1.2f*std::sin(step*PI);
+            post.y=floorAt(3,post.x,post.z);
+            append(post,[&,i](float x,float y,float pix){
+                const V ice=rgb(136,212,255),metal=rgb(59,71,99);
+                const float top=y-pix*.76f;
+                r.ellipse(x,y,pix*.28f,pix*.11f,metal,.35f);
+                r.line(x,y,x,top,metal,.96f,pix*.086f);
+                r.ellipse(x,top,pix*.19f,pix*.14f,ice,.87f);
+                const float glow=.25f+.17f*std::sin(clock*2.8f-i*.91f);
+                r.ellipse(x,top,pix*.34f,pix*.26f,ice,glow);
+            });
+        }
+    }
+    if(g.s.chapter==2&&g.visible(shoreRadioStops()[3])){
+        const V keeper=shoreRadioKeeper();
+        append(keeper,[&,keeper](float x,float y,float pix){
+            person2D(r,x,y,pix,3,clock,0,0,false,g.s.at.x<keeper.x,false,false);
+        });
+    }
+    if(g.s.chapter==3&&(g.rescue.active||g.s.rescueStage==4)){
+        const bool parked=g.s.rescueStage==4;
+        const V position=wardPodLocation(g);
+        append(position,[&,parked](float x,float y,float pix){
+            const float hover=(.42f+.10f*std::sin(clock*4.1f))*pix;
+            const V hue=g.rescue.active&&g.rescue.integrity<35?rgb(255,123,108):rgb(140,239,255);
+            r.ellipse(x,y,pix*2.26f,pix*.69f,rgb(25,29,56),.47f);
+            if(!r.drewWardPod()){
+                r.ellipse(x,y-hover,pix*1.4f,pix*.41f,hue,.26f);
+                r.sprite(Picture::RescueCapsule,0,x,y-hover,pix*3.15f,
+                    std::sin(g.rescue.yaw-g.yaw)>.19f,std::sin(clock*2.5f)*.65f);
+            }
+            if(!parked&&g.rescue.ambush)r.ellipse(x,y-hover-pix*1.3f,pix*2.25f,pix*1.53f,hue,.11f);
+        });
+        if(g.rescue.active&&g.s.rescueStage==2){
+            append(rescueTerminal(g.s.rescueRoute),[&](float x,float y,float pix){
+                const V color=g.s.rescueRoute==1?rgb(198,166,244):
+                    g.rescueClockReady()?rgb(255,224,135):rgb(144,179,228);
+                r.sprite(Picture::WellAssets,0,x,y,pix*2.7f);
+                r.ellipse(x,y-pix*1.66f,pix*.43f,pix*.57f,color,.51f);
+                r.circle(x,y-pix*1.66f,pix*.15f,color,.95f);
+            });
+        }
+    }
+    if(g.nearRegionalRelay(44.f)&&bit(g.s.relaySeen,g.s.chapter-3)){
+        const bool dawn=g.s.chapter==3;
+        const auto graph=g.regionalGrid();
+        for(int i=0;i<(dawn?3:2);i++)append(graph.points[i],[&,i,live=graph.live[i]](float x,float y,float pix){
+            r.ellipse(x,y,pix*.57f,pix*.20f,rgb(45,44,61),.39f);
+            r.sprite(Picture::WellAssets,i==0?0:1,x,y,pix*(i==0?2.85f:1.6f),false,
+                i==2?std::sin(g.relay.phase)*23.f:0.f);
+            if(live)r.ellipse(x,y-pix*.8f,pix*.62f,pix*.61f,rgb(138,252,220),.26f);
+        });
+        if(!dawn)for(int i=0;i<2;i++)append(relayEchoMark(i),[&,i](float x,float y,float pix){
+            const V color=i?rgb(251,191,113):rgb(199,175,251);
+            r.sprite(Picture::WellAssets,3,x,y,pix*1.15f);
+            r.ellipse(x,y-pix*.44f,pix*.77f,pix*.26f,color,.57f);
+        });
+    }
+    if(!title){
+        if(g.s.chapter==4&&(dressing.archiveCompanion||!(g.s.finalArc&ArchiveConsent))){
+            const auto& hall=archiveStops()[1];
+            const float x=hall.x+2.2f,z=hall.z-1.3f;
+            const V at=dressing.archiveCompanion?*dressing.archiveCompanion:V{x,floorAt(4,x,z),z};
+            append(at,[&,at](float px,float py,float pix){
+                if(r.groundOccludes(at,2.9f))return;
+                person2D(r,px,py,pix,1,clock,dressing.archiveCompanionGait,0,
+                    dressing.archiveCompanionGait!=0,false,false,false);
+            });
+        }
+        if(g.trace.state==TraceState::Playing){
+            const auto& echo=g.trace;
+            append(echo.at,[&](float x,float y,float pix){
+                const float remain=sat((EchoLength-echo.elapsed)*3.5f);
+                r.ellipse(x,y,pix*.94f,pix*.25f,rgb(199,168,246),.50f*remain);
+                float angle=wrap(echo.facing-g.yaw);
+                person2D(r,x,y,pix,0,clock,echo.moving?echo.elapsed*14.f:0,
+                    std::max(0.f,echo.pose),std::cos(angle)>.13f,std::sin(angle)<0,false,false,.66f*remain,false);
+            },true);
+        }
+        for(int i=0;i<4;i++)if(!r.drewCrewInWorld()&&g.s.chapter==1&&!g.aboardRecall()&&bit(g.s.crew,i)){
+            V at=g.followers[i];
+            append(at,[&,i,at](float x,float y,float pix){
+                person2D(r,x,y,pix,i+1,clock,horizontal(at,g.s.at)>2.5f?g.stride+i:0,0,true,false,false,false);
+            },false,true,castHeight(1.f,i+1));
+        }
+        for(const auto& e:g.enemies)if(e.hp>0&&!g.shipGuardBehindDoor(e)&&(!dressing.hideRegulator||e.id!=RegulatorId))
+            append(e.at,[&,enemy=&e](float x,float y,float pix){
+            if(r.groundOccludes(enemy->at,enemy->boss?3.8f:2.5f))return;
+            if(enemy->id==RiftKeeperId){
+                const float h=pix*4.65f;
+                const float bob=pix*(.38f+.11f*std::sin(clock*4.2f));
+                const bool shell=g.riftKeeperShielded(*enemy);
+                const V tint=shell?rgb(131,207,246):rgb(255,200,111);
+                r.ellipse(x,y,pix*1.14f,pix*.36f,rgb(32,54,69),.46f);
+                r.ellipse(x,y-h*.52f-bob,pix*1.66f,pix*1.66f,tint,shell?.19f:.08f);
+                r.sprite(Picture::RiftKeeper,0,x,y-bob,h,std::sin(enemy->yaw-g.yaw)<0,
+                    (enemy->charge>0?9.f:2.2f)*std::sin(clock*3.4f));
+                if(shell)r.ellipse(x,y-h*.51f-bob,pix*1.68f,pix*1.09f,tint,.73f,false);
+                if(enemy->charge>0)r.ellipse(x,y-h*.44f-bob,pix*.60f,pix*.69f,rgb(255,152,107),.34f);
+            }else if(enemy->id==DispatchKeeperId){
+                const float h=pix*4.35f,bob=std::sin(clock*3.7f)*pix*.10f;
+                const bool closed=g.dispatchShielded();
+                const V hue=closed?rgb(202,158,255):rgb(255,179,112);
+                const float ey=y-h*.53f+bob;
+                r.ellipse(x,y,pix*1.15f,pix*.34f,rgb(29,23,54),.58f);
+                r.ellipse(x,ey,pix*1.86f,pix*1.64f,hue,closed?.19f:.09f);
+                r.sprite(Picture::DawnProps,5,x,y-pix*.40f+bob,h,true,std::sin(clock*2.3f)*2.5f);
+                if(closed){
+                    r.ellipse(x,ey,pix*1.97f,pix*.88f,hue,.24f);
+                    r.circle(x,ey,pix*1.78f,hue,.68f,false);
+                }else r.ellipse(x,ey,pix*.75f,pix*.47f,hue,.34f);
+            }else if(enemy->id==RegulatorId){
+                if(g.regulatorShielded()){
+                    r.ellipse(x,y-pix*2.61f,pix*2.02f,pix*1.80f,rgb(173,130,255),.19f);
+                    r.circle(x,y-pix*2.61f,pix*1.80f,rgb(232,194,255),.71f,false);
+                }
+                drawRegulatorBody(r,x,y,pix,clock,(g.s.dawn&DawnOverload)!=0,enemy->charge);
+            }else if(enemy->id==BridgeGuardId){
+                const bool open=!g.bridge.shielded();
+                const float wind=enemy->charge>0?sat(1-enemy->charge/enemy->warning):0.f;
+                const float recover=sat(enemy->recovery/.93f),bob=std::sin(clock*3.8f)*pix*.11f;
+                const bool striking=enemy->charge<=0&&enemy->recovery>.88f;
+                const bool mirror=std::sin((striking||wind>0?enemy->attackBearing:enemy->yaw)-g.yaw)<0;
+                const float center=x+(mirror?-1.f:1.f)*pix*(striking?.67f:-.51f);
+                const float height=pix*BodyUnitsPerMetre*BridgeProxyHeightMetres;
+                contactShadow(r,mix(x,center,.5f),y,height);
+                if(!open)r.ellipse(x,y-pix*1.84f,pix*1.55f,pix*1.9f,rgb(230,155,102),.22f);
+                const auto pose=striking?Picture::BridgeStrike:Picture::BridgeGuard;
+                r.sprite(pose,0,center,y+bob,height*(striking?.79f:1.f+wind*.028f),mirror,
+                    (mirror?-1.f:1.f)*(wind*12.f-recover*5.f));
+                if(!open){
+                    r.ellipse(x,y-pix*1.84f,pix*1.53f,pix*1.87f,rgb(255,191,115),.78f,false);
+                    r.ellipse(x,y-pix*1.84f,pix*(1.39f+.05f*std::sin(clock*5.f)),pix*1.61f,rgb(255,218,149),.42f,false);
+                }
+            }else if(enemy->id==CaptainId){
+                const float shift=enemy->stun>0?std::sin(clock*25.f)*1.2f:std::sin(clock*2.5f)*.65f;
+                const float draw=dressing.archiveDuelAge-ArchiveDuelDraw;
+                const float height=pix*BodyUnitsPerMetre*ChronicleCaptainHeightMetres;
+                contactShadow(r,x,y,height);
+                if(g.captainShielded()){
+                    r.ellipse(x,y-pix*1.8f,pix*1.48f,pix*1.81f,rgb(200,166,246),.21f);
+                    r.circle(x,y-pix*1.8f,pix*1.88f,rgb(233,210,255),.67f,false);
+                }
+                const bool striking=(enemy->charge<=0&&enemy->recovery>.75f&&enemy->stun<=0)||(draw>=.26f&&draw<1.3f);
+                const float swing=smooth(draw/.28f)*(1-smooth((draw-.31f)/.81f));
+                r.sprite(striking?Picture::ArchiveStrike:Picture::ArchiveCaptain,0,x,y,height,std::sin(enemy->yaw-g.yaw)<0,
+                    shift+swing*11.f+(enemy->charge>0?std::sin(enemy->charge*2.8f)*3.4f:0));
+                if(enemy->pattern==4&&enemy->charge>0&&enemy->charge<=.23f){
+                    r.ellipse(x,y-pix*2.7f,pix*1.4f,pix*.33f,rgb(255,226,135),.37f);
+                    r.line(x-pix*.9f,y-pix*2.7f,x+pix*.9f,y-pix*2.7f,rgb(255,244,201),.96f,3.f);
+                }
+            }else if(enemy->boss){
+                person2D(r,x,y,pix,9,clock,0,enemy->charge>0?.17f:0.f,false,false,false,false);
+            }else{
+                r.ellipse(x,y,pix*.71f,pix*.18f,rgb(48,43,70),.28f);
+                const float height=pix*1.88f;
+                r.sprite(Picture::Scenery,8,x,y-pix*.36f+std::sin(clock*4.9f+enemy->id)*pix*.078f,height,false,
+                    enemy->stun>0?std::sin(clock*22)*3.f:0.f);
+                if(enemy->charge>0)r.ellipse(x,y-height*.73f,pix*.65f,pix*.53f,rgb(251,167,111),.28f);
+            }
+        });
+        if(!dressing.movingFerry)append(g.s.at,[&](float x,float y,float pix) {
+            if(r.drewPlayerInWorld())return;
+            float fx,fy;
+            const float height=castHeight(pix,0);
+            const float floor=g.playerFloor();
+            const float lift=sat((g.s.at.y-floor)/4.4f);
+            if(r.ownsAirContact())r.noteAirCelDraw();
+            else if(r.project({g.s.at.x,floor,g.s.at.z},fx,fy))
+                contactShadow(r,fx,fy,height,g.swimming?.44f:1.f,lift);
+            float a=wrap(g.facing-g.yaw);
+            const float draw=dressing.archiveDuelAge-ArchiveDuelDraw;
+            if(draw>=.18f&&draw<1.27f){
+                const float brace=smooth((draw-.18f)/.21f)*(1-smooth((draw-.93f)/.34f));
+                r.sprite(Picture::DefensePoses,0,x,y+pix*.12f,height*(1+.06f*brace),false,-5.f*brace);
+                return;
+            }
+            const int defense=defenseFrame(g);
+            if(defense>=0){
+                drawDefenseMotion(r,g,defense,x,y,height,fullFx);
+                return;
+            }
+            if(g.blade.phase&&!g.gliding&&!g.climbing){
+                drawBladeMotion(r,x,y,height,g.blade,std::sin(a)<0);
+                return;
+            }
+            person2D(r,x,y,pix,0,clock,g.moving?g.stride:0,std::max(g.pose,std::clamp(g.spellPose*.4f,0.f,.30f)),
+                std::cos(a)>.13f,std::sin(a)<0,g.gliding,g.climbing,1.f,false);
+        },true,false);
+    }
+    std::stable_sort(layers.begin(),layers.end(),[](const Layer& a,const Layer& b){return a.depth<b.depth;});
+    if(!title)sideMarkers(r,g,clock,dressing.dawnAllocationAge,dressing.archiveConfluenceAge,dressing.archiveLatestMast);
+    for(const auto& l:layers)l.paint();
+    if(!title&&g.s.chapter==4&&bit(g.s.dead,CaptainId)&&!g.s.finalChoice&&!r.drewArchiveKey()){
+        const V at=g.locate(archiveStops()[4])+V{0,2.30f+.10f*std::sin(clock*2.6f),0};
+        float x,y,pix;
+        if(canvasPoint(r,at,x,y,pix)&&x>0&&x<r.width&&y>0&&y<r.height)
+            drawArchiveKey(r,x,y,std::clamp(pix*.38f,6.f,33.f),-.45f,rgb(255,218,141));
+    }
+    if(!title&&g.archiveMastActive(1)){
+        const V pad=archiveClockPad();
+        float x,y,pix;
+        if(canvasPoint(r,pad+V{0,3.46f,0},x,y,pix)&&x>-42&&x<r.width+42&&y>-42&&y<r.height+42)
+            drawArchiveDial(r,x,y,std::clamp(pix*.68f,13.f,42.f),g.archiveMast.phase(g.time),g.archiveMast.remaining(g.time));
+    }
+    if(!title&&!dressing.hideRegulator){
+        drawDefenseContact(r,g,fullFx);
+        if(g.bridge.echoTimer>0&&g.clearPath(g.bridge.echoOrigin,g.s.at)){
+            float x,y,pix;
+            if(canvasPoint(r,g.bridge.echoOrigin,x,y,pix)){
+                r.ellipse(x,y-pix*1.72f,pix*.83f,pix*1.62f,rgb(118,209,251),.18f);
+                const bool mirror=std::sin(g.bridge.echoBearing-g.yaw)<0;
+                r.sprite(Picture::BridgeStrike,0,x+(mirror?-1.f:1.f)*pix*.67f,y,pix*3.10f,mirror,
+                    2.f+7.f*(1-sat(g.bridge.echoTimer/BridgeEchoTime)),.30f);
+            }
+        }
+        combat2D(r,g,fullFx);
+        if(!dressing.center&&dressing.archiveDuelAge<0.f&&dressing.archiveConfluenceAge<0.f&&
+           dressing.dawnAllocationAge<0.f)drawCombatContacts(r,g,fullFx);
+    }
+    if(g.nearHarbor()&&fullFx&&!g.s.harborArrived){
+        for(uint32_t i=0;i<31;i++){
+            const float shift=.125f*clock+rand01(i*53+17);
+            const float depth=rand01(i*11+39),y=r.height*std::fmod(shift*(.80f+depth*.8f),1.f);
+            const float x=r.width*std::fmod(rand01(i*29+136)+clock*.039f,1.f);
+            const float span=9.f+depth*19.f;
+            r.line(x,y,x+span*.54f,y+span,rgb(173,216,229),.13f+.12f*depth,1.f);
+        }
+    }
+    if(g.s.chapter==4&&fullFx){
+        for(uint32_t i=0;i<28;i++){
+            const float age=std::fmod(clock*(.07f+.03f*rand01(i+81))+rand01(i*11+9),1.f);
+            const float dx=.12f*std::sin(age*PI+i);
+            const float x=r.width*(rand01(i*521+17)+dx),y=r.height*(1.08f-age*1.13f);
+            const float size=1.5f+2.5f*rand01(i*17+5),fade=.42f*std::sin(age*PI);
+            r.line(x-size,y+size,x+size,y-size*.39f,rgb(251,209,148),fade,.49f*size);
+        }
+    }
+    r.setWorldArt(0);
+}

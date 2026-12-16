@@ -2,6 +2,8 @@
 
 本仓库归档《静默漂移》Windows 2.5D 日漫开放世界冒险的 **v95 候选包**。完整发行文件保存在本仓库的 [`v95` Release](https://github.com/dongdongxuyang4-wq/SilentDrift-FirstLight-v95/releases/tag/v95)。
 
+`main` 分支根目录保存了与 `SilentDrift-FirstLight-v95-source.zip` 一致的 v95 源码快照，可直接查看、检索和比较。
+
 ## 版本范围
 
 - 版本：v95
