@@ -1,0 +1,36 @@
+{
+  "version": "95",
+  "scope": "package-only",
+  "artifacts": [
+    {
+      "file": "Play/SilentDrift-FirstLight-v95.exe",
+      "bytes": 229763584,
+      "sha256": "1dbdab24edf323d08b0593d97348956f81e702c71034e130d218c20e272529d3"
+    },
+    {
+      "file": "SilentDrift-FirstLight-v95-source.zip",
+      "bytes": 270329481,
+      "sha256": "141fff1f7c6a68ccbd48f8fe84ba2056461131c092930c357d601f6a251457d4"
+    },
+    {
+      "file": "Play/BorrowedSecond-v2.sdb",
+      "bytes": 32373940,
+      "sha256": "b5e58ce846cad8d008d038f20e76ce723a09161360e39aa93a35af9dd45ae970"
+    },
+    {
+      "file": "Play/Unaddressed-v1.sdr",
+      "bytes": 12241576,
+      "sha256": "23e48a137dc58856b9b39e56c12ad27378229c817c9b58e6edec406c4842454e"
+    },
+    {
+      "file": "SilentDrift-FirstLight-v95.sha256",
+      "bytes": 96,
+      "sha256": "74a90ed9458245b07f86a2b5c5088ca65d4f456bf54f51ad71a466059bdef2fd"
+    },
+    {
+      "file": "Play/SilentDrift-FirstLight-v95.sha256",
+      "bytes": 96,
+      "sha256": "74a90ed9458245b07f86a2b5c5088ca65d4f456bf54f51ad71a466059bdef2fd"
+    }
+  ]
+}
