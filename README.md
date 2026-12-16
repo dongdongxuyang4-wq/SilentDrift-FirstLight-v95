@@ -2,9 +2,20 @@
 
 本仓库归档《静默漂移》Windows 2.5D 日漫开放世界冒险的 **v95 候选包**。完整发行文件保存在本仓库的 [`v95` Release](https://github.com/dongdongxuyang4-wq/SilentDrift-FirstLight-v95/releases/tag/v95)。
 
-`main` 分支根目录保存了与 `SilentDrift-FirstLight-v95-source.zip` 一致的 v95 源码快照，可直接查看、检索和比较。
+`main` 分支根目录最初保存了与 `SilentDrift-FirstLight-v95-source.zip` 一致的 v95 源码快照。2026 年 12 月 17 日起，主线代码已在该副本上应用 v96 候选更新；原始 v95 源码仍完整保存在 Release 的 `SilentDrift-FirstLight-v95-source.zip` 中，可与当前代码比较。
 
 完整创作历史见 [《静默漂移》创造全史：从一句设想到 First Light v95](./创作过程.md)，也可下载排版后的 [Word 版创造全史](./静默漂移-创造全史-FirstLight-v95.docx)（A4，22 页，含封面、目录、页眉页脚与页码）。
+
+## 主线代码状态：v96 候选更新
+
+当前 `main` 在 v95 副本上同步了 v96 候选的 5 个源码文件：`Art.h`、`DockRing94.h`、`Main.cpp`、`Render.h`、`ShieldV94.h`。更新内容包括：
+
+- 曙线接驳口铜环的槽肩、桥条与相应接触几何记录；
+- 岸岩贴壁时的脚底构图调整；
+- 许知弦逼近镜头时的前景渐隐调整；
+- 护送补盾复用与闸口路线的验证逻辑更新。
+
+这是一份继续开发的候选代码，不等同于正式发行，也不改写已归档的 v95 Release。v96 封装检查已有通过记录，但完整冷却后的第二次补盾、整鞋承托、许知弦渐显及西岩单帧头脚双裁仍需实机复核；项目记录当时仍建议日常试玩保留 v95。
 
 ## 版本范围
 

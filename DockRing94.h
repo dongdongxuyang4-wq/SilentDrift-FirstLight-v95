@@ -7,8 +7,8 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
        (GetFileAttributesW(drCopy.c_str())&FILE_ATTRIBUTE_REPARSE_POINT)||
        !std::filesystem::create_directory(drDir))return 2;
     std::ofstream drLog(drDir/L"frames.csv"),drGeo(drDir/L"mesh.csv"),drView(drDir/L"projection.csv"),
-        drFoot(drDir/L"feet.csv"),drChecks(drDir/L"checks.csv");
-    for(auto* drFile:{&drLog,&drGeo,&drView,&drFoot,&drChecks}){
+        drFoot(drDir/L"feet.csv"),drChecks(drDir/L"checks.csv"),drArc96(drDir/L"arc96.csv");
+    for(auto* drFile:{&drLog,&drGeo,&drView,&drFoot,&drChecks,&drArc96}){
         drFile->exceptions(std::ios::badbit|std::ios::failbit);
         *drFile<<std::setprecision(10);
     }
@@ -34,12 +34,16 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     appendDawnMooring94(drRing);
     Mesh drTread95;
     appendDawnTread95(drTread95);
+    Mesh drSaddles96;
+    appendDawnSaddles96(drSaddles96);
     const Mesh drScene=makeDawn();
-    constexpr size_t drCount=388u*3u,drExtra95=207u*3u,drLand=76u*92u*6u;
+    constexpr size_t drCount=388u*3u,drExtra95=207u*3u,drExtra96=532u*3u,drLand=76u*92u*6u;
     drNeed(drRing.vertices.size()==drCount&&drTread95.vertices.size()==drExtra95&&
-           drScene.vertices.size()>=drCount+drExtra95+drLand,"mesh-size");
+           drSaddles96.vertices.size()==drExtra96&&
+           drScene.vertices.size()>=drCount+drExtra95+drExtra96+drLand,"mesh-size");
     const size_t drFirst=drScene.vertices.size()-drCount;
     const size_t drBase95=drFirst-drExtra95;
+    const size_t drBase96=drBase95-drExtra96;
     // The casting precedes the unchanged V94 ring in makeDawn. Report
     // both exactly as emitted. The projection indices still refer to the ring.
     drGeo<<"index,part,x,y,z,ground,logical,material,d95,crown95,support95\n";
@@ -48,9 +52,15 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         const V drP=drV.pos;
         const size_t drTri=drI>=drFirst?(drI-drFirst)/3u:0u;
         const size_t drNew95=drI>=drBase95?(drI-drBase95)/3u:0u;
-        const char* drPart=drI<drLand?"land":drI<drBase95?"scene":drNew95<64u?"slope95":
+        const size_t drNew96=drI>=drBase96?(drI-drBase96)/3u:0u;
+        const bool drStrap96=drNew96>=20u&&drNew96<356u&&(drNew96-20u)%28u>=16u;
+        const char* drPart=drI<drLand?"land":drI<drBase96?"scene":
+            drI<drBase95?(drNew96>=400u?"pinStrap96":drNew96>=376u?"pinLip96":
+                          drStrap96?"arcStrap96":"arcLip96"):drNew95<64u?"slope95":
             drNew95<76u?"rim95":drNew95<106u?"back95":drI<drFirst?"tongue95":drTri<80u?"plate":
             drTri<104u?"ear":drTri<116u?"stop":drTri<132u?"pin":"bow";
+        if(drI>=drBase96&&drI<drBase95)
+            drNeed(length(drP-drSaddles96.vertices[drI-drBase96].pos)<.00001f,"saddle-registration");
         if(drI>=drBase95&&drI<drFirst)
             drNeed(length(drP-drTread95.vertices[drI-drBase95].pos)<.00001f,"tread-registration");
         if(drI>=drFirst)drNeed(length(drP-drRing.vertices[drI-drFirst].pos)<.00001f,"scene-registration");
@@ -65,6 +75,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     drLog<<"frame,leg,mask,play,chapter,cinema,dialog,preview,failed,revision,crew,choice,arc,hp,time,"
            "x,y,z,yaw,pitch,floor,grounded,target,eye_x,eye_y,eye_z,aim_x,aim_y,aim_z,fov,gameplay\n";
     drView<<"frame,part,local_index,valid,x,y\n";
+    drArc96<<"frame,segment,percent,wx,wy,wz,valid,x,y\n";
     drFoot<<"frame,actor,submitted,occluded,x,y,z,ground,logical,d95,crown95,support95,influence95\n";
     v80InspectCamera=true;
     const auto drTick=[&](const char* drLeg,unsigned drMask){
@@ -113,6 +124,15 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
             const size_t drAt=132u*3u+drJ*48u+12u;
             drProject(drAt,"bow");
             if(drJ==15u)drProject(drAt+5u,"bow");
+            // Interpolate along the actual ridge, including both strap boundaries and their flanks.
+            for(int drPercent96:{16,36,37,38,50,62,63,64,84}){
+                const V drRidge96=mix(drRing.vertices.at(drAt).pos,drRing.vertices.at(drAt+5u).pos,
+                                      static_cast<float>(drPercent96)*.01f);
+                float drX96=0.f,drY96=0.f;
+                const bool drSeen96=r.project(drRidge96,drX96,drY96);
+                drArc96<<drN<<','<<drJ<<','<<drPercent96<<','<<drRidge96.x<<','<<drRidge96.y<<','
+                       <<drRidge96.z<<','<<drSeen96<<','<<drX96<<','<<drY96<<'\n';
+            }
         }
     };
     const auto drWalk=[&](const char* drLeg,float drX,float drZ,float drRadius){
@@ -171,6 +191,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     drNeed(!g.talk.title.empty()&&g.talk.first==L"登船","dawn-board");
     drMark("boarding-dialog");
     std::ofstream drEnd(drDir/L"done.txt");
-    drEnd<<drN<<' '<<drBase95<<' '<<drCount+drExtra95<<'\n';drEnd.close();
+    drArc96.flush();
+    drEnd<<drN<<' '<<drBase96<<' '<<drCount+drExtra95+drExtra96<<'\n';drEnd.close();
     return drEnd?0:1;
 }

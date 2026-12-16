@@ -14,7 +14,8 @@
                "x,y,z,yaw,car_x,car_z,distance,hp,shield,integrity,delay,pressure,raiders,nearby,absorb,received,"
                "enter,right,q,shield_vk,pad,needs_self,needs_cart,near_cart,cooling,share,useful,"
                "tile_count,caption,key,ready,fill,card_count,instruction,left,r,spell_vk,spell_delay,clock,gold,gate,"
-               "terminal_x,terminal_y,terminal_z,last_hurt,crew,recording,timer\n";
+               "terminal_x,terminal_y,terminal_z,last_hurt,crew,recording,timer,grounded_pre,ground_pre,swim,"
+               "spell_pose,spell_marks,spell_damage,relay_brake,feedback\n";
         int step94=0;
         const auto fail94=[&](const char* reason94){
             log94.flush();
@@ -56,6 +57,8 @@
             if(spell95)key(spellVK95,true);
             if(refill94)key(shieldVK94,true);
             const auto serial94=g.combatSerial;
+            const bool planted96=g.grounded;
+            const float ground96=groundAt(g.s.chapter,g.s.at.x,g.s.at.z);
             inspectShieldTile94=[&](std::wstring_view text94,std::wstring_view key94,bool valid94,float arc94){
                 ++tiles94;caption94.assign(text94);keyName94.assign(key94);ready94=valid94;fill94=arc94;
             };
@@ -74,6 +77,12 @@
             for(const auto& impact94:g.combatContacts)if(impact94.serial>serial94&&impact94.source==CombatSource::Enemy){
                 absorbed94+=impact94.shield;received94+=impact94.damage;
             }
+            int spellMarks96=0;
+            float spellDamage96=0.f;
+            for(const auto& effect96:g.combatContacts){
+                if(effect96.serial<=serial94||effect96.source!=CombatSource::Spell)continue;
+                ++spellMarks96;spellDamage96+=effect96.damage;
+            }
             const auto cue94=shieldCue94();
             log94<<step94<<','<<leg94<<','<<g.time<<','<<(screen==Screen::Play)<<','<<g.s.chapter<<','<<g.preview
                  <<','<<g.saveFailed<<','<<int(cinema)<<','<<!g.talk.title.empty()<<','<<g.saveRevision<<','<<g.s.rescueRoute
@@ -86,7 +95,9 @@
                  <<','<<tiles94<<','<<csv94(caption94)<<','<<csv94(keyName94)<<','<<ready94<<','<<fill94<<','<<cards94
                  <<','<<csv94(card94)<<','<<int(held[leftVK95])<<','<<int(held[spellVK95])<<','<<spellVK95<<','<<g.spellDelay
                  <<','<<pod94.clock<<','<<g.rescueClockReady()<<','<<g.rescueGateNearby()<<','<<terminal95.x<<','<<terminal95.y
-                 <<','<<terminal95.z<<','<<g.lastHurt<<','<<g.s.crew<<','<<int(g.trace.state)<<','<<g.statusTimer<<'\n';
+                 <<','<<terminal95.z<<','<<g.lastHurt<<','<<g.s.crew<<','<<int(g.trace.state)<<','<<g.statusTimer
+                 <<','<<planted96<<','<<ground96<<','<<g.swimming<<','<<g.spellPose<<','<<spellMarks96
+                 <<','<<spellDamage96<<','<<g.relay.brake<<','<<csv94(g.status)<<'\n';
             log94.flush();
             if(enter94)key(VK_RETURN,false);
             if(spell95)key(spellVK95,false);
@@ -145,10 +156,12 @@
         if(!press94(far94?"self":onlyCart94?"cart":"shared")||!tick94("release")||!press94("cooldown"))
             return fail94("Refill sequence interrupted");
         if(reuse95){
-            while(step94<105&&distance94()<18.f)
+            // Start at F27. Even an all-water 16.56 m span takes up to 119 ticks at 4.2 m/s.
+            // Keep the 18 m target. Switch direction early enough to swim all the way back.
+            while(step94<150&&distance94()<18.f)
                 if(!tick94("withdraw",false,true))return fail94("Withdrawal interrupted");
             if(distance94()<18.f)return fail94("Could not draw away from the pod");
-            while(step94<260&&g.shieldDelay>2.25f)
+            while(step94<260&&g.shieldDelay>3.65f)
                 if(!tick94("hold"))return fail94("Cooldown wait interrupted");
             while(step94<300&&distance94()>5.45f&&g.shieldDelay>.18f)
                 if(!left95Step("return"))return fail94("Return interrupted");

@@ -6708,7 +6708,8 @@ public:
             xuLog94.open(sc83Proof/L"xu-return.csv");
             xuLog94.precision(12);
             xuLog94<<"frame,leg,dt,tracked,continued,requested,shown,mesh,blocked,player_mask,"
-                     "sheet,cell,sector,ink_pixels,ink_sum_u8,depth,relative_size,cast_slot\n";
+                     "sheet,cell,sector,ink_pixels,ink_sum_u8,depth,relative_size,cast_slot,"
+                     "gap_to_cut_m,front_span_m,closing_m_s,approach_cap\n";
             if(!xuLog94)throw std::runtime_error("Cannot open Xu lens observation");
         }
         std::ofstream soleLog92;
@@ -6858,7 +6859,9 @@ public:
                                 <<','<<xu94.submitted<<','<<xu94.occluded<<','<<xu94.nearSight87
                                 <<','<<xu94.sheet<<','<<xu94.cell<<','<<xu94.sector
                                 <<','<<pixels93[3]<<','<<r.xuCoverage94()<<','<<xu94.depth87
-                                <<','<<xu94.relativeSize87<<','<<xu94.castSlot<<'\n';
+                                <<','<<xu94.relativeSize87<<','<<xu94.castSlot
+                                <<','<<state94.gap96<<','<<state94.span96
+                                <<','<<state94.closing96<<','<<state94.cap96<<'\n';
                         }
                         sc87Near<<sc83Frame<<','<<sc83Leg<<','<<sc83Probe.width<<','<<sc83Probe.height
                                 <<','<<r.nearCandidates87();
@@ -16212,7 +16215,108 @@ private:
             // The old eye lags the pivot while strafing. Give that actual
             // ray a separate, less restrictive envelope, then keep every
             // existing near-plane, terrain and wall check authoritative.
-            const V supportedEye=aftEnvelope(shoreEnvelope(bankClearance(pivot,filteredEye),0.f),0.f);
+            const V baseEye96=aftEnvelope(shoreEnvelope(bankClearance(pivot,filteredEye),0.f),0.f);
+            // Recover the boots in an already clear, compressed walking shot.
+            // Keep the authored gaze, eye height, actor scale and lens settings.
+            const auto frameFeet96=[&](V shot96){
+                if(!landingTravel||!landingCount||playerRelocated||listeningView>0.f||clockView>0.f||
+                   release89>0.f||screen!=Screen::Play||g.preview||tuning>=0||!g.talk.title.empty()||
+                   g.s.hp<=0.f||g.guard>0.f||g.dash>0.f||g.blade.phase||defenseFrame(g)>=0||
+                   g.pose>0.f||g.spellPose>0.f||horizontal(shot96,pivot)>=3.58f)return shot96;
+                // Only work inside the constant-compression band. On land there
+                // is no ship crew edge pressure, so mirror the final decay.
+                constexpr float reach96=.50f;
+                if(distance<1.40f*std::max(1.f,length(shot96-pivot)+reach96))return shot96;
+                const float tan96=std::tan(PI*.16f)*1.40f*
+                    (1.f+mix(crewFieldWiden,0.f,1.f-std::exp(-dt*6.5f)));
+                const V foot96=g.s.at;
+                const auto floorGap96=[&](V q96){
+                    const V axis96=unit(bankLens-q96);
+                    const V up96=cross(axis96,unit(cross(V{0,1,0},axis96)));
+                    return dot(foot96-q96,up96)+.98f*tan96*dot(foot96-q96,axis96);
+                };
+                if(floorGap96(shot96)>=0.f||length(shorten(shot96)-shot96)>0.f)return shot96;
+                const V look96=unit(bankLens-shot96);
+                const V flat96=unit(V{look96.x,0,look96.z});
+                if(dot(flat96,forward)<.84f||std::abs(look96.y)>.35f)return shot96;
+                const V across96=cross(V{0,1,0},flat96);
+                const float height96=castHeight(1.f,0);
+                const V body96=foot96+V{0,height96*.5f,0};
+                const float side96=dot(shot96-pivot,right);
+                // Straight back first, then fan out on the same shoulder.
+                for(float slope96:{0.f,-.5f,.5f,-1.f,1.f,-1.5f,1.5f}){
+                    if(slope96!=0.f&&slope96*side96<=0.f)continue;
+                    const V direction96=unit(across96*slope96-flat96);
+                    if(floorGap96(shot96+direction96*reach96)<0.f)continue;
+                    float low96=0.f,high96=reach96;
+                    for(int pass96=0;pass96<11;++pass96){
+                        const float mid96=(low96+high96)*.5f;
+                        if(floorGap96(shot96+direction96*mid96)<0.f)low96=mid96;
+                        else high96=mid96;
+                    }
+                    const V trial96=shot96+direction96*high96;
+                    const V arm96=trial96-pivot;
+                    if(length(trial96-priorLens)>travelLimit||length(trial96-springStart)>springBudget||
+                       dot(pivot-trial96,forward)<=.35f||side96*dot(arm96,right)<0.f)continue;
+                    const V face96=unit(bankLens-trial96);
+                    if(dot(face96,look96)<std::cos(.05f)||std::abs(face96.y)>std::abs(look96.y))continue;
+                    const V lateral96=unit(cross(V{0,1,0},face96));
+                    const V vertical96=cross(face96,lateral96);
+                    bool clear96=true;
+                    for(float y96:{0.f,height96}){
+                        const V relative96=foot96+V{0,y96,0}-trial96;
+                        const float depth96=dot(relative96,face96);
+                        const float room96=.98f*tan96*depth96;
+                        if(depth96<=.12f||std::abs(dot(relative96,vertical96))>room96||
+                           std::abs(dot(relative96,lateral96))+height96*.18f>room96*aspect)clear96=false;
+                    }
+                    if(!clear96)continue;
+                    // Require one separating tangent per rock for the entire
+                    // new arm, including the full lens half-width and reserve.
+                    for(const auto& rock96:ShoreLandingBluffs){
+                        const float rx96=rock96.halfWidth+.12f,rz96=rock96.halfDepth+.12f;
+                        const float px96=pivot.x-rock96.x,pz96=pivot.z-rock96.z;
+                        const float dx96=arm96.x/rx96,dz96=arm96.z/rz96;
+                        const float at96=sat(-(px96/rx96*dx96+pz96/rz96*dz96)/
+                                             std::max(.0001f,dx96*dx96+dz96*dz96));
+                        const V normal96=unit(V{(px96+at96*arm96.x)/(rx96*rx96),0,
+                                                 (pz96+at96*arm96.z)/(rz96*rz96)});
+                        const float gap96=px96*normal96.x+pz96*normal96.z+std::min(0.f,dot(normal96,arm96));
+                        if(dot(normal96,normal96)<.9999f||
+                           gap96<std::hypot(rx96*normal96.x,rz96*normal96.z)+edgeClearance+.065f){
+                            clear96=false;
+                            break;
+                        }
+                    }
+                    if(!clear96||bankClearance(pivot,trial96).y>trial96.y||
+                       length(shoreEnvelope(trial96,0.f)-trial96)>0.f||length(shorten(trial96)-trial96)>0.f)continue;
+                    const V edge96=lateral96*edgeClearance;
+                    for(int sample96=1;sample96<=8&&clear96;++sample96){
+                        const float t96=float(sample96)/8.f;
+                        const V point96=mix(priorLens,trial96,t96);
+                        clear96=cameraPointClear(point96)&&cameraPointClear(point96-edge96)&&
+                                cameraPointClear(point96+edge96)&&cameraPointClear(mix(body96,trial96,t96));
+                    }
+                    if(!clear96)continue;
+                    // Match the foreground bounds used for optional shoulder shots.
+                    const V segment96=trial96-body96;
+                    const float sq96=std::max(.001f,segment96.x*segment96.x+segment96.z*segment96.z);
+                    for(const auto& prop96:scenery()){
+                        const V delta96=prop96.at-body96;
+                        if(std::abs(delta96.x)>std::abs(segment96.x)+prop96.size+edgeClearance||
+                           std::abs(delta96.z)>std::abs(segment96.z)+prop96.size+edgeClearance)continue;
+                        const float t96=sat((delta96.x*segment96.x+delta96.z*segment96.z)/sq96);
+                        const V hit96=body96+segment96*t96;
+                        const float y96=hit96.y-prop96.at.y;
+                        if(y96<-.15f||y96>prop96.size+.15f)continue;
+                        const float radius96=prop96.size*(prop96.tree?(y96<prop96.size*.34f?.12f:.59f):.53f);
+                        if(horizontal(hit96,prop96.at)<radius96+edgeClearance){clear96=false;break;}
+                    }
+                    if(clear96)return trial96;
+                }
+                return shot96;
+            };
+            const V supportedEye=frameFeet96(baseEye96);
             if(v80InspectCamera)v80Supported=supportedEye;
             eye=shorten(supportedEye);
             shoreHardCut=length(eye-supportedEye);
@@ -23516,7 +23620,8 @@ static bool isolatedActionV89(std::wstring_view actionV89){
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
-           actionV89==L"--verify-stability-v95";
+           actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
+           actionV89==L"--verify-dock-ring-v96";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
     const bool audioV89=actionV89==L"--verify-music-device-v89";
@@ -23529,7 +23634,10 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool timingV95=actionV89==L"--verify-stability-v95";
     const bool shieldV95=actionV89==L"--verify-shield-v95";
     const bool dockRingV95=actionV89==L"--verify-dock-ring-v95";
-    const wchar_t* errorNameV91=(timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
+    const bool shieldV96=actionV89==L"--verify-shield-v96";
+    const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
+    const wchar_t* errorNameV91=(shieldV96||dockRingV96)?L"v96-error.txt":
+        (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
     if(countV89!=(audioV89?3:4)||!*argvV89[2])return 2;
@@ -23537,11 +23645,15 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v89-AudioRecovery/proof")return 2;
-    }else if(shieldV95){
+    }else if(shieldV95||shieldV96){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield"||
+           rootV89.parent_path()!=(shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
+                                            L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
+    }else if(dockRingV96){
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
+           std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV95){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
@@ -23592,11 +23704,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     try{
         if(audioV89)return verifyMusicDevice89(rootV89);
         auto renderV89=std::make_unique<Renderer>();
-        const bool dockProbeV95=dockRingV94||dockRingV95;
+        const bool dockProbeV95=dockRingV94||dockRingV95||dockRingV96;
         renderV89->init(nullptr,dockProbeV95?1280u:1366u,dockProbeV95?720u:768u);
         auto hostV89=std::make_unique<Desktop>(*renderV89,nullptr,dockProbeV95);
         if(dockProbeV95)return hostV89->verifyDockRing94(rootV89,copyV89);
-        if(shieldV94||shieldV95)return hostV89->verifyShieldV94(rootV89,std::wstring_view(argvV89[3])==L"far");
+        if(shieldV94||shieldV95||shieldV96)return hostV89->verifyShieldV94(rootV89,std::wstring_view(argvV89[3])==L"far");
         if(timingV95)return hostV89->verifyStabilityV95(rootV89,copyV89);
         if(timingV92||timingV93||timingV94)return hostV89->verifyStabilityV92(rootV89,copyV89);
         if(timingV91)return hostV89->verifyStabilityV91(rootV89,copyV89);

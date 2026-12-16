@@ -1380,6 +1380,7 @@ inline void appendDawnPumps(Mesh& m){
     }
 }
 inline void appendDawnMooring94(Mesh& mesh);
+inline void appendDawnSaddles96(Mesh& mesh);
 // The aperture follows the folded bow. Its outside cheeks and inner
 // tongue carry a boot while the bronze, pin and both sockets stay visible.
 inline void appendDawnTread95(Mesh& mesh){
@@ -1516,6 +1517,7 @@ inline Mesh makeDawn(){
     footpath({{-10,0,13},{-20,0,15},{-27,0,18},{-22,0,25},{-16,0,32},{-10,0,40},{-6,0,51},{-3,0,59},{0,0,69},{0,0,86}},2.8f,rgb(119,133,160));
     footpath({{-4,0,8},{3,0,9},{14,0,10},{26,0,17},{29,0,27},{29,0,39},{18,0,46},{-4,0,49}},2.4f,rgb(129,129,162));
     appendDawnPumps(m);
+    appendDawnSaddles96(m);
     appendDawnTread95(m);
     appendDawnMooring94(m);
     return m;
@@ -1613,6 +1615,76 @@ inline void appendDawnMooring94(Mesh& mesh){
         const auto next=section(radius*du,hinge+radius*dv,du,dv,.047f);
         link(last,next,copper,wear);
         last=next;
+    }
+}
+// Removable twin ledges with recessed bronze cross-straps. The ledge
+// heels taper into the existing casting. Both ends of each strap are
+// keyed into the ledges; the folded hardware stays below the open grille.
+inline void appendDawnSaddles96(Mesh& mesh){
+    const V iron=rgb(57,80,96),edge=rgb(103,140,145),bronze=rgb(183,127,84);
+    const V brushed=rgb(217,158,98),shade=rgb(93,80,74);
+    const auto point=[](float u,float v,float recess){
+        const V c=DawnTread95::origin();
+        const float x=c.x+.8f*u-.6f*v,z=c.z+.6f*u+.8f*v;
+        return V{x,DawnTread95::crown(x,z)-recess,z};
+    };
+    // The four points run across the slot, from one original wall to
+    // the other. Sloping backs avoid a coincident face on either wall.
+    struct Cross96{V a,b,c,d;};
+    const auto ledges=[&](const Cross96& from,const Cross96& to,bool first,bool last){
+        const auto rail=[&](V p,V q,V r,V s,bool outer){
+            const V drop{0,.015f,0};
+            const V startKey=unit(q-p)*.012f,endKey=unit(s-r)*.012f;
+            const V pp=p-drop-(outer?V{}:startKey),qq=q-drop+(outer?startKey:V{});
+            const V rr=r-drop-(outer?V{}:endKey),ss=s-drop+(outer?endKey:V{});
+            mesh.quad(p,r,s,q,outer?edge:iron);
+            mesh.quad(pp,qq,ss,rr,iron);
+            mesh.quad(r,p,pp,rr,iron);
+            mesh.quad(q,s,ss,qq,iron);
+            if(first)mesh.quad(p,q,qq,pp,iron);
+            if(last)mesh.quad(s,r,rr,ss,iron);
+        };
+        rail(from.a,from.b,to.a,to.b,false);
+        rail(from.c,from.d,to.c,to.d,true);
+    };
+    const auto strap=[&](const Cross96& a,const Cross96& b,V finish){
+        const V sink{0,.001f,0};
+        shipDeckSlab(mesh,mix(a.b,a.a,.28f)-sink,mix(b.b,b.a,.28f)-sink,
+            mix(b.c,b.d,.28f)-sink,mix(a.c,a.d,.28f)-sink,.003f,finish,shade);
+    };
+    // Follow the same fourteen chord pairs as the D-shaped recess.
+    // Keep both socket flares open. Work on the chords so that the ledge
+    // roots and the walls share their entire edge, including the end bays.
+    const auto arc=[&](int k){
+        constexpr float recess=.0065f;
+        const float angle=PI*static_cast<float>(k)/16.f;
+        const float u=-std::cos(angle),v=-std::sin(angle);
+        const bool end=k==1||k==15;
+        const float sign=k==1?-1.f:1.f;
+        const V a=end?point(sign*.414f,.087f,recess):point(.42f*u,.156f+.42f*v,recess);
+        const V d=end?point(sign*.55f,-.006f,recess):point(.55f*u,.156f+.55f*v,recess);
+        return Cross96{a,mix(a,d,5.f/26.f),mix(d,a,5.f/26.f),d};
+    };
+    for(int k=1;k<15;++k){
+        const auto a=arc(k),b=arc(k+1);
+        ledges(a,b,k==1,k==14);
+        if(k==1||k==14)continue;
+        const auto section=[&](float t){
+            return Cross96{mix(a.a,b.a,t),mix(a.b,b.b,t),mix(a.c,b.c,t),mix(a.d,b.d,t)};
+        };
+        strap(section(.37f),section(.63f),k%3==0?brushed:bronze);
+    }
+    // The straight pivot stands slightly higher. Seat the retaining
+    // straps closer to the surface and keep the sockets accessible.
+    const auto pin=[&](float u){
+        constexpr float recess=.0015f;
+        return Cross96{point(u,.087f,recess),point(u,.116f,recess),
+            point(u,.196f,recess),point(u,.225f,recess)};
+    };
+    ledges(pin(.406f),pin(-.406f),true,true);
+    for(int i=-5;i<=5;++i){
+        const float u=.078f*static_cast<float>(i);
+        strap(pin(u+.012f),pin(u-.012f),i==0?brushed:bronze);
     }
 }
 // 95: two emergency rooms, 96: normal ward, 97: evacuation feed,

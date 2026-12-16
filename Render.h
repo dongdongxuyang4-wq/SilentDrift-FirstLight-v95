@@ -3098,8 +3098,9 @@ class Renderer {
     }
     float firstWatchForeground=0.f;
     unsigned firstWatchCutaways=0;
+    static constexpr float lensStart96=1.77f,lensBand96=.195f;
     static float crewLensClearance(float relativeSize){
-        return 1.f-smooth((relativeSize-1.77f)/.195f);
+        return 1.f-smooth((relativeSize-lensStart96)/lensBand96);
     }
     V shoreContactPoint(V at) const{
         // The simulation samples the continuous terrain. Anchor the cel and its
@@ -4073,6 +4074,7 @@ class Renderer {
         V root{},camera{};
         float requested=0.f,shown=0.f,elapsed=0.f;
         bool tracked=false,continued=false;
+        float gap96=0.f,span96=0.f,closing96=0.f,cap96=1.f;
     };
     // Independent histories for Lin and Xu, including when their silhouettes overlap.
     std::array<LensReturn93,2> lensActors94{};
@@ -4337,11 +4339,28 @@ class Renderer {
                         length(at-prior93.root)<=.36f+9.6f*crewStep93&&
                         length(eye-prior93.camera)<=.40f+21.f*crewStep93;
                     const float wanted93=opacity;
+                    constexpr float releaseSeconds93=.10f;
+                    // Anticipate only Xu moving into the lens. Measure the signed
+                    // distance to the existing full-clear plane in camera space.
+                    const float cutoff96=subjectDepth/(lensStart96+lensBand96);
+                    const float gap96=depth-cutoff96;
+                    const float span96=subjectDepth-cutoff96;
+                    float closing96=0.f,cap96=1.f;
+                    if(index==1&&same93&&span96>.18f&&prior93.span96>.18f){
+                        closing96=(prior93.gap96-gap96)/crewStep93;
+                        if(closing96>0.f&&gap96>0.f&&gap96<span96&&opacity>.015f){
+                            // Blend in the approach ramp only for motion fast enough
+                            // to cross the foreground within a few frames.
+                            const float rate96=smooth(2.f*releaseSeconds93*closing96/span96);
+                            cap96=mix(1.f,smooth(gap96/span96),rate96);
+                            opacity=std::min(opacity,cap96);
+                        }
+                    }
                     if(same93&&opacity>prior93.shown&&opacity>.015f){
-                        constexpr float releaseSeconds93=.10f;
                         opacity=std::min(opacity,prior93.shown+crewStep93/releaseSeconds93);
                     }
-                    lensActors94[role94]={at,eye,wanted93,opacity,crewStep93,track93,same93};
+                    lensActors94[role94]={at,eye,wanted93,opacity,crewStep93,track93,same93,
+                                          gap96,span96,closing96,cap96};
                 }
                 actorFeet[index+1]={false,blocked,opacity,at,at.y};
                 if(inspectNear87){
