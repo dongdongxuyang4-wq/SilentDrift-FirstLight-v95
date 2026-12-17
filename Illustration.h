@@ -279,8 +279,10 @@ inline V finishAxis(const ArchiveFinish& beat){
 }
 struct ArchiveDecoration{float x,z,height;int cell;};
 inline constexpr ArchiveDecoration archiveDecorations[]={
-    {-8.8f,-19.f,5.5f,1},{9.1f,-18.3f,2.5f,2},{7.8f,-12.8f,4.4f,0},{-9.2f,-7.6f,2.7f,2},
-    {-16.0f,-2.8f,5.8f,1},{16.8f,1.9f,2.7f,2},{-10.1f,6.8f,3.5f,3},{13.8f,8.6f,5.2f,1},
+    // A single sheltered maple marks the entrance. The hall's profile and
+    // open water, not a string of identical pots, lead around the bend.
+    {-8.64f,-19.48f,4.31f,1},{9.1f,-18.3f,2.5f,2},{7.8f,-12.8f,4.4f,0},{-9.2f,-7.6f,2.7f,2},
+    {16.8f,1.9f,2.7f,2},{-10.1f,6.8f,3.5f,3},
     {-20.6f,15.4f,4.2f,0},{17.3f,16.2f,2.4f,2},{-37.8f,19.4f,5.8f,1},{38.6f,24.8f,5.8f,1},
     {21.7f,33.7f,4.4f,0},{-21.2f,32.9f,5.1f,1},{10.2f,36.5f,4.4f,3},{-13.2f,41.4f,3.4f,2},
     {8.6f,46.6f,4.2f,0},{-7.8f,53.8f,4.7f,1},{8.9f,55.1f,4.7f,1},{-8.1f,64.6f,2.1f,2},
@@ -1502,6 +1504,7 @@ struct WorldDressing {
     float archiveDuelAge=-1.f;
     float mailBeat118=-99.f;
     bool castingOff123=false;
+    int arrival126=0; // Only the dock and walk shots override the hero's view axis.
 };
 
 // The two routes used to share the illustration of a tower-sized transit
@@ -2524,6 +2527,19 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             else if(g.s.chapter==4){
                 const bool mast=item->kind==Kind::ArchiveMast,core=item->kind==Kind::ArchiveCore;
                 const bool lobby=item->kind==Kind::ArchiveLobby,lift=item->kind==Kind::ArchiveLift;
+                // The top stop is a landing, not another tower. Its plate and
+                // return handle are part of the static geometry, also in play.
+                if(lift&&item->index==1){
+                    const V handle126{at.x+1.53f,archiveCastGround(at.x+1.53f,at.z-.89f)+1.16f,at.z-.89f};
+                    float hx126,hy126;
+                    if(pix>=3.f&&r.project(handle126,hx126,hy126)){
+                        const V tone126=archiveDocket(g.s.dawnChoice).color;
+                        const float breath126=.60f+.24f*std::sin(clock*2.8f);
+                        r.ellipse(hx126,hy126,pix*.18f,pix*.12f,tone126,.21f*breath126);
+                        r.circle(hx126,hy126,std::max(.8f,pix*.033f),tone126,breath126);
+                    }
+                    return;
+                }
                 if((lobby&&r.drewArchiveCounter())||(core&&r.drewArchiveCollector())||
                    (item->kind==Kind::ArchiveEpilogue&&r.drewSeaHorn()))return;
                 if(item->kind==Kind::ReturnLetters&&item->index==0){
@@ -2748,14 +2764,14 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
         });
     }
     if(!title){
-        if(g.s.chapter==4&&(dressing.archiveCompanion||!(g.s.finalArc&ArchiveConsent))){
+        if(g.s.chapter==4&&(dressing.archiveCompanion||(bit(g.s.crew,0)&&!(g.s.finalArc&ArchiveConsent)))){
             const auto& hall=archiveStops()[1];
             const float x=hall.x+2.2f,z=hall.z-1.3f;
-            const V at=dressing.archiveCompanion?*dressing.archiveCompanion:V{x,floorAt(4,x,z),z};
+            const V at=dressing.archiveCompanion?*dressing.archiveCompanion:V{x,archiveCastGround(x,z),z};
             append(at,[&,at](float px,float py,float pix){
                 if(r.groundOccludes(at,2.9f))return;
                 person2D(r,px,py,pix,1,clock,dressing.archiveCompanionGait,0,
-                    dressing.archiveCompanionGait!=0,false,false,false);
+                    dressing.archiveCompanionGait!=0,dressing.arrival126==2,false,false);
             });
         }
         if(g.trace.state==TraceState::Playing){
@@ -2862,8 +2878,14 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if(enemy->charge>0)r.ellipse(x,y-height*.73f,pix*.65f,pix*.53f,rgb(251,167,111),.28f);
             }
         });
-        if(!dressing.movingFerry&&!dressing.castingOff123)append(g.s.at,[&](float x,float y,float pix) {
+        V onStage126=g.s.at;
+        if(dressing.arrival126)onStage126.y=archiveCastGround(onStage126.x,onStage126.z);
+        if(!dressing.movingFerry&&!dressing.castingOff123)append(onStage126,[&](float x,float y,float pix) {
             if(r.drewPlayerInWorld())return;
+            if(dressing.arrival126){
+                person2D(r,x,y,pix,0,clock,0,0,dressing.arrival126==2,false,false,false);
+                return;
+            }
             float fx,fy;
             const float height=castHeight(pix,0);
             const float floor=g.playerFloor();

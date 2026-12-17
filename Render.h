@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v125";
+        base/=L"SilentDrift-FirstLight-v126";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v125\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v126\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v125\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v126\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -995,6 +995,23 @@ float4 shadeWorldMesh(Pixel i,bool face){
         lit+=float3(.27,.17,.07)*(1-smoothstep(.04,.09,abs(abs(q.x)-4.2)))*(.66+.34*sin(q.y-eyeTime.w*1.7));
         const float ring=length(q-float2(0,73));
         if(ring<16)lit+=float3(.33,.19,.076)*(1-smoothstep(.03,.12,abs(ring-12)));
+        // An inset carriage plate shares the paving and its exact depth.
+        // Match the extent and striped sill of the platform in transit.
+        const float2 seat126=q-float2(0,-24);
+        const float2 lip126=abs(seat126)-float2(1.79,1.57);
+        const float edge126=max(lip126.x,lip126.y);
+        const float aa126=clamp(.87*length(fwidth(seat126)),.010,.19);
+        [branch] if(edge126<.20){
+            const float frame126=1.-smoothstep(.018,.018+aa126,abs(edge126+.086));
+            const float splice126=1.-smoothstep(.006,.006+aa126,abs(seat126.x));
+            const float stop126=1.-smoothstep(.064,.064+aa126,abs(seat126.y+1.42));
+            const float marks126=1.-smoothstep(.18,.18+aa126*1.8,abs(frac((seat126.x-.62*seat126.y)*2.94)-.5));
+            float3 floor126=lerp(float3(.155,.212,.267),float3(.262,.319,.359),mottling);
+            floor126*=1.-.51*splice126;
+            floor126=lerp(floor126,float3(.78,.54,.28),max(frame126,stop126*marks126));
+            floor126*=1.-.30*(1.-smoothstep(.005,.04+aa126,abs(edge126)));
+            lit=lerp(lit,floor126,1.-smoothstep(0.,aa126,edge126));
+        }
         // Spill from the archive windows is fixed to the paving, not the lens.
         // Keep the outer filing lanes tonally quiet beside the ivory mail desk.
         if(q.y>71.0&&q.y<98.0&&abs(q.x)<21.0){
@@ -1744,6 +1761,27 @@ float4 shadeWorldMesh(Pixel i,bool face){
         float ochre=exp(-abs(q.x-18.f)*.105f);
         lit=lerp(float3(.074,.147,.265),float3(.31,.204,.325),ochre*.57);
         lit+=shine*float3(.081,.21,.38)*(.41+.40*sin(q.x*.33+eyeTime.w*.23));
+    }
+    // Archive entrance only. All other mat12 surfaces and the open north
+    // gallery keep their original path. uv.y is zero at this patch's edge.
+    [branch] if(i.material==134){
+        const float2 q=i.world.xz;
+        const float wave12=sin(q.y*2.8+q.x*.21+eyeTime.w*.95+.22*sin(q.x*.65));
+        const float shine12=smoothstep(.88,.993,wave12);
+        const float ochre12=exp(-abs(q.x-18.f)*.105f);
+        float3 old12=lerp(float3(.074,.147,.265),float3(.31,.204,.325),ochre12*.57);
+        old12+=shine12*float3(.081,.21,.38)*(.41+.40*sin(q.x*.33+eyeTime.w*.23));
+        const float swell=sin(q.y*.73+q.x*.42+eyeTime.w*.68+
+            .74*sin(q.x*.22-q.y*.13-eyeTime.w*.24));
+        const float fillet=sin(q.x*.73-q.y*.31+eyeTime.w*.41);
+        const float sheen=smoothstep(.52,.91,swell)*(.27+.73*smoothstep(-.65,.79,fillet));
+        const float grazing=1.-saturate(abs(toward.y));
+        const float low=1.-smoothstep(.06,1.32,i.uv.x);
+        const float3 face=lerp(float3(.098,.166,.239),float3(.227,.198,.320),grazing*grazing);
+        float3 wash=lerp(face,float3(.160,.223,.246),low*.58);
+        wash+=sheen*float3(.075,.087,.101)*(.47+.53*grazing);
+        wash+=low*(.29+.71*smoothstep(.02,.80,fillet))*float3(.025,.041,.046);
+        lit=lerp(old12,wash,saturate(i.uv.y));
     }
     if(i.material==1||i.material==16){
         float wave=sin(i.world.x*.79+i.world.z*.54+eyeTime.w*1.6)+.7*cos(i.world.z*1.24-i.world.x*.33+eyeTime.w*1.34);

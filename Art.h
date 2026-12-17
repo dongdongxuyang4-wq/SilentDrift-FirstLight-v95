@@ -1652,6 +1652,135 @@ inline void appendArchiveAisles122(Mesh& m,float left,float front,float pitch){
     }
 }
 
+inline float archiveCastGround(float x,float z);
+inline void appendArchiveEntry126(Mesh& m){
+    const ArchiveGallery121::Masonry masonry{m};
+    const V ink=rgb(42,57,76),stone=rgb(79,91,112),limestone=rgb(140,143,146),
+        weather=rgb(103,122,135),copper=rgb(133,107,84),weed=rgb(69,96,105);
+    const auto renderedGround=[](float x,float z){return archiveCastGround(x,z);};
+    // The metal return handle stays on the far corner of the lift. The open
+    // aisle no longer contains a tower prop between the lens and the player.
+    {
+        const float x=ArchiveLiftUpper.x+1.53f,z=ArchiveLiftUpper.z-.89f;
+        const float y=renderedGround(x,z);
+        const auto layer=[&](float xw,float zw,float bottom,float top,V colour){
+            masonry.box(x-xw,x+xw,y+bottom,y+top,z-zw,z+zw,colour);
+        };
+        layer(.231f,.177f,-.17f,.061f,ink);
+        layer(.186f,.151f,.048f,.148f,copper);
+        layer(.129f,.100f,.142f,.868f,weather);
+        layer(.164f,.132f,.851f,.912f,limestone);
+        layer(.205f,.166f,.906f,1.058f,ink);
+        layer(.209f,.168f,1.054f,1.078f,copper);
+        layer(.104f,.087f,1.075f,1.160f,rgb(244,189,115));
+        for(float side:{-1.f,1.f}){
+            const float gx=x+side*.214f;
+            masonry.box(gx-.023f,gx+.023f,y+.942f,y+1.25f,z-.032f,z+.032f,copper);
+        }
+        masonry.box(x-.237f,x+.237f,y+1.23f,y+1.293f,z-.044f,z+.044f,limestone);
+        masonry.box(x-.149f,x+.149f,y+1.224f,y+1.30f,z-.047f,z+.047f,copper);
+    }
+    // Two low skirts cover the exposed grid cliff. Their coping starts
+    // outside the walk limit; the entrance itself stays completely open.
+    for(float side:{-1.f,1.f}){
+        const float first=-31.65f,last=side<0.f?-3.55f:-4.92f;
+        const int blocks=24;
+        const auto profile=[&](float z,float offset,float high){
+            const float boundary=archiveWidth(z);
+            const float span=.86f+.14f*smooth((z-first)/3.2f)-
+                .38f*smooth((z-(last-3.42f))/3.42f);
+            const float reach=-.169f+span*(offset+.169f);
+            const float foot=WATER-.53f;
+            const float deck=renderedGround(side*(boundary-.169f),z)+.009f;
+            return V{side*(boundary+reach),mix(foot,deck,high),z};
+        };
+        const auto fold=[&](float a,float b,float d0,float h0,float d1,float h1,V c,float mat=0.f){
+            const V p=profile(a,d0,h0),q=profile(b,d0,h0),r=profile(b,d1,h1),s=profile(a,d1,h1);
+            if(side>0.f)m.quad(q,p,s,r,c,mat);else m.quad(p,q,r,s,c,mat);
+        };
+        const auto section=[&](float z,float d0,float h0,float d1,float h1,V c){
+            const V p=profile(z,d0,h0),q=profile(z,d1,h1);
+            m.quad(p,q,q+V{side*.12f,.019f,0},p+V{side*.12f,.019f,0},c);
+        };
+        for(int i=0;i<blocks;++i){
+            const float a=mix(first,last,float(i)/blocks),b=mix(first,last,float(i+1)/blocks);
+            const uint32_t key=6521u+uint32_t(i)*29u+(side>0.f?89u:0u);
+            const V shale=mix(stone,weather,.11f+.49f*rand01(key));
+            const V ledge=mix(weather,limestone,.32f+.35f*rand01(key+1));
+            // Dark foot bonded under the surface; alternating pale courses and
+            // inset seams replace a uniform jagged wall when seen from the door.
+            fold(a,b,1.56f,0.f,1.50f,.149f,ink,18.f);
+            fold(a,b,1.50f,.149f,1.29f,.22f,weed,18.f);
+            fold(a,b,1.29f,.22f,1.20f,.35f,shale);
+            fold(a,b,1.20f,.35f,1.05f,.355f,weather);
+            fold(a,b,1.05f,.355f,1.08f,.615f,shale);
+            fold(a,b,1.08f,.615f,.97f,.621f,ink);
+            fold(a,b,.97f,.621f,.82f,.82f,ledge*.81f);
+            fold(a,b,.82f,.82f,.62f,.831f,ledge);
+            fold(a,b,.62f,.831f,.58f,.938f,ledge*.90f);
+            fold(a,b,.58f,.938f,.46f,.952f,ledge);
+            fold(a,b,.46f,.952f,.43f,.988f,limestone);
+            fold(a,b,.43f,.988f,-.169f,1.f,ledge);
+            if(i%2==0){
+                const float z=mix(a,b,.14f+.44f*rand01(key+2));
+                const float t=std::min(b,z+.072f+(i%3)*.018f);
+                fold(z,t,1.098f,.383f,1.11f,.594f,ink);
+                fold(z+.032f,t+.021f,.925f,.69f,.864f,.807f,weather*.77f);
+            }
+            if(i%4!=1){
+                const float z=mix(a,b,.09f+.28f*rand01(key+7)),t=mix(a,b,.63f+.20f*rand01(key+8));
+                fold(z,t,1.365f,.201f,1.324f,.225f,weed*.86f);
+                fold(z+.075f,t-.045f,.835f,.818f,.786f,.827f,limestone*.88f);
+            }
+        }
+        for(float end:{first,last}){
+            // Stone returns are back against the platform, not dead faces
+            // hanging off the last strip.
+            const V a=profile(end,-.169f,1.f),b=profile(end,.43f,.988f);
+            const V c=profile(end,1.56f,0.f),d{a.x,WATER-.53f,end};
+            m.quad(a,b,c,d,stone,18.f);
+            section(end,.43f,.988f,1.18f,.35f,weather);
+        }
+        // Put the original entrance arch back onto the floor at its two
+        // existing ends. The narrow footing is within the old arch's outline.
+        const float z=-10.5f;
+        const float archTop=archiveTerrain(0.f,z);
+        const float x0=side*9.315f,x1=side*9.586f;
+        const float base=std::min(renderedGround(x0,z+.006f),
+            std::min(renderedGround(x1,z+.014f),renderedGround(x1,z+.308f)))-.05f;
+        if(archTop>base+.065f){
+            masonry.box(x0,x1,base,archTop+.03f,z+.008f,z+.309f,limestone);
+            masonry.box(side*9.302f,side*9.594f,archTop-.069f,archTop+.021f,
+                        z+.003f,z+.314f,copper);
+        }
+    }
+}
+inline void appendArchiveWater126(Mesh& m){
+    // Keep original water beyond the landing. At all four sides of the local
+    // surface, the transition weight is exactly zero, matching the old shade.
+    const V old=rgb(45,54,99),still=rgb(72,110,131),up{0,1,0};
+    constexpr float l=-38.f,r=38.f,a=-44.f,b=5.f;
+    const auto outer=[&](float x0,float x1,float z0,float z1){
+        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},old,12.f);
+    };
+    outer(-81.f,81.f,-59.f,a);outer(-81.f,81.f,b,118.f);
+    outer(-81.f,l,a,b);outer(r,81.f,a,b);
+    const auto sample=[&](float x,float z){
+        const float taper=smooth((z-a)/7.1f)*smooth((b-z)/13.f)*
+                       smooth((x-l)/10.f)*smooth((r-x)/10.f);
+        const float localDepth=std::clamp(.40f*(std::abs(x)-archiveWidth(z)-.90f)
+                              +.13f*std::max(0.f,WATER-archiveTerrain(x,z)),0.f,2.8f);
+        return Vertex{{x,WATER,z},up,still,134.f,0.f,localDepth,taper};
+    };
+    constexpr int cols=44,rows=27;
+    for(int j=0;j<rows;++j)for(int i=0;i<cols;++i){
+        const float x0=mix(l,r,float(i)/cols),x1=mix(l,r,float(i+1)/cols);
+        const float z0=mix(a,b,float(j)/rows),z1=mix(a,b,float(j+1)/rows);
+        const auto p=sample(x0,z0),q=sample(x0,z1),s=sample(x1,z1),t=sample(x1,z0);
+        m.vertices.insert(m.vertices.end(),{p,q,s,p,s,t});
+    }
+}
+
 inline Mesh makeArchive(){
     Mesh m;
     constexpr float left=-60.f,front=-38.f,step=1.25f;
@@ -1667,7 +1796,8 @@ inline Mesh makeArchive(){
     appendArchiveAisles122(m,left,front,step);
     appendStacks118(m);
     appendSeaGallery118(m);
-    m.quad({-81,WATER,-59},{-81,WATER,118},{81,WATER,118},{81,WATER,-59},rgb(45,54,99),12);
+    appendArchiveEntry126(m);
+    appendArchiveWater126(m);
     for(float z:{-10.5f,43.f,62.f,91.f}){
         const float center=archiveTerrain(0,z);
         const float radius=z>54?14.f:z<0?9.6f:21.f;
