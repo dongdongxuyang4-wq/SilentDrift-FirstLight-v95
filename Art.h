@@ -2091,21 +2091,10 @@ inline void appendSeaThreshold134(Mesh& m){
         const float x134=-60.f+pitch134*float(ix134),zFloor134=-38.f+pitch134*float(iz134);
         const float center134=std::abs(x134+.5f*pitch134),zCenter134=zFloor134+.5f*pitch134;
         if(center134>archiveWidth(zCenter134)-.65f)continue;
-        const float depth134=smooth((zCenter134-75.0f)/5.f)*(1.f-smooth((zCenter134-91.15f)/2.4f));
-        const float sideFade134=smooth((center134-4.85f)/3.9f);
-        const float shade134=depth134*sideFade134;
         const auto at134=[&](float u134,float v134,float dy134){
             const float px134=x134+u134*pitch134,pz134=zFloor134+v134*pitch134;
             return V{px134,archiveCastGround(px134,pz134)+dy134,pz134};
         };
-        if(shade134>.13f){
-            const float texture134=noise(x134*.37f,zFloor134*.33f);
-            const V tint134=mix(rgb(147,136,150),rgb(83,100,113),shade134*(.73f+.21f*texture134));
-            const float inset134=.018f;
-            const V lo134=at134(inset134,inset134,.015f),hi134=at134(1.f-inset134,1.f-inset134,.015f);
-            m.tri(lo134,at134(inset134,1.f-inset134,.015f),hi134,tint134,14.f);
-            m.tri(lo134,hi134,at134(1.f-inset134,inset134,.015f),tint134,14.f);
-        }
         // Thin, flush contrast at the old threshold. Split it at the tile
         // diagonal so the line cannot bridge over a slope change.
         if(iz134==99&&center134<8.3f){
@@ -2132,6 +2121,31 @@ inline Mesh makeArchive(){
         const V base=walkway?rgb(168,148,169):rgb(79,83,122);
         const V stone=mix(base,rgb(242,186,125),.15f+.23f*noise(x*.67f,z*.47f));
         m.quad(tile(x,z),tile(x,z+step),tile(x+step,z+step),tile(x+step,z),stone,14);
+        // Retained stone, not an opaque blue overlay. Saltwater settles into
+        // three different lee pockets; the primary walking line stays dry.
+        if(z>=73.f&&z<94.f&&x>=-14.f&&x<14.f){
+            for(size_t n=m.vertices.size()-6;n<m.vertices.size();++n){
+                auto& vert=m.vertices[n];
+                const float px=vert.pos.x,pz=vert.pos.z;
+                const float bank=smooth((std::abs(px)-4.9f)/1.8f)
+                                *smooth((archiveWidth(pz)-std::abs(px)-.3f)/1.5f);
+                if(bank<=0.f)continue;
+                const auto pocket=[&](float cx,float cz,float rx,float rz,float lean){
+                    const float v=(pz-cz)/rz;
+                    const float u=(px-cx)/rx-lean*v;
+                    return 1.f-u*u-v*v;
+                };
+                const float field=std::max(pocket(-8.4f,80.8f,3.0f,3.9f,-.28f),
+                    std::max(pocket(-9.9f,89.5f,2.35f,2.8f,.38f),
+                             pocket(8.5f,85.5f,3.1f,4.8f,.40f)));
+                const float damp=bank*smooth((field+.12f)/.95f);
+                const float rind=bank*smooth((field+.23f)/.34f)
+                                *(1.f-smooth((field-.04f)/.36f))
+                                *smooth(.5f+.5f*std::sin(.73f*pz+.39f*px));
+                vert.color=mix(vert.color,rgb(108,106,113),.58f*damp);
+                vert.color=mix(vert.color,rgb(206,189,171),.20f*rind);
+            }
+        }
     }
     appendArchiveMasts(m,left,front,step);
     appendArchiveAisles122(m,left,front,step);

@@ -1092,6 +1092,7 @@ struct ScoreOutput88 {
 // sequence of retriggered WAV files. No device, allocation or lock per step.
 class GangwayAir104 {
     float wantHull=0.f,wantWind=0.f,hull=0.f,wind=0.f;
+    float wantPane136=0.f,pane136=0.f;
     float wantWard120=0.f,wantWatch120=0.f,ward120=0.f,watch120=0.f;
     uint32_t pipe120=0u,vent120=0u;
     float bodyL=0.f,bodyR=0.f,edgeL=0.f,edgeR=0.f;
@@ -1106,13 +1107,14 @@ class GangwayAir104 {
         return float(grain>>16)*(1.f/32768.f)-1.f;
     }
 public:
-    void set(float mechanical,float saltWind) noexcept {
+    void set(float mechanical,float saltWind,float glass136=0.f) noexcept {
+        wantPane136=std::clamp(glass136,0.f,1.f);
         wantHull=std::clamp(mechanical,0.f,1.f);wantWind=std::clamp(saltWind,0.f,1.f);
     }
     void northAir120(float ward,float watch) noexcept {
         wantWard120=std::clamp(ward,0.f,1.f);wantWatch120=std::clamp(watch,0.f,1.f);
     }
-    bool active() const noexcept {return wantHull>0.f||wantWind>0.f||hull>0.f||wind>0.f||
+    bool active() const noexcept {return wantHull>0.f||wantWind>0.f||hull>0.f||wind>0.f||wantPane136>0.f||pane136>0.f||
         wantWard120>0.f||wantWatch120>0.f||ward120>0.f||watch120>0.f;}
     void mix(float& l,float& r) noexcept {
         hull+=(wantHull-hull)*.00020f;wind+=(wantWind-wind)*.00013f;
@@ -1129,6 +1131,15 @@ public:
         const float gust=.79f+.15f*mode(slow*2u+0x40000000u)+.06f*mode(slow*3u);
         l+=cabin+lPanel+wind*gust*(1870.f*bodyL+485.f*(edgeL-bodyL));
         r+=cabin+rPanel+wind*gust*(1870.f*bodyR+485.f*(edgeR-bodyR));
+        if(wantPane136>0.f||pane136>0.f){
+            // These are the same grains heard outside, narrowed and muffled by the pane.
+            pane136+=(wantPane136-pane136)*.00016f;
+            if(wantPane136==0.f&&pane136<.00006f)pane136=0.f;
+            const float centre136=(bodyL+bodyR)*.5f;
+            const float soft136=pane136*gust;
+            l+=soft136*(1490.f*centre136+285.f*bodyL+48.f*(edgeL-bodyL));
+            r+=soft136*(1490.f*centre136+285.f*bodyR+48.f*(edgeR-bodyR));
+        }
         if(wantWard120>0.f||wantWatch120>0.f||ward120>0.f||watch120>0.f){
             // A pump under the ward, a narrow air pipe at the watch. Eb2 / Bb2, not another melody.
             const auto ease120=[](float& a,float target){
@@ -1851,7 +1862,7 @@ struct ScoreFrame88 {
     float distance=100.f,sync=0.f;
     unsigned pressure=0;
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
-    float hull104=0.f,wind104=0.f,ward120=0.f,watch120=0.f;
+    float hull104=0.f,wind104=0.f,ward120=0.f,watch120=0.f,lookoutPane136=0.f;
     float open122=0.f,hall122=0.f,shore122=0.f;
     float rope123=0.f,wash123=0.f,berth123=0.f;
     Crossing109 north109{};
@@ -1860,7 +1871,7 @@ struct ScoreFrame88 {
         // The owner may clear a stale open failure, never a running sample head.
         target.station.retryUnmapped124(refreshBanks124);
         target.north109.set(north109);
-        target.gangwayAir104.set(hull104,wind104);
+        target.gangwayAir104.set(hull104,wind104,lookoutPane136);
         target.gangwayAir104.northAir120(ward120,watch120);
         target.archiveAir122.set(open122,hall122,shore122);
         target.ferryBed123.set(rope123,wash123,berth123);
