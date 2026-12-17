@@ -332,7 +332,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -1134,6 +1134,63 @@ public:
     RegulatorRun regulator;
     ShoreRadioRun shoreRadio;
 
+    struct PostalSort143 {
+        enum class Phase { Off, Turn, Press, Seen };
+        Phase phase=Phase::Off;
+        float since=-100.f, began=-100.f;
+    } postalSort143;
+    static constexpr V postalFoot143(unsigned side143){
+        return side143==0?V{33.108f,0.f,35.40f}:V{33.108f,0.f,32.76f};
+    }
+    const std::array<Stop,2>& postalControls143() const {
+        static const std::array<Stop,2> controls143{{
+            {Kind::PostalSort143,0,postalFoot143(0).x,postalFoot143(0).z,L"分拣架北侧",L"拨转铜挡片",L"",{.81f,.63f,.42f}},
+            {Kind::PostalSort143,1,postalFoot143(1).x,postalFoot143(1).z,L"分拣架南侧",L"压下留位杆",L"",{.81f,.63f,.42f}}
+        }};
+        return controls143;
+    }
+    bool postalEligible143()const{
+        return !preview&&s.chapter==2&&s.hp>0.f&&visited(shoreStops()[1]);
+    }
+    void beginPostalSort143(){
+        if(!postalEligible143()||swimming||gliding||!grounded||
+            horizontal(s.at,locate(shoreStops()[1]))>3.25f||time-lastHurt<.70f)return;
+        postalSort143={PostalSort143::Phase::Turn,time,time};
+        message(L"空格还在。先在北侧拨挡片，再沿干地到南侧。");
+    }
+    void closePostalSort143(){postalSort143={};}
+    const Stop* postalTarget143()const{
+        using Stage143=PostalSort143::Phase;
+        if(!postalEligible143()||postalSort143.phase==Stage143::Off||postalSort143.phase==Stage143::Seen||
+            !grounded||gliding||climbing||swimming)return nullptr;
+        for(const auto& hand143:postalControls143()){
+            const V at143=locate(hand143);
+            if(horizontal(s.at,at143)<=.68f&&std::abs(s.at.y-at143.y)<.30f)return &hand143;
+        }
+        return nullptr;
+    }
+    void operatePostalSort143(const Stop& hand143){
+        using Stage143=PostalSort143::Phase;
+        if(postalTarget143()!=&hand143)return;
+        if(hand143.index==0&&postalSort143.phase==Stage143::Turn){
+            postalSort143.phase=Stage143::Press;postalSort143.since=time;
+            message(L"挡片转开了。去架子的南侧，朝空位压下杆。");return;
+        }
+        if(hand143.index==1&&postalSort143.phase==Stage143::Press&&time-postalSort143.since>=.42f){
+            postalSort143.phase=Stage143::Seen;postalSort143.since=time;
+            message(L"这里没写名字。空位留给还没回来的人。");return;
+        }
+        if(hand143.index==1)
+            message(postalSort143.phase==Stage143::Turn?L"压杆被挡片卡住。先去北侧拨开。":L"挡片还在转，等它稳住。");
+        else message(L"挡片已在位。去南侧压杆。");
+    }
+    void updatePostalSort143(const Input& in){
+        if(postalSort143.phase==PostalSort143::Phase::Off)return;
+        if(!postalEligible143()||horizontal(s.at,locate(shoreStops()[1]))>5.7f||lastHurt>postalSort143.began||
+           in.attack||in.parry||in.pulse||in.spell||in.trace)
+            closePostalSort143();
+    }
+
     // One optional pre-restart listen at the actual stationary radio operator.
     // The beat is local presentation, never a Save field or the recruit action.
     struct ThirdKnock141 {
@@ -1571,6 +1628,7 @@ public:
     }
     void rebuild(bool regionalTravel=false){
         cancelThirdKnock141();
+        closePostalSort143();
         firstWatch=false;
         engineClearPending=false;
         archiveFarewellRequested=false;
@@ -3061,6 +3119,12 @@ public:
         case Kind::Echo:{
             std::wstring body=p.lines;
             const bool recorded=visited(p);
+            if(s.chapter==2&&p.index==1&&recorded){
+                if(postalSort143.phase==PostalSort143::Phase::Off)
+                    popup(p.title,std::move(body),L"离开",{},L"留下整理空位",[this]{beginPostalSort143();});
+                else popup(p.title,std::move(body),L"继续整理",{},L"合上分拣架",[this]{closePostalSort143();});
+                break;
+            }
             if (s.chapter==2 && p.index==2 && recorded) {
                 if (glassBreath.beat != GlassBreathVisit::Off) {
                     glassBreath = {};
@@ -3261,6 +3325,9 @@ public:
             },garden?(dawnGarden138.phase==DawnGarden138::Phase::Watered?L"看看苗槽":L"给花圃引水"):L"",garden?std::function<void()>{[this]{startDawnGarden138();}}:std::function<void()>{});
             break;
         }
+        case Kind::PostalSort143:
+            operatePostalSort143(p);
+            break;
         case Kind::DawnGarden138:
             if(&p==dawnGardenTarget138()){
                 using Phase=DawnGarden138::Phase;
@@ -4602,6 +4669,7 @@ public:
         updateWell(dt);
         moveGlassBreath(dt,in);
         stepThirdKnock141(in);
+        updatePostalSort143(in);
         updateRegionalRelay(dt);
         updateDawn(dt);
         updateRescue(dt);if(!talk.title.empty())return;
@@ -4630,9 +4698,11 @@ public:
         // The active handle may win over its own reading board, never a different quest.
         if(!target||target==&dawnStops()[8])
             if(const Stop* garden=dawnGardenTarget138())target=garden;
+        if(!target||target==&shoreStops()[1])
+            if(const Stop* postal143=postalTarget143())target=postal143;
         if(in.interact&&!handleWellCore()){
             if(target){
-                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138)||
+                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143)||
                    !(in.attack||in.parry||in.pulse||in.spell||in.trace))interact(*target);
             }
             else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();

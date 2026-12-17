@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v142";
+        base/=L"SilentDrift-FirstLight-v143";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v142\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v143\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v142\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v143\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -97,6 +97,7 @@ struct WindowPlayTraceV99 {
 #include <unordered_map>
 #include <cstdlib>
 #include "Art.h"
+#include "PostalShelf143.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
@@ -4907,6 +4908,27 @@ class Renderer {
         bindDraw(celQuad.Get(),static_cast<UINT>(mesh.vertices.size()));
     }
 
+
+    Microsoft::WRL::ComPtr<ID3D11Buffer> postalShelf143;
+    UINT postalShelfCount143=0;
+    void drawPostalShelf143(const Game& game){
+        if(game.s.chapter!=2||horizontal(game.s.at,game.locate(shoreStops()[1]))>24.f)return;
+        if(!postalShelf143)postalShelf143=staticBuffer(PostalShelf143::makeFixture(),postalShelfCount143);
+        if(postalShelf143)bindDraw(postalShelf143.Get(),postalShelfCount143);
+        using Stage143=Game::PostalSort143::Phase;
+        const auto& stage143=game.postalSort143;
+        const float opened143=stage143.phase==Stage143::Seen?1.f:
+            stage143.phase==Stage143::Press?sat((game.time-stage143.since)/.42f):0.f;
+        const float lowered143=stage143.phase==Stage143::Seen?sat((game.time-stage143.since)/.56f):0.f;
+        static thread_local Mesh small143;
+        small143.vertices.clear();
+        PostalShelf143::appendMotion(small143,opened143,lowered143,
+                                    stage143.phase==Stage143::Press||stage143.phase==Stage143::Seen);
+        if(!small143.vertices.empty()){
+            uploadWorldVertices(small143.vertices);
+            bindDraw(celQuad.Get(),static_cast<UINT>(small143.vertices.size()));
+        }
+    }
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
         if(!listen141.live||game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower)return;
@@ -6636,6 +6658,7 @@ public:
         if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition){
             drawGlassBreathInlay(game);
             drawThirdKnockGrille141(game,origin);
+            drawPostalShelf143(game);
         }
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
         if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
