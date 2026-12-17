@@ -868,9 +868,11 @@ struct Save{
     int archiveFilmPending=ArchiveFilmNone;
     ArchiveFinish archiveFilmFinish{};
 };
+enum class Fold128{None,View,West,East,Both};
 struct Talk{
     std::wstring title,body,first,second;
     std::function<void()> accept,alternate;
+    Fold128 fold128=Fold128::None;
 };
 inline bool bit(uint32_t value,int n){return (value&(1u<<n))!=0;}
 inline bool validArchiveFilm(const Save& data){
@@ -1478,6 +1480,62 @@ public:
             L"林照夜把配电回执送进收件窗，指了指旁边的招领柜。\n「那封旧信是你寄存的。给我看看腕带……压痕对上了。你自己拆吧。」":
             L"配电回执滑进收件窗。旁边的招领柜里还有一封旧信。\n封口的压痕和你的登船腕带正好吻合。",L"走向候船厅");
     }
+    // Reading is transient. Only an explicit primary choice in Main may mark a tower.
+    bool canMarkFold128(Fold128 page) const{
+        if(s.chapter!=4||!(s.finalArc&ArchiveConsent)||(!preview&&saveFailed))return false;
+        return (page==Fold128::West&&!(s.finalArc&ArchiveWest))||
+               (page==Fold128::East&&!(s.finalArc&ArchiveEast));
+    }
+    void archiveFold128(Fold128 page=Fold128::View){
+        if(s.chapter!=4||!(s.finalArc&ArchiveConsent))return;
+        if(!preview&&saveFailed){
+            popup(L"纸背 · 旧信",canRetryCheckpoint105()?
+                  L"存档没有写入。先合上信纸，在暂停菜单重试保存。":
+                  L"存档没有写入，暂时无法核对两塔的收件记录。",L"合上信纸");
+            return;
+        }
+        const auto filed=s.finalArc&ArchiveMasts;
+        if(filed==ArchiveMasts){
+            popup(L"纸背 · 两道印痕",
+                  L"西塔的名单上，被划掉的名字又能读了。东塔那张交接单上，迟到的一分钟也留了下来。\n"
+                  L"纸折回去，两道印痕正好挨在一起。",L"合上信纸",{},L"回到招领柜",[this]{archiveLobby();});
+            talk.fold128=Fold128::Both;
+            return;
+        }
+        if(page==Fold128::View){
+            const wchar_t* lines=filed==ArchiveWest?
+                L"西塔的印落在名单边上。另一道折痕还透着光，尽头是东塔的校时盘。":
+                filed==ArchiveEast?
+                L"东塔的印圈住了一分钟。西边有两枚蓝色脚印，第二枚压在一道划痕上。":
+                L"把信纸举到灯下。左边透出两枚蓝色脚印，右边露出半圈金色刻度。\n先看哪边？";
+            popup(L"纸背 · 两道折痕",lines,L"看西塔",[this]{archiveFold128(Fold128::West);},
+                  L"看东塔",[this]{archiveFold128(Fold128::East);});
+            talk.fold128=page;
+            return;
+        }
+        if(page!=Fold128::West&&page!=Fold128::East)return;
+        const bool east=page==Fold128::East;
+        const auto title=east?L"东侧潮尺 · 一分钟":L"西侧抄录塔 · 那一行";
+        if(!canMarkFold128(page)){
+            popup(title,east?
+                  L"东塔的交接单已送到控制环。那张病床只是晚到了一分钟。\n另一页还缺西塔的名单。":
+                  L"西塔的乘客原声已送到控制环。你想起她递来的那杯凉水。\n另一页还缺东塔的交接单。",
+                  L"合上信纸",{},L"回到纸背",[this]{archiveFold128();});
+        }else{
+            const int branch=east?1:0;
+            std::wstring guide;
+            if(!archiveMastActive(branch))guide=L"先击退塔边的守卫。\n";
+            if(east){
+                guide+=L"站上校时盘，等指针进入金色刻度再用引钟术。趁指针停住，立刻回东塔取交接单。";
+            }else if(archiveMastReady(0)){
+                guide+=L"回声已踩过两枚蓝纹。去西塔取出名单，把原声送到控制环。";
+            }else{
+                guide+=L"在第一枚蓝纹上开始录制，录完前走到第二枚。等回声依次踩过两处，再回西塔取名单。";
+            }
+            popup(title,std::move(guide),east?L"标记东塔":L"标记西塔",{},L"合上信纸");
+        }
+        talk.fold128=page;
+    }
     void archiveLobby(){
         const Stop& lobby=archiveStops()[1];
         const bool signedCopy=(s.finalArc&ArchiveConsent)!=0;
@@ -1486,6 +1544,7 @@ public:
             L"刚送来的配电回执已经入柜。你翻过那封旧信。\n寄存人和收信人两栏，最后一笔都往回折。是你的字。";
         if(s.dispatchChoice==1)body+=L"\n长椅后面贴着一张匿名航图。有人在下方添了备用灯的位置。";
         if(s.dispatchChoice==2)body+=L"\n三只文件袋都已领走。柜台上的日历多了一个红圈，旁边写着「下一次见面」。";
+        if(signedCopy)body+=L"\n查阅配电回执时，可以借柜灯透光看纸背。";
         popup(lobby.title,std::move(body),signedCopy?L"合上同意书":L"亲手拆开信封",[this]{
             if(s.finalArc&ArchiveConsent)return;
             s.finalArc|=ArchiveConsent;rememberArchiveFilm(ArchiveFilmSignature);
@@ -1495,7 +1554,10 @@ public:
             if(s.rescueStage==4)record+=s.rescueRoute==1?
                 L"\n你记得北岸那张转运单。走西堤的三位病人，名字旁各有一个勾。":
                 L"\n你记得北岸那张转运单。走内轨的三位病人，名字旁各有一个勾。";
-            popup(docket.title,std::move(record),L"回到招领柜",[this]{archiveLobby();},L"离开候船厅");
+            if(s.finalArc&ArchiveConsent)
+                popup(docket.title,std::move(record),L"回到招领柜",[this]{archiveLobby();},
+                      L"透光看纸背",[this]{archiveFold128();});
+            else popup(docket.title,std::move(record),L"回到招领柜",[this]{archiveLobby();},L"离开候船厅");
         });
     }
     void beginTidePreview(){
@@ -3011,7 +3073,7 @@ public:
                 completeObjective(entry->index?L"送交东塔证词":L"送交西塔证词");
                 burst(locate(*entry)+V{0,.8f,0},entry->color,33);
                 rememberArchiveFilm(entry->index?ArchiveFilmEast:ArchiveFilmWest);
-                if((s.finalArc&ArchiveMasts)!=ArchiveMasts)message(L"证词已送出 · 另一座塔仍在等待");
+                if(!saveFailed&&(s.finalArc&ArchiveMasts)!=ArchiveMasts)message(L"证词已送出 · 另一座塔仍在等待");
             });break;
         }
         case Kind::ArchiveCore:
