@@ -632,12 +632,40 @@ inline void regulatorMarks(Renderer& r,V at,float angle,int pattern,V tint,float
         prismBeam(r,at,angle+lanes.headings[lane],tint,alpha,fired,pattern==DawnReturnScan);
 }
 
-inline void drawRegulatorBody(Renderer& r,float x,float y,float pix,float clock,bool overload,float charge,float opacity=1.f){
+enum class RegulatorIris152{Unchanged,Closed,Exposed};
+
+inline void drawRegulatorIris152(Renderer& r,float x,float foot,float pix,float sway,RegulatorIris152 iris,float opacity){
+    // DawnProps cel 5 is trimmed to (1033,493)-(1510,991). The amber core
+    // is at about (1266,704); use the cel's pivot, bob and sway, not the HUD.
+    const float scale=pix*.01f;
+    const auto body=D2D1::Matrix3x2F::Rotation(sway)*D2D1::Matrix3x2F::Translation(x,foot);
+    static constexpr char leaf[]="M -69 -35 Q -52 -44 -35 -43 L -12 -39 L 9 -22 L 9 19 L -12 37 L -36 40 Q -55 41 -69 34 Z";
+    static constexpr char bevel[]="M -56 -15 Q -49 -26 -34 -31 L -12 -30 L 1 -20 L -7 -12 L -32 -14 L -56 -4 Z";
+    static constexpr char groove[]="M -50 12 L -31 21 L -14 19 L -6 13";
+    for(float side:{-1.f,1.f}){
+        // Same two pieces in both states. The hinge stays bolted; the leaf
+        // folds down and out so the actual core is clear on the first open frame.
+        r.transform(D2D1::Matrix3x2F::Rotation(iris==RegulatorIris152::Exposed?-102.f:0.f)*
+            D2D1::Matrix3x2F::Scale(side*scale,scale)*
+            D2D1::Matrix3x2F::Translation((side*.64f-.05f)*pix,-2.59f*pix)*body);
+        r.shape(leaf,rgb(43,52,69),rgb(163,129,92),2.1f,opacity);
+        r.shape(bevel,rgb(105,119,132),rgb(189,158,113),.95f,opacity*.90f);
+        r.shape(groove,{-1,0,0},rgb(137,115,86),1.35f,opacity*.91f);
+        r.circle(0,0,6.2f,rgb(83,63,52),opacity);
+        r.circle(0,0,3.2f,rgb(197,167,116),opacity*.91f);
+    }
+    r.resetTransform();
+}
+
+inline void drawRegulatorBody(Renderer& r,float x,float y,float pix,float clock,bool overload,float charge,float opacity=1.f,
+                              RegulatorIris152 iris=RegulatorIris152::Unchanged){
     const float height=pix*(overload?4.77f:4.50f),bob=std::sin(clock*3.1f)*pix*.11f;
     r.ellipse(x,y,pix*1.22f,pix*.34f,rgb(24,26,62),.55f*opacity);
     const float sway=std::sin(clock*(overload?3.15f:2.f))*(overload?3.f:2.f);
-    r.sprite(overload?Picture::RegulatorOverload:Picture::DawnProps,overload?0:5,x,y-pix*.44f+bob,
+    const float foot=y-pix*.44f+bob;
+    r.sprite(overload?Picture::RegulatorOverload:Picture::DawnProps,overload?0:5,x,foot,
         height,false,sway,opacity);
+    if(!overload&&iris!=RegulatorIris152::Unchanged)drawRegulatorIris152(r,x,foot,pix,sway,iris,opacity);
     if(charge>0)r.ellipse(x,y-height*.66f,pix*.95f,pix*.52f,rgb(255,170,141),.27f*opacity);
 }
 inline void captainMarks(Renderer& r,V at,float angle,int pattern,V tint,float alpha,bool fired){
@@ -1506,6 +1534,7 @@ struct WorldDressing {
     bool castingOff123=false;
     int arrival126=0; // Only the dock and walk shots override the hero's view axis.
     bool reading127=false;
+    bool regulatorShutters152=false;
 };
 
 // The two routes used to share the illustration of a tower-sized transit
@@ -2860,11 +2889,17 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                     r.circle(x,ey,pix*1.78f,hue,.68f,false);
                 }else r.ellipse(x,ey,pix*.75f,pix*.47f,hue,.34f);
             }else if(enemy->id==RegulatorId){
-                if(g.regulatorShielded()){
+                const bool closed=g.regulatorShielded();
+                if(closed){
                     r.ellipse(x,y-pix*2.61f,pix*2.02f,pix*1.80f,rgb(173,130,255),.19f);
                     r.circle(x,y-pix*2.61f,pix*1.80f,rgb(232,194,255),.71f,false);
                 }
-                drawRegulatorBody(r,x,y,pix,clock,(g.s.dawn&DawnOverload)!=0,enemy->charge);
+                const bool overload=(g.s.dawn&DawnOverload)!=0;
+                const bool hasShutters=dressing.regulatorShutters152&&!enemy->simulated&&!overload&&
+                    (g.s.dawn&DawnFight);
+                const auto iris=!hasShutters?RegulatorIris152::Unchanged:
+                    closed?RegulatorIris152::Closed:RegulatorIris152::Exposed;
+                drawRegulatorBody(r,x,y,pix,clock,overload,enemy->charge,1.f,iris);
             }else if(enemy->id==BridgeGuardId){
                 drawBridgeKeeper115(r,g,*enemy,x,y,pix,clock,fullFx);
             }else if(enemy->id==CaptainId){

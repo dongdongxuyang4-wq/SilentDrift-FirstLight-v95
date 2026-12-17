@@ -10,6 +10,7 @@
 #include <vector>
 #include "ShipDecks.h"
 #include "ThirdKnockStory141.h"
+#include "BreakwaterLens.h"
 #include "WallPoem147.h"
 // Stability collector only. No clock, allocation or persisted state in normal play.
 struct CheckpointObserver95 {
@@ -333,7 +334,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147,BreakwaterLens};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -1262,6 +1263,37 @@ public:
     }
 
 
+    BreakwaterLens::Visit breakwaterLens;
+    bool breakwaterLensSafe() const {
+        if(preview||s.chapter!=2||s.hp<=0.f||!bit(s.relic,1)||!bit(s.dead,10)||!bit(s.dead,11)||
+           trial.active||arena.active||tideActive()||rescue.active||!talk.title.empty()||
+           time-lastHurt<3.6f||swimming||climbing||gliding)return false;
+        if(std::hypot(s.at.x-BreakwaterLens::x,s.at.z-BreakwaterLens::z)>BreakwaterLens::contact)return false;
+        return std::none_of(enemies.begin(),enemies.end(),[&](const Enemy& e){
+            const float safety=e.charge>0.f?18.f:e.boss?18.f:9.f;
+            return e.hp>0.f&&std::abs(s.at.y-e.at.y)<5.f&&horizontal(s.at,e.at)<safety;
+        });
+    }
+    const Stop* breakwaterLensTarget() const {
+        if(!grounded||guard>0.f||dash>0.f||!breakwaterLensSafe())return nullptr;
+        static const Stop stop{Kind::BreakwaterLens,0,BreakwaterLens::stepX,BreakwaterLens::stepZ,
+            BreakwaterLens::action,BreakwaterLens::title,L"",{.52f,.77f,.68f}};
+        const V centre{BreakwaterLens::x,s.at.y,BreakwaterLens::z};
+        const V toward=s.at-centre;
+        const bool nearSide=toward.x*.6689f+toward.z*.7433f>.74f;
+        return nearSide&&length(toward)<=BreakwaterLens::contact&&horizontal(s.at,locate(stop))<=BreakwaterLens::reach&&
+            std::abs(s.at.y-locate(stop).y)<.92f?&stop:nullptr;
+    }
+    void stopBreakwaterLens(){breakwaterLens={};}
+    void updateBreakwaterLens(float dt,const Input& in){
+        if(!breakwaterLens.turned&&breakwaterLens.reveal<=0.f)return;
+        if(s.chapter!=2||!talk.title.empty()||!grounded){stopBreakwaterLens();return;}
+        if(!breakwaterLensSafe()||guard>0.f||dash>0.f||
+           in.attack||in.parry||in.pulse||in.spell||in.trace||in.dodge||in.jump||in.shield)
+            breakwaterLens.turned=false;
+        breakwaterLens.step(dt,time);
+    }
+
     // One optional pre-restart listen at the actual stationary radio operator.
     // The beat is local presentation, never a Save field or the recruit action.
     struct ThirdKnock141 {
@@ -1698,6 +1730,7 @@ public:
             (!bit(s.crew,0)&&cut(-8.1f)&&!ShipServicePassage.contains(s.at.x,s.at.z));
     }
     void rebuild(bool regionalTravel=false){
+        stopBreakwaterLens();
         stopWallPoem147();
         cancelThirdKnock141();
         closePostalSort143();
@@ -3405,6 +3438,7 @@ public:
             },garden?(dawnGarden138.phase==DawnGarden138::Phase::Watered?L"看看苗槽":L"给花圃引水"):L"",garden?std::function<void()>{[this]{startDawnGarden138();}}:std::function<void()>{});
             break;
         }
+        case Kind::BreakwaterLens: if(breakwaterLensTarget())breakwaterLens.press(time); break;
         case Kind::WallPoem147: startWallPoem147(); break;
         case Kind::PostalSort143:
             operatePostalSort143(p);
@@ -4751,6 +4785,7 @@ public:
         updateWell(dt);
         moveGlassBreath(dt,in);
         updateSaltDuet145(in);
+        updateBreakwaterLens(dt,in);
         stepWallPoem147(dt,in);
         stepThirdKnock141(in);
         updatePostalSort143(in);
@@ -4785,9 +4820,13 @@ public:
         if(!target||target==&shoreStops()[1])
             if(const Stop* postal143=postalTarget143())target=postal143;
         if(!target)target=wallPoemTarget147();
+        if(!target)target=breakwaterLensTarget();
         if(in.interact&&!handleWellCore()){
             if(target){
-                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143&&target->kind!=Kind::WallPoem147)||
+                if(target->kind==Kind::BreakwaterLens){
+                    if(!(in.dodge||in.jump||in.shield||in.attack||in.parry||in.pulse||in.spell||in.trace))
+                        interact(*target);
+                }else if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143&&target->kind!=Kind::WallPoem147)||
                    !(in.attack||in.parry||in.pulse||in.spell||in.trace))interact(*target);
             }
             else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();

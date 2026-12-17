@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v151";
+        base/=L"SilentDrift-FirstLight-v152";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v151\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v152\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v151\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v152\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -99,6 +99,7 @@ struct WindowPlayTraceV99 {
 #include "Art.h"
 #include "PostalShelf143.h"
 #include "WallPoemArt147.h"
+#include "BreakwaterLensArt.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
@@ -4976,6 +4977,18 @@ class Renderer {
     }
 
 
+    static constexpr unsigned breakwaterSteps=12u;
+    ComPtr<ID3D11Buffer> breakwaterBody;
+    UINT breakwaterBodyCount=0;
+    std::array<ComPtr<ID3D11Buffer>,breakwaterSteps+1> breakwaterViews;
+    std::array<UINT,breakwaterSteps+1> breakwaterViewCounts{};
+    void drawBreakwaterLens(const Game& game){
+        if(game.s.chapter!=2||std::hypot(game.s.at.x-BreakwaterLens::x,game.s.at.z-BreakwaterLens::z)>40.f)return;
+        if(breakwaterBody)bindDraw(breakwaterBody.Get(),breakwaterBodyCount);
+        const auto slot=static_cast<unsigned>(std::lround(sat(game.breakwaterLens.reveal)*breakwaterSteps));
+        if(breakwaterViews[slot])bindDraw(breakwaterViews[slot].Get(),breakwaterViewCounts[slot]);
+    }
+
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
         if(!listen141.live||game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower)return;
@@ -6168,6 +6181,15 @@ public:
         shipExterior=staticBuffer(inWorld(makeShipExterior()),shipExteriorSize);
         shipForeShutter=staticBuffer(inWorld(makeShipForeShutter()),shipForeShutterSize);
         shore=staticBuffer(tileMesh(makeShore(),shoreTiles),shoreSize);
+        Mesh breakwaterBase;
+        BreakwaterLens::fixture(breakwaterBase);
+        breakwaterBody=staticBuffer(breakwaterBase,breakwaterBodyCount);
+        for(unsigned i=0;i<=breakwaterSteps;++i){
+            Mesh lens;
+            BreakwaterLens::stateMesh(lens,float(i)/float(breakwaterSteps));
+            breakwaterViews[i]=staticBuffer(lens,breakwaterViewCounts[i]);
+        }
+
         const auto arrivalBuffer=[&](const Mesh& geometry,UINT& count,int id){
             if(id>=0)arrivalDetails[id]=static_cast<UINT>(std::count_if(geometry.vertices.begin(),geometry.vertices.end(),
                 [id](const Vertex& point){return point.material==float(130+id);}));
@@ -6736,6 +6758,7 @@ public:
             drawWallPoem147(game,origin);
             drawThirdKnockGrille141(game,origin);
             drawPostalShelf143(game);
+            drawBreakwaterLens(game);
         }
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
         if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
