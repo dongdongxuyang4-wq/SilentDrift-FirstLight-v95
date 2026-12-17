@@ -36,17 +36,41 @@ inline void drawBladeMotion(Renderer& r,float x,float foot,float height,const Bl
     const float settle=contact+(length-contact)*.43f;
     const float anticipation=smooth(blade.age/contact),recovery=smooth((blade.age-contact)/(length-contact));
     const int frame=blade.age<contact?0:blade.age<settle?blade.phase:4;
-    const float lean=mix(-4.2f*anticipation,5.3f*(1.f-recovery),smooth((blade.age-contact+.025f)/.06f));
-    const float leanSide=mirror?-1.f:1.f;
-    const float bodyShift=leanSide*height*(.046f*recovery-.028f*anticipation);
-    r.sprite(Picture::BladePoses,frame,x+bodyShift,foot+height*.016f,height*(1+.023f*(1-recovery)),
-        mirror,lean*leanSide);
+    // The three authored strikes have distinct weight. The blade carries
+    // through contact while the boot stays centred over the contact shadow.
+    const float swing=smooth((blade.age-contact+.028f)/.068f);
+    const float force=blade.phase==3?1.18f:blade.phase==2?.86f:1.f;
+    const float snap=smooth(recovery/.31f)*(1.f-smooth((recovery-.31f)/.69f));
+    const float bend=force*mix(-.058f*anticipation,.078f*(1.f-recovery),swing)-.011f*snap;
+    const float dip=force*mix(.023f*anticipation,.031f*snap-.012f*(1.f-recovery),swing);
+    r.plantedCel(Picture::BladePoses,frame,x,foot,height*1.018f,mirror,.016f,bend,dip);
 }
 inline void drawDefenseMotion(Renderer& r,const Game& g,int frame,float x,float foot,float height,bool fullFx){
     const float heading=g.riposte>0?g.defense.bearing:g.facing;
     const bool mirror=std::sin(heading-g.yaw)<0;
     const float span=height*1.11f;
     const float base=foot+span*(frame>=3?.103f:.048f);
+    if(frame<=2){
+        // Rise into guard, take weight on contact, send it back through the
+        // shoulder, then settle. Never fast-forward an assisted guard.
+        float bend=0.f,dip=0.f;
+        if(g.riposte>0.f){
+            const float age=std::max(0.f,g.time-g.defense.parryAt);
+            const float recoil=smooth(age/.036f);
+            const float drive=smooth((age-.048f)/.082f);
+            const float settle=smooth((age-.145f)/.135f);
+            bend=mix(.018f-.090f*recoil,.084f,drive)*(1.f-settle);
+            dip=mix(.012f+.041f*recoil,-.009f,drive)*(1.f-settle);
+            dip+=.017f*std::sin(PI*settle);
+        }else{
+            const float raise=smooth((1.f-g.guardDelay)/.069f);
+            const float hold=raise*smooth(g.guard/.079f);
+            bend=.026f*hold;
+            dip=.022f*hold+.009f*std::sin(PI*raise);
+        }
+        r.plantedCel(Picture::DefensePoses,frame,x,foot,span,mirror,.048f,bend,dip);
+        return;
+    }
     if(fullFx&&frame==4){
         for(int n=2;n>=1;n--){
             const V at=mix(g.s.at,g.defense.dashOrigin,n*.30f);
@@ -599,7 +623,21 @@ inline void drawCombatContacts(Renderer& r,const Game& g,bool fullFx){
         case CombatKind::Hit:{
             const V accent=ally?shieldTint:mark.source==CombatSource::Echo?ice:
                 mark.source==CombatSource::Pulse?rgb(126,224,255):amber;
-            if(ally){
+            if(mark.source==CombatSource::Parry&&mark.damage>0.f){
+                // Unlike the warm catch at the wrist, the returned stroke
+                // blooms on the actual target. It opens with the counter cel.
+                const float beat=smooth((age-.29f)/.42f);
+                const float push=.22f+beat*.71f;
+                const V glass=rgb(137,238,217),core=rgb(252,244,204);
+                stroke(-.55f+beat*.29f,.05f,push,.05f,core,1.14f);
+                for(float side:{-1.f,1.f}){
+                    stroke(push-.44f,side*(.16f+.34f*beat),push,.05f,glass,1.12f);
+                    if(fullFx&&beat>.015f){
+                        const float tail=.48f+.72f*beat;
+                        stroke(-.18f,side*tail*.53f,.14f+beat*.16f,side*tail,core,.69f);
+                    }
+                }
+            }else if(ally){
                 for(float side:{-1.f,1.f})stroke(-reach,side*.23f,.28f,side*.08f,accent);
             }else{
                 stroke(-.53f,.19f,reach,-.43f,accent,1.19f);
@@ -615,14 +653,25 @@ inline void drawCombatContacts(Renderer& r,const Game& g,bool fullFx){
                 stroke(-.33f-.22f*spread,side*.22f,-reach,side*.6f,rgb(165,203,255),.82f);
             }
             break;
-        case CombatKind::Parry:
+        case CombatKind::Parry:{
+            // A compact gold diamond buckles, then opens toward the attacker.
+            // The two halves remain legible without sparks in reduced FX.
+            const float pinch=smooth(age/.15f),open=smooth((age-.19f)/.53f);
+            const float spreadAcross=(.45f+.24f*pinch+.36f*open);
+            const float mid=.13f*pinch-.34f*open;
             for(float side:{-1.f,1.f}){
-                stroke(-reach,0.f,0.f,side*reach*.76f,amber,1.22f);
-                stroke(0.f,side*reach*.76f,reach,0.f,amber,1.22f);
-                if(fullFx)stroke(-reach*.68f,side*.44f,-reach*1.44f,side*.86f,amber,.74f);
+                const float v=side*spreadAcross,cut=side*open*.31f;
+                stroke(mid-reach*.93f,cut,mid,v,amber,1.23f);
+                stroke(mid,v,mid+reach*.78f,cut,amber,1.23f);
+                if(fullFx){
+                    const float lift=.29f+open*.68f;
+                    stroke(mid-.18f-open*.40f,side*lift,mid-.72f-open*.64f,
+                           side*(lift+.29f),rgb(255,228,154),.69f);
+                }
             }
-            stroke(-reach*.75f,0.f,.26f,0.f,rgb(255,248,205),1.31f);
+            stroke(mid-.52f-.82f*open,0.f,mid+.20f,0.f,rgb(255,248,205),1.27f);
             break;
+        }
         case CombatKind::Absorb:{
             const float flex=.18f*std::sin(age*PI);
             for(float side:{-1.f,1.f}){
@@ -2031,8 +2080,23 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             }else{
                 r.ellipse(x,y,pix*.71f,pix*.18f,rgb(48,43,70),.28f);
                 const float height=pix*1.88f;
-                r.sprite(Picture::Scenery,8,x,y-pix*.36f+std::sin(clock*4.9f+enemy->id)*pix*.078f,height,false,
-                    enemy->stun>0?std::sin(clock*22)*3.f:0.f);
+                // A deflected drone rocks away, then springs into its hover.
+                // Unpaid hits, dummies, stagger from other sources and fresh
+                // wind-ups must not borrow a parry recoil.
+                float push=0.f,roll=0.f,lift=0.f;
+                if(enemy->stun>0.f&&enemy->charge<=0.f){
+                    for(const auto& c:g.combatContacts){
+                        if(!c.serial||c.enemyId!=enemy->id||c.source!=CombatSource::Parry||
+                           c.kind!=CombatKind::Hit||c.damage<=0.f||c.remaining(g.time)<=0.f||g.time<c.time)continue;
+                        const float a=sat((g.time-c.time)/c.duration);
+                        const float take=smooth((a-.15f)/.29f)*(1.f-smooth((a-.44f)/.56f));
+                        const float side=c.direction.x*std::cos(g.yaw)-c.direction.z*std::sin(g.yaw);
+                        push=.145f*pix*side*take;roll=side*take*7.8f;lift=.073f*pix*take;
+                        break;
+                    }
+                }
+                r.sprite(Picture::Scenery,8,x+push,y-pix*.36f+std::sin(clock*4.9f+enemy->id)*pix*.078f-lift,
+                    height,false,roll+(enemy->stun>0?std::sin(clock*22)*3.f:0.f));
                 if(enemy->charge>0)r.ellipse(x,y-height*.73f,pix*.65f,pix*.53f,rgb(251,167,111),.28f);
             }
         });

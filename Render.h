@@ -213,7 +213,7 @@ struct Constants{
     XMFLOAT4 hospitalService; // relay, both pumps, allocation, three arrivals
     XMFLOAT4 wardSight;
     XMFLOAT4 archiveOriginals; // west, east, duel (-1) / decision (1), final key disposition
-    XMFLOAT4 archiveKeySpace; // key centre xz, horn z, heard
+    XMFLOAT4 archiveKeySpace; // archive: key centre xz, horn z, heard; Dawn only: w = return boat open
     XMFLOAT4 recallSignal; // three battery counts, blocked / ready / aligned / handed over
     XMFLOAT4 arrivalService; // west and ridge channels, completed mail routes, post opened
 };
@@ -1485,6 +1485,19 @@ float4 shadeWorldMesh(Pixel i,bool face){
         if(valve>2.5)lit=float3(.32,.89,.68)+.07*lit;
         else if(valve>1.5)lit=float3(1.,.68,.24)*pulse+.08*lit;
         else lit*=.32;
+    }
+    // The lens code and the inlaid path use the same three-beat phrase.
+    // Kept dim and unsequenced before the epilogue; it never suggests that
+    // a locked ferry is boardable. No new lamp pass or screen-space bloom.
+    [branch] if(i.material>=124&&i.material<=129){
+        const bool pane=i.material<=126;
+        const float fromPier=i.material-(pane?124.:127.);
+        const float march=frac(eyeTime.w*.39+.155*fromPier);
+        const float wake=smoothstep(.025,.128,march)*(1.-smoothstep(.128,.405,march));
+        const float3 glass=float3(.11,.265,.31);
+        const float3 litLens=lerp(float3(.81,.38,.135),float3(1.,.88,.56),wake);
+        const float3 litStud=lerp(float3(.26,.48,.47),float3(.96,.74,.40),wake);
+        lit=archiveKeySpace.w>.5?.075*lit+(pane?litLens:litStud):.45*lit+glass*(pane?.68:.31);
     }
     [branch] if(i.material>=130&&i.material<=132){
         const float rim=1.-saturate(abs(dot(n,toward)));
@@ -6035,6 +6048,7 @@ public:
                                      (game.s.finalArc&ArchiveEpilogueSeen)?1.f:0.f};
         }
         if(dusk){
+            if(!last)globals.archiveKeySpace.w=game.returnBoatAvailable()?1.f:0.f;
             globals.hospitalService={(game.s.relayDone&DawnRelayDone)?1.f:0.f,
                 (game.s.dawn&DawnBothPumps)==DawnBothPumps?1.f:0.f,
                 float(game.s.dawnChoice),game.s.rescueStage==4?1.f:0.f};
@@ -6712,6 +6726,23 @@ public:
                 key=alias;cell=still?0:1+std::clamp(cell,0,3);
             }
         }
+    }
+    void plantedCel(Picture key,int cell,float x,float foot,float celRise,
+                    bool mirror,float heel,float bend,float dip){
+        auto& sheet=loadPicture(key);
+        const auto src=sheet.cells.at(cell);
+        const float w=celRise*(src.right-src.left)/(src.bottom-src.top);
+        const float side=mirror?-1.f:1.f;
+        const float vertical=1.f-dip;
+        const float horizontal=side*(1.f+dip*.32f);
+        // Local y=0 is the planted sole, not the bottom of the atlas.
+        // A shear transfers weight through the upper body; the planted
+        // line stays horizontal, including while changing facing.
+        transform(D2D1::Matrix3x2F(horizontal,0.f,-bend*side,vertical,x,foot));
+        const auto rect=D2D1::RectF(-.5f*w,-celRise*(1.f-heel),.5f*w,celRise*heel);
+        overlay->DrawBitmap(prepare(sheet,worldArtChapter),rect,1.f,
+                            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&src);
+        resetTransform();
     }
     void sprite(Picture key,int cell,float x,float foot,float spriteHeight,bool mirror=false,float sway=0,float opacity=1){
         linFrame(key,cell);

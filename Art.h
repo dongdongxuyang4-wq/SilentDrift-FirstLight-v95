@@ -1379,6 +1379,7 @@ inline void appendDawnPumps(Mesh& m){
         }
     }
 }
+inline void appendDawnHomeLights(Mesh& m);
 inline void appendDawnMooring94(Mesh& mesh);
 inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge=nullptr);
 // The aperture follows the folded bow. Its outside cheeks and inner
@@ -1517,6 +1518,7 @@ inline Mesh makeDawn(){
     footpath({{-10,0,13},{-20,0,15},{-27,0,18},{-22,0,25},{-16,0,32},{-10,0,40},{-6,0,51},{-3,0,59},{0,0,69},{0,0,86}},2.8f,rgb(119,133,160));
     footpath({{-4,0,8},{3,0,9},{14,0,10},{26,0,17},{29,0,27},{29,0,39},{18,0,46},{-4,0,49}},2.4f,rgb(129,129,162));
     appendDawnPumps(m);
+    appendDawnHomeLights(m);
     Mesh dawnWalkBridge;
     appendDawnSaddles96(m,&dawnWalkBridge);
     m.vertices.insert(m.vertices.end(),dawnWalkBridge.vertices.begin(),dawnWalkBridge.vertices.end());
@@ -1546,6 +1548,83 @@ inline float wardGround(float x,float z){
     const float u=(x-x0)/pitch,v=(z-z0)/pitch;
     return dawnTerrain(x0,z0)*(1.f-std::max(u,v))+dawnTerrain(x0+pitch,z0+pitch)*std::min(u,v)+
         (u<v?dawnTerrain(x0,z0+pitch)*(v-u):dawnTerrain(x0+pitch,z0)*(u-v));
+}
+// Rain hoods beyond the seawall. The three cold lenses repeat the
+// stamped brass approach: three cuts, two cuts, then one at the pier.
+// No solid is placed on the walkable bank (southern limit z=-40).
+inline void appendDawnHomeLights(Mesh& m){
+    const auto& dock=returnBoatStops()[0];
+    const V shale=rgb(54,66,88),edge=rgb(98,119,135),
+            iron=rgb(47,63,86),hood=rgb(166,116,76),oxide=rgb(73,109,117),
+            amber=rgb(230,171,111),milk=rgb(243,206,160),marker=rgb(118,155,158);
+    struct Post {float dx,dz,height;};
+    constexpr Post posts[]={{.14f,-14.92f,1.61f},{4.14f,-16.43f,1.92f},
+                            {8.47f,-18.27f,2.31f}};
+    for(int i=0;i<3;++i){
+        const Post& p=posts[i]; const float x=dock.x+p.dx,z=dock.z+p.dz;
+        const V f=unit(V{dock.x-x,0.f,dock.z-z});
+        const V u{f.z,0.f,-f.x}, base{x,wardGround(x,z),z};
+        const auto at=[&](float a,float b,float y){return base+u*a+f*b+V{0.f,y,0.f};};
+        const auto ring=[&](float a,float b,float y){
+            return std::array<V,4>{at(-a,-b,y),at(-a,b,y),at(a,b,y),at(a,-b,y)};
+        };
+        const auto transition=[&](const std::array<V,4>& a,const std::array<V,4>& b,V c){
+            for(size_t j=0;j<4;++j){const size_t k=(j+1)%4;m.quad(a[j],a[k],b[k],b[j],c);}
+        };
+        const auto block=[&](float a,float b,float lo,float hi,V side,V top){
+            const auto low=ring(a,b,lo),high=ring(a,b,hi);
+            transition(low,high,side);m.quad(high[0],high[1],high[2],high[3],top);
+        };
+        const float h=p.height;
+        block(.29f,.23f,-.38f,.118f,shale,edge);
+        transition(ring(.155f,.138f,.108f),ring(.098f,.087f,h-.20f),iron);
+        block(.161f,.145f,.172f,.223f,hood,edge);
+        block(.213f,.159f,h-.385f,h-.035f,iron,edge);
+        transition(ring(.265f,.201f,h-.059f),ring(.146f,.116f,h+.062f),hood);
+        const auto cap=ring(.146f,.116f,h+.062f);
+        m.quad(cap[0],cap[1],cap[2],cap[3],hood);
+        m.quad(at(-.177f,.162f,h-.353f),at(.177f,.162f,h-.353f),
+               at(.177f,.162f,h-.086f),at(-.177f,.162f,h-.086f),hood);
+        m.quad(at(-.153f,.166f,h-.327f),at(.153f,.166f,h-.327f),
+               at(.153f,.166f,h-.110f),at(-.153f,.166f,h-.110f),milk,float(124+i));
+        m.quad(at(-.153f,.169f,h-.327f),at(.153f,.169f,h-.327f),
+               at(.153f,.169f,h-.295f),at(-.153f,.169f,h-.295f),amber,float(124+i));
+        for(int mark=0;mark<=i;++mark){
+            const float a=(mark-.5f*i)*.060f;
+            m.quad(at(a-.016f,.143f,h-.63f),at(a+.016f,.143f,h-.63f),
+                   at(a+.016f,.143f,h-.47f),at(a-.016f,.143f,h-.47f),marker);
+        }
+        // Folded retaining strap under the coloured enamel.
+        block(.142f,.142f,h-.66f,h-.438f,oxide,edge);
+    }
+    // Flush route studs fan off the old western footpath towards the dock.
+    // Use the visible triangulation; never flatten the old walking surface.
+    const V route=unit(V{1.f,0.f,-.47f});
+    const V crossRoute{route.z,0.f,-route.x};
+    for(int i=0;i<3;++i){
+        const V c=V{dock.x,0.f,dock.z}-route*(2.72f+float(i)*2.95f);
+        const auto spot=[&](float a,float b,float layer){
+            V v=c+route*a+crossRoute*b;
+            v.y=wardGround(v.x,v.z)+layer;
+            return v;
+        };
+        for(int slot=0;slot<=i;++slot){
+            const float a=(.5f*i-slot)*.232f;
+            // Inlaid chevrons, not another floating task icon.
+            for(int side:{-1,1}){
+                const float sign=float(side);
+                const auto vane=[&](float half,float reach,float layer,V ink,float material){
+                    V a0=spot(a+.075f-half,0.f,layer),a1=spot(a+.075f+half,0.f,layer);
+                    V b0=spot(a-.071f-half,sign*reach,layer),b1=spot(a-.071f+half,sign*reach,layer);
+                    if(side>0)m.quad(a0,a1,b1,b0,ink,material);
+                    else m.quad(a1,a0,b0,b1,ink,material);
+                };
+                vane(.079f,.296f,.017f,iron,0.f);
+                vane(.055f,.274f,.025f,hood,0.f);
+                vane(.030f,.238f,.033f,marker,float(127+i));
+            }
+        }
+    }
 }
 // A folded bronze mooring ring on the east apron of the dawn return pier.
 // The painted station and the walk-up lane through its centre stay untouched.
