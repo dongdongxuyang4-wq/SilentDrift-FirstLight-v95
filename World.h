@@ -331,7 +331,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -654,6 +654,17 @@ inline constexpr uint32_t DawnWardOpen=1, DawnWest=2, DawnEast=4, DawnLinked=8, 
 inline constexpr uint32_t DawnBothPumps=DawnWest|DawnEast,DawnPrisms=DawnPrismLeft|DawnPrismRight;
 inline constexpr int RegulatorId=20;
 inline constexpr int CaptainId=25;
+// Near-field clues share the puzzle's two exact physical replay surfaces.
+inline const auto& archiveEchoInspectStops129(){
+    const auto& posts=archiveEchoPosts();
+    static const std::array<Stop,2> clues={{
+        {Kind::ArchiveEchoPad129,0,posts[0].x,posts[0].z,L"第一枚蓝纹",L"蓝纹 · 第一步",
+            L"灯下看见的第一道脚印，就压在这枚蓝纹上。\n从这里录起，走到第二枚。等回声踩上这块地，塔里才听见第一步。",ArchiveMastColors[0]},
+        {Kind::ArchiveEchoPad129,1,posts[1].x,posts[1].z,L"第二枚蓝纹",L"蓝纹 · 第二步",
+            L"第二道脚印压着一道划痕。抄录塔先听第一步，再听这一步。\n站在这里本身不算取证；等回声走过两处，再去塔基取名单。",ArchiveMastColors[0]}
+    }};
+    return clues;
+}
 inline constexpr uint32_t ArchiveConsent=1,ArchiveWest=2,ArchiveEast=4,ArchiveDuel=8,
     ArchiveSeal=16,ArchiveBroken=32,ArchiveLast=64,ArchiveEpilogueSeen=128,ArchiveMasts=ArchiveWest|ArchiveEast;
 inline constexpr uint32_t ArchiveLettersTaken=256,ArchiveWardReply=512,ArchiveWatchReply=1024,ArchiveLettersSealed=2048;
@@ -2254,6 +2265,14 @@ public:
     bool archiveMastReady(int branch) const{
         return branch?archiveMast.remaining(time)>0:archiveMast.echoSamples==2;
     }
+    const Stop* archiveEchoInspect129() const{
+        if(!grounded||!archiveMastActive(0)||archiveMastReady(0)||trace.state!=TraceState::Idle||
+           dash>0.f||guard>0.f||pose>0.f||spellPose>0.f)return nullptr;
+        const auto& posts=archiveEchoPosts();
+        for(size_t i=0;i<posts.size();++i)
+            if(onArchivePad(s.at,posts[i]))return &archiveEchoInspectStops129()[i];
+        return nullptr;
+    }
     int nearbyArchiveMast() const{
         for(int branch=0;branch<2;branch++)
             if(archiveMastActive(branch)&&horizontal(s.at,locate(archiveStops()[2+branch]))<14.f)return branch;
@@ -3050,6 +3069,9 @@ public:
                   [this]{remember();archivePassagePending=true;},L"留下探索");break;
         case Kind::ArchiveLobby:
             archiveLobby();break;
+        case Kind::ArchiveEchoPad129:
+            if(archiveEchoInspect129()==entry)popup(p.title,p.lines,L"接着探索");
+            break;
         case Kind::ArchiveMast:{
             if(!(s.finalArc&ArchiveConsent)){message(L"先去候船厅领取旧信封");return;}
             if(visited(p)){message(L"证词已写入控制环");return;}
@@ -4348,12 +4370,6 @@ public:
         if(time-lastHurt>(bit(s.crew,5)?2.f:3.15f))s.shield=std::min(100.f,s.shield+dt*(bit(s.crew,5)?21.f:14.f));
         updateBlade(dt);
         updateTrace(dt);
-        if(archiveMastActive(0)&&!archiveMastReady(0)&&trace.state==TraceState::Playing&&
-            onArchivePad(trace.at,archiveEchoPosts()[archiveMast.echoSamples])){
-            const V post=archiveEchoPosts()[archiveMast.echoSamples++];
-            burst(post+V{0,.34f,0},ArchiveMastColors[0],19);
-            if(archiveMastReady(0))message(L"两段脚步已重放 · 回塔基按 E 取出名单");
-        }
         updateEnemies(dt);if(!talk.title.empty())return;updateFollowers(dt,worldPlayerAt()-beforeMovement);
         updateDefenseDrill();if(!talk.title.empty())return;
         updateShore(dt);if(!talk.title.empty())return;
@@ -4382,8 +4398,13 @@ public:
                 std::abs(s.at.y-tidePorch().top)<.4f;
             if(visible(p)&&gap<limit&&(onPost||std::abs(at.y-s.at.y)<3.1f)){target=&p;limit=gap;}
         });
+        // Optional reading never shadows a regular interaction or consumes a combat input.
+        if(!target)target=archiveEchoInspect129();
         if(in.interact&&!handleWellCore()){
-            if(target)interact(*target);
+            if(target){
+                if(target->kind!=Kind::ArchiveEchoPad129||
+                   !(in.attack||in.parry||in.pulse||in.spell||in.trace))interact(*target);
+            }
             else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();
         }
     }
@@ -5134,6 +5155,13 @@ private:
               L"耗时 "+std::to_wstring(ms/1000)+L" 秒，三波守卫均已击退。\n许知弦：「信标已熄。名单上的人都走出去了。」",
               L"离开试炼",{},L"挑战回声协战",[this]{offerEchoTrial();});
     }
+    void sampleArchiveEcho129(){
+        if(!archiveMastActive(0)||archiveMastReady(0)||
+           !onArchivePad(trace.at,archiveEchoPosts()[archiveMast.echoSamples]))return;
+        const V post=archiveEchoPosts()[archiveMast.echoSamples++];
+        burst(post+V{0,.34f,0},ArchiveMastColors[0],19);
+        if(archiveMastReady(0))message(L"两段脚步已重放 · 回塔基按 E 取出名单");
+    }
     void updateTrace(float dt){
         if(trace.state==TraceState::Idle){trace.cooldown=std::max(0.f,trace.cooldown-dt);return;}
         trace.elapsed+=dt;
@@ -5146,6 +5174,7 @@ private:
                 trace.moving=trace.frames.front().moving;
                 for(auto& enemy:enemies)enemy.echoSpent=false;
                 message(L"回声正在重放");
+                sampleArchiveEcho129();
             }
             return;
         }
@@ -5168,6 +5197,9 @@ private:
                 hit(e,swing.phase==3?29.f:17.f,.19f,FinishSource::Echo,swing.at,swing.phase);confirmHit();
             }
         }
+        // Sample the actual final position as well: resetting the trace first
+        // erases a valid landing on the last frame.
+        sampleArchiveEcho129();
         if(trace.elapsed>=EchoLength){
             trace={};
             trace.cooldownTotal=(s.side&VaultRead)?TimeTrace::VaultCooldown:TimeTrace::BaseCooldown;

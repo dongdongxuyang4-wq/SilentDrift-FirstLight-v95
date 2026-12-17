@@ -2708,6 +2708,48 @@ inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch){
     for(int j=0;j<2;++j)bezel(posts[j],1.18f,0,111,j);
     bezel(archiveClockPad(),1.55f,1,112,0);
     link(posts[0],1.13f,posts[1],1.13f,0,111,2);
+    // Inlaid into the two real echo pads: match the paper's split sole
+    // and diagonal sipes, not a new marker/collision or an extra pulse.
+    const V traceForward129=unit(posts[1]-posts[0]-V{0,posts[1].y-posts[0].y,0});
+    const V toDesk129=archiveConduits()[0].front()-posts[1];
+    const V traceExit129=unit(V{toDesk129.x,0,toDesk129.z});
+    for(int pad129=0;pad129<2;++pad129){
+        const V at129=posts[pad129];
+        const V fwd129=pad129?unit(traceForward129+traceExit129):traceForward129;
+        const V across129{fwd129.z,0,-fwd129.x};
+        auto foot129=[&](float x129,float row129,float lift129){
+            return bed(at129+across129*(x129*.0305f)-fwd129*(row129*.0305f),lift129);
+        };
+        for(int sector129=0;sector129<36;++sector129){
+            const V a129=direction(float(sector129)/36.f),b129=direction(float(sector129+1)/36.f);
+            m.tri(bed(at129,.025f),bed(at129+a129*.695f,.025f),bed(at129+b129*.695f,.025f),rgb(47,69,89));
+        }
+        constexpr V fore129[]={{-7,0,3},{-9,0,-3},{-9.5f,0,-10},{-7.3f,0,-16},{-3,0,-19},{2,0,-19.8f},
+            {6.5f,0,-18},{9.1f,0,-14},{9.8f,0,-9},{8.6f,0,-3},{7,0,3}};
+        constexpr V heel129[]={{-6,0,7},{6,0,7},{5.45f,0,12},{4,0,15.7f},{.1f,0,17.65f},{-4,0,16},{-6,0,14}};
+        auto sole129=[&](const auto& rim129,float center129){
+            constexpr size_t count129=sizeof(rim129)/sizeof(rim129[0]);
+            for(size_t k129=0;k129<count129;++k129){
+                const V a129=rim129[k129],b129=rim129[(k129+1)%count129];
+                const size_t first129=m.vertices.size();
+                m.tri(foot129(0,center129,.049f),foot129(a129.x,a129.z,.049f),foot129(b129.x,b129.z,.049f),
+                    ArchiveMastColors[0],111.f);
+                for(size_t n129=first129;n129<m.vertices.size();++n129)m.vertices[n129].v=float(pad129);
+            }
+        };
+        sole129(fore129,-8.f);
+        sole129(heel129,11.f);
+        for(float row129:{-5.f,0.f})
+            m.quad(foot129(-5.6f,row129-.56f,.054f),foot129(5.7f,row129-3.54f,.054f),
+                foot129(5.7f,row129-2.46f,.054f),foot129(-5.6f,row129+.56f,.054f),rgb(32,56,77));
+        // One/two raised-looking but flush brass stitches label the original
+        // positions visually even before the blue glass becomes active.
+        for(int pin129=0;pin129<=pad129;++pin129){
+            const float row129=pad129?(pin129?1.65f:-1.65f):0.f;
+            m.quad(foot129(-16.4f,row129-1.02f,.046f),foot129(-12.25f,row129-1.02f,.046f),
+                foot129(-12.25f,row129+1.02f,.046f),foot129(-16.4f,row129+1.02f,.046f),brass);
+        }
+    }
     for(int branch=0;branch<2;++branch){
         const auto& path=archiveConduits()[branch];
         const V desk=path.front(),hue=ArchiveMastColors[branch];
@@ -2753,13 +2795,67 @@ inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch){
         beam(point(0,7.83f,0),point(0,7.83f,1.13f),.15f,iron);
         beam(point(0,7.83f,0),point(0,7.31f,0),.18f,brass);
         if(!branch){
-            // Seven leaves of the original passenger register.
+            // Seven leaves of the original passenger register. Deep blue
+            // enamel, chained ivory faces and forked tips read as pages,
+            // while the violet gap between each strip remains visible.
             for(int j=0;j<7;++j){
                 const float u=.24f+.43f*j,bottom=5.75f+.12f*std::abs(3-j);
                 beam(point(u,bottom,-1.13f),point(u,7.83f,-1.13f),.108f,pearl);
                 beam(point(u,bottom,-1.13f),point(u,bottom+.35f,-1.13f),.126f,hue,113);
+                const float width129=.171f-.011f*float(std::abs(3-j));
+                const float top129=7.78f-.035f*float(std::abs(3-j));
+                const float offset129=-1.248f;
+                const V register129=rgb(62,106,135),page129=rgb(190,203,202),shale129=rgb(47,59,84);
+                beam(point(u,top129-.17f,-1.13f),point(u,top129+.03f,-1.13f),.144f,brass);
+                m.quad(point(u-width129,top129-.21f,offset129),point(u+width129,top129-.21f,offset129),
+                    point(u+width129,bottom+.30f,offset129-.055f),point(u-width129,bottom+.30f,offset129-.055f),register129,115.f);
+                m.quad(point(u-width129*.72f,top129-.31f,offset129-.003f),point(u+width129*.72f,top129-.31f,offset129-.003f),
+                    point(u+width129*.72f,top129-.74f,offset129-.022f),point(u-width129*.72f,top129-.74f,offset129-.022f),page129,115.f);
+                for(int row129=0;row129<3;++row129){
+                    const float rowY129=top129-.38f-.078f*float(row129);
+                    const float cut129=width129*(row129==2?.28f:.56f);
+                    beam(point(u-cut129,rowY129,offset129-.025f),point(u+cut129,rowY129,offset129-.025f),
+                        .014f,shale129);
+                }
+                m.tri(point(u-width129,bottom+.30f,offset129-.055f),point(u,bottom+.30f,offset129-.055f),
+                    point(u-width129*.76f,bottom+.105f,offset129-.063f),register129,115.f);
+                m.tri(point(u,bottom+.30f,offset129-.055f),point(u+width129,bottom+.30f,offset129-.055f),
+                    point(u+width129*.76f,bottom+.105f,offset129-.063f),register129,115.f);
             }
         }else{
+            // The pendant repeats the physical pad, not an independently timed
+            // ornament. The inlay shares the same phase, open sector, lock and
+            // draining hold ring as the metalwork under the player's feet.
+            auto clock129=[&](float turn129,float radius129,float depth129){
+                const V spoke129=direction(turn129);
+                return point(.7f+spoke129.x*radius129,6.44f+spoke129.z*radius129,-1.13f-depth129);
+            };
+            const V face129=rgb(28,51,79),tide129=rgb(113,171,184);
+            for(int k129=0;k129<100;++k129){
+                const float u129=float(k129)/100.f,v129=float(k129+1)/100.f;
+                const float band129=u129>=ArchiveDialOpen&&u129<ArchiveDialClose?1.f:0.f;
+                // Increasing phase runs clockwise seen from the southern pad.
+                // Every vertex on one radial edge receives the same phase.
+                glass(clock129(u129,.087f,.02f),clock129(u129,.655f,.02f),
+                      clock129(v129,.655f,.02f),clock129(v129,.087f,.02f),
+                      face129,112.f,u129,v129,2.f);
+                glass(clock129(u129,.70f,.024f),clock129(u129,.866f,.024f),
+                      clock129(v129,.866f,.024f),clock129(v129,.70f,.024f),
+                      tide129,112.f,u129,v129,band129);
+                auto rim129=[&](float lo129,float hi129,V color129){
+                    m.quad(clock129(u129,lo129,.031f),clock129(u129,hi129,.031f),
+                           clock129(v129,hi129,.031f),clock129(v129,lo129,.031f),color129,115.f);
+                };
+                rim129(.655f,.70f,k129%5?iron:pearl);
+                rim129(.866f,.916f,k129%5?brass:pearl);
+                m.tri(point(.7f,6.44f,-1.22f),clock129(u129,.092f,.032f),
+                    clock129(v129,.092f,.032f),brass,115.f);
+            }
+            // Four tangs key the dial into the existing copper teeth.
+            for(int k129=0;k129<4;++k129){
+                const float turn129=k129*.25f;
+                beam(clock129(turn129,.895f,.01f),clock129(turn129,1.053f,0.f),.047f,brass);
+            }
             // Graduated tide hoop suspended over the eastern receiver.
             auto hoop=[&](int j,float r){
                 const V v=direction(j/32.f);
@@ -2768,6 +2864,16 @@ inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch){
             for(int j=0;j<32;++j){
                 beam(hoop(j,1.4f),hoop(j+1,1.4f),.081f,brass);
                 if(j%2==0)beam(hoop(j,1.38f),hoop(j,j%8==0?.95f:1.18f),.054f,hue,113);
+                // Outside the graduated ring only: copper hood and rust-red
+                // enamel backing. The live needle and gold sector are separate.
+                if(j<8||j>=24){
+                    const V bronze129=rgb(146,88,61),oxide129=rgb(101,65,73);
+                    const V a129=hoop(j,1.47f),b129=hoop(j+1,1.47f);
+                    const V c129=hoop(j+1,1.76f),d129=hoop(j,1.76f);
+                    m.quad(a129,b129,c129,d129,j%4==0?bronze129:oxide129,115.f);
+                    beam(d129,c129,.031f,brass);
+                    if(j%4==0)beam(a129,d129,.025f,pearl);
+                }
             }
         }
     }
