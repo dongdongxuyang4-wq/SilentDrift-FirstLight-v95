@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v118";
+        base/=L"SilentDrift-FirstLight-v119";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v118\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v119\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v118\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v119\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -1416,6 +1416,21 @@ float4 shadeWorldMesh(Pixel i,bool face){
         // near portions of the rail and frame can cut across the actor.
         if(watchDeck.x>.5&&(i.material!=116||abs(n.y)<.5)){
             const float3 sightLine=wardSight.xyz-eyeTime.xyz;
+            // A point at belt level cleared the waist but not the fringe.
+            // For the upper observation shell use the perspective projection
+            // of the whole standing silhouette, only on the lens side of it.
+            if(watchDeck.x>1.5&&i.material==118){
+                const float3 ray119=i.world-eyeTime.xyz;
+                const float extent119=dot(sightLine.xz,sightLine.xz);
+                const float t119=dot(ray119.xz,sightLine.xz)/max(.001,extent119);
+                if(extent119>.20&&t119>.001&&t119<.996){
+                    const float3 local119=(ray119-t119*sightLine)/max(.12,t119);
+                    const float top119=local119.y-clamp(local119.y,-.77,1.76);
+                    const float edge119=length(float3(local119.x,top119,local119.z));
+                    const float show119=smoothstep(.70,1.11,edge119);
+                    clip(show119-(.015+.97*frac(dot(floor(i.screen.xy),float2(.754878,.56984)))));
+                }
+            }
             const float t=dot(i.world-eyeTime.xyz,sightLine)/max(.01,dot(sightLine,sightLine));
             if(t<1.){
                 const float3 delta=(i.world-eyeTime.xyz-t*sightLine)*float3(1.17,.71,1.17);
@@ -6141,7 +6156,9 @@ public:
             const bool onRamp=game.s.shipDeck==ShipDeck::Ramp;
             const bool downhill=game.s.shipDeck==ShipDeck::Lookout||(onRamp&&std::cos(game.facing)<0.f);
             const bool returned=gateReleased&&game.s.shipWalkedAshore&&!game.aboardRecall();
-            globals.watchDeck={1.f,returned?1.f:0.f,downhill?-1.f:1.f,onRamp?game.s.at.z-ShipRamp.aft:-100.f};
+            const bool shelter119=game.s.chapter==1&&!game.aboardRecall()&&
+                (onRamp||game.s.shipDeck==ShipDeck::Lookout);
+            globals.watchDeck={shelter119?2.f:1.f,returned?1.f:0.f,downhill?-1.f:1.f,onRamp?game.s.at.z-ShipRamp.aft:-100.f};
         }
         if(game.s.chapter<=2){
             const float direction=game.s.chapter==2&&game.s.shipWalkedAshore?1.f:-1.f;

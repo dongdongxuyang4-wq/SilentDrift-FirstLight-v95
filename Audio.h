@@ -89,7 +89,7 @@ public:
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
         MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
-        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,Count};
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -130,9 +130,14 @@ public:
         for(auto id:{CryoRelease,LinSignal,TapShort,TapLong})
             if(clips[id].empty())clips[id]=compose(id,volumePercent/100.f);
     }
-    static Sample footstepSound(FootSurface surface,unsigned contact){
+    static Sample footstepSound(FootSurface surface,unsigned contact,ShipDeck deck119=ShipDeck::Lower){
         constexpr Sample first[]{DeckSoft,SoilSoft,StoneSoft,WadeSoft};
-        return static_cast<Sample>(first[static_cast<int>(surface)]+((contact&1u)?0:1));
+        Sample base119=first[static_cast<int>(surface)];
+        if(surface==FootSurface::Metal){
+            if(deck119==ShipDeck::Ramp)base119=RampSoft119;
+            else if(deck119==ShipDeck::Lookout)base119=LookoutSoft119;
+        }
+        return static_cast<Sample>(static_cast<int>(base119)+((contact&1u)?0:1));
     }
     static std::vector<uint8_t> footstepPreview(FootSurface surface,unsigned contact){
         return compose(footstepSound(surface,contact),1.f);
@@ -197,10 +202,11 @@ public:
     }
     // The desktop submits contact edges to the native PCM lane. The
     // synchronous port remains the exact path for A08 and injected ports.
-    void postFootstep98(FootSurface surface,unsigned contact){
+    void postFootstep98(FootSurface surface,unsigned contact,ShipDeck deck119=ShipDeck::Lower){
         if(!audible())return;
+        const Sample sample119=footstepSound(surface,contact,deck119);
         if(focusTape.observe||step89||effects89!=&WavePort89::native()){
-            (void)playFootstep(surface,contact);return;
+            (void)playFootstepSample119(sample119);return;
         }
         if(!steps98.joinable()){
             try{
@@ -223,7 +229,7 @@ public:
                         if(effects89->nowMs()-cmd98.when>130u)continue;
                         bool needsEffect98=false;
                         try{
-                            (void)output98.playFootstep(cmd98.surface,cmd98.contact,&needsEffect98);
+                            (void)output98.playFootstepSample119(cmd98.sample119,&needsEffect98);
                         }catch(...){needsEffect98=true;}
                         if(needsEffect98){
                             std::lock_guard lock98(stepLock98);
@@ -232,13 +238,13 @@ public:
                     }
                 });
             }catch(const std::system_error&){
-                (void)playFootstep(surface,contact);return;
+                (void)playFootstepSample119(sample119);return;
             }
         }
         {
             std::lock_guard lock98(stepLock98);
             // A stalled device must not create a train of overdue sounds.
-            pending98={surface,contact,effects89->nowMs(),true};
+            pending98={sample119,effects89->nowMs(),true};
         }
         stepSignal98.notify_one();
     }
@@ -251,11 +257,13 @@ public:
             cmd98=deferred98;deferred98.ready=false;
         }
         if(cmd98.ready&&audible()&&effects89->nowMs()-cmd98.when<=130u)
-            (void)play(footstepSound(cmd98.surface,cmd98.contact),true);
+            (void)play(cmd98.sample119,true);
     }
     bool playFootstep(FootSurface surface,unsigned contact,bool* routeEffect98=nullptr){
+        return playFootstepSample119(footstepSound(surface,contact),routeEffect98);
+    }
+    bool playFootstepSample119(Sample sample,bool* routeEffect98=nullptr){
         if(!audible())return false;
-        const Sample sample=footstepSound(surface,contact);
         if(focusTape.observe){++focusTape.steps;return true;}
         const auto now89=effects89->nowMs();
         const auto fallback98=[&](){
@@ -338,8 +346,7 @@ private:
         }
     }
     struct Contact98{
-        FootSurface surface{};
-        unsigned contact=0;
+        Sample sample119=DeckSoft;
         ULONGLONG when=0;
         bool ready=false;
     };
@@ -349,11 +356,11 @@ private:
     std::jthread steps98;
     // Immutable, per-gain WAVs. The preparer has no device, owner pointer
     // or command queue; asynchronous playback still owns the usual caches.
-    static constexpr std::array<Sample,21> warmCues111{
+    static constexpr std::array<Sample,25> warmCues111{
         DeckSoft,DeckFirm,GuardSeat103,GuardReturn103,Blade,Impact,Perfect,
         WatchShieldC105,WatchWoundC105,WatchShieldL105,WatchShieldR105,
         WatchWoundL105,WatchWoundR105,WadeSoft,WadeFirm,StoneSoft,StoneFirm,
-        SoilSoft,SoilFirm,Ring,Trace
+        SoilSoft,SoilFirm,Ring,Trace,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119
     };
     struct PreparedEffects111{
         const int volume111;
@@ -441,13 +448,13 @@ private:
             .68f,.39f,.32f,.49f,.43f,
             .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
             WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
-            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f};
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -805,7 +812,8 @@ private:
         const int successStart=n-int(duration[Success]*rate);
         const bool percussion=sample==Blade||sample==Impact||sample==Interference;
         const bool wading=sample==WadeSoft||sample==WadeFirm;
-        const bool landStep=sample>=DeckSoft&&sample<=StoneFirm;
+        const bool deckVoicing119=sample>=RampSoft119&&sample<=LookoutFirm119;
+        const bool landStep=(sample>=DeckSoft&&sample<=StoneFirm)||deckVoicing119;
         float roomNoise=0,liquidNoise=0;
         for(int i=0;i<n;i++){
             float t=float(i)/rate,phase=t/span;
@@ -922,9 +930,10 @@ private:
                 continue;
             }
             if(landStep){
-                const bool firm=(sample-DeckSoft)%2!=0;
-                const bool metal=sample==DeckSoft||sample==DeckFirm,soil=sample==SoilSoft||sample==SoilFirm;
-                const float random=rand01(uint32_t(i)*87u+uint32_t(sample)*419u)*2.f-1.f;
+                const bool firm=((sample-(deckVoicing119?RampSoft119:DeckSoft))%2)!=0;
+                const bool metal=sample==DeckSoft||sample==DeckFirm||deckVoicing119,soil=sample==SoilSoft||sample==SoilFirm;
+                const Sample texture119=deckVoicing119?(firm?DeckFirm:DeckSoft):sample;
+                const float random=rand01(uint32_t(i)*87u+uint32_t(texture119)*419u)*2.f-1.f;
                 roomNoise=mix(roomNoise,random,soil?.31f:.20f);
                 liquidNoise=mix(liquidNoise,random,.039f);
                 const float heel=smooth(t/.0034f)*std::exp(-t*(soil?45.f:57.f));
@@ -936,7 +945,20 @@ private:
                     (.42f*std::sin(2*PI*362.f*t)+.18f*std::sin(2*PI*695.f*t))*smooth(t/.004f)*std::exp(-t*34.f):
                     .17f*std::sin(2*PI*247.f*t)*heel*(soil?.16f:1.f);
                 float body=weight+ring+scrape*(soil?.85f:.48f)+(random*.23f+roomNoise*.54f)*toe;
-                if(!metal&&!soil){
+                if(deckVoicing119){
+                    // Keep the same dry boot. Only the response under the plate changes.
+                    const bool hollow119=sample==RampSoft119||sample==RampFirm119;
+                    const auto tap119=[](float age119,float hz119,float loss119){
+                        if(age119<=0.f)return 0.f;
+                        return smooth(age119/.0031f)*std::sin(2.f*PI*hz119*age119)*std::exp(-age119*loss119);
+                    };
+                    const float support119=hollow119?
+                        .31f*tap119(t-.009f,179.f,27.f)+.15f*tap119(t-.019f,286.f,33.f)+
+                        .09f*tap119(t-.041f,164.f,43.f):
+                        .24f*tap119(t-.002f,579.f,53.f)+.11f*tap119(t-.009f,908.f,61.f)+
+                        .065f*tap119(toeAge,712.f,74.f);
+                    body=body*(hollow119?.72f:.78f)+support119;
+                }else if(!metal&&!soil){
                     // A leather heel, then the front of the sole. Short, inharmonic
                     // stone modes are excited separately by each impact.
                     const float hardAttack=smooth(t/.0012f)*std::exp(-t*138.f);

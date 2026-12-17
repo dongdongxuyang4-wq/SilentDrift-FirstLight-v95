@@ -30,8 +30,9 @@ namespace Survey116{
     inline constexpr wchar_t inspect[]=L"旧水线 · 窗下的铜尺",measure[]=L"旧水线 · 三枚铆钉";
     inline constexpr wchar_t miss[]=L"旧水线 · 错开一格",seat[]=L"旧水线 · 一条小船";
     inline constexpr wchar_t reply[]=L"旧水线 · 最后一个人";
+    inline constexpr wchar_t together119[]=L"旧水线 · 窗边的两个人";
     inline bool plate(const std::wstring& label116){
-        return label116==inspect||label116==measure||label116==miss||label116==seat||label116==reply;
+        return label116==inspect||label116==measure||label116==miss||label116==seat||label116==reply||label116==together119;
     }
 }
 inline constexpr float ShipWalkerRadius = .25f;

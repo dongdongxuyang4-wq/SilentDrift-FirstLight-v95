@@ -2880,6 +2880,65 @@ inline Mesh makeShipLookout(){
             block(e-.113f,e-.101f,z+.32f,next-.34f,ventY,ventY+.025f,gunmetal,gunmetal);
         }
     }
+    // A recessed survey chart and slips leave the ventilators, real
+    // glass and approach to the railing unobstructed.
+    {
+        const V backing119=rgb(43,62,72),edge119=rgb(111,112,94),brass119=rgb(172,127,76);
+        const V vellum119=rgb(172,164,130),water119=rgb(79,113,125),ink119=rgb(53,83,92);
+        const V chalk119=rgb(221,202,156),signal119=rgb(158,80,60);
+        const auto q119=[&](float uu119,float vv119,float d119){return V{e-.017f-d119,y+vv119,uu119};};
+        const auto plate119=[&](float lo119,float hi119,float b119,float t119,float d119,V c119){
+            mesh.quad(q119(lo119,b119,d119),q119(hi119,b119,d119),
+                      q119(hi119,t119,d119),q119(lo119,t119,d119),c119);
+        };
+        const auto pen119=[&](float za119,float ha119,float zb119,float hb119,float d119,float width119,V c119){
+            const float dz119=zb119-za119,dh119=hb119-ha119;
+            const float inv119=width119/std::max(.001f,std::hypot(dz119,dh119));
+            const float nz119=-dh119*inv119,nh119=dz119*inv119;
+            mesh.quad(q119(za119-nz119,ha119-nh119,d119),q119(zb119-nz119,hb119-nh119,d119),
+                      q119(zb119+nz119,hb119+nh119,d119),q119(za119+nz119,ha119+nh119,d119),c119);
+        };
+        const float chart119=mix(a+.04f,f+.07f,.375f);
+        block(e-.079f,e-.014f,chart119-.608f,chart119+.608f,y+.951f,y+1.437f,edge119,backing119);
+        plate119(chart119-.555f,chart119+.555f,.988f,1.398f,.065f,backing119);
+        plate119(chart119-.500f,chart119+.494f,1.022f,1.371f,.068f,water119);
+        for(int row119=0;row119<3;++row119){
+            const float h119=1.060f+static_cast<float>(row119)*.132f;
+            plate119(chart119-.482f,chart119+.475f,h119,h119+.008f,.072f,ink119);
+        }
+        for(int i119=0;i119<7;++i119){
+            const float z119=chart119-.446f+static_cast<float>(i119)*.147f;
+            plate119(z119,z119+.007f,1.029f,1.362f,.072f,ink119);
+        }
+        constexpr float z119[]{-.481f,-.372f,-.26f,-.14f,-.045f,.064f,.154f,.265f,.357f,.475f};
+        constexpr float h119[]{1.194f,1.185f,1.242f,1.21f,1.283f,1.258f,1.172f,1.163f,1.114f,1.124f};
+        for(int i119=1;i119<10;++i119){
+            const float zl119=chart119+z119[i119-1],zr119=chart119+z119[i119];
+            mesh.quad(q119(zl119,1.357f,.075f),q119(zl119,h119[i119-1],.075f),
+                      q119(zr119,h119[i119],.075f),q119(zr119,1.357f,.075f),vellum119);
+            pen119(zl119,h119[i119-1],zr119,h119[i119],.078f,.010f,chalk119);
+        }
+        pen119(chart119-.317f,1.106f,chart119-.053f,1.177f,.082f,.010f,chalk119);
+        pen119(chart119-.053f,1.177f,chart119+.226f,1.070f,.082f,.010f,chalk119);
+        for(float dot119:{-.317f,-.053f,.226f}){
+            const float v119=dot119<-.1f?1.106f:dot119>0.f?1.070f:1.177f;
+            plate119(chart119+dot119-.019f,chart119+dot119+.019f,v119-.019f,v119+.019f,.086f,signal119);
+        }
+        block(e-.10f,e-.065f,chart119-.574f,chart119+.573f,y+.972f,y+1.013f,brass119,edge119);
+        const float file119=mix(a+.04f,f+.07f,.625f);
+        block(e-.069f,e-.014f,file119-.53f,file119+.53f,y+.950f,y+1.375f,edge119,backing119);
+        plate119(file119-.485f,file119+.485f,.981f,1.344f,.055f,backing119);
+        for(int i119=0;i119<3;++i119){
+            const float u119=file119+static_cast<float>(i119-1)*.296f;
+            const float top119=1.312f-.028f*static_cast<float>(i119%2);
+            plate119(u119-.093f,u119+.093f,1.072f,top119,.059f,vellum119);
+            for(int line119=0;line119<3;++line119){
+                const float k119=top119-.038f-.032f*static_cast<float>(line119);
+                plate119(u119-.059f,u119+.051f,k119,k119+.008f,.063f,ink119);
+            }
+            block(e-.098f,e-.063f,u119-.104f,u119+.104f,y+1.037f,y+1.134f,brass119,edge119);
+        }
+    }
     // Twin recessed windows at the forward wall. Negative space reveals the real sky.
     for(float x:{w-.04f,w+2.86f,w+5.76f,w+8.66f,e+.12f}){
         block(x-.12f,x+.12f,f+.01f,f+.33f,y+1.03f,y+3.20f,trim,fascia);

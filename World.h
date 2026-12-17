@@ -1884,23 +1884,37 @@ public:
             horizontal(enemy116.at,s.at)<13.f)return false;
         return true;
     }
+    bool besideWindow119()const{
+        return bit(s.crew,0)&&s.chapter==1&&!aboardRecall()&&s.shipDeck==ShipDeck::Lookout&&
+            followerDeck[0]==ShipDeck::Lookout&&followers[0].z>=ShipRamp.fore+.36f&&
+            std::abs(followers[0].y-ShipLookoutHeight)<.05f&&horizontal(s.at,followers[0])<5.3f;
+    }
+    const wchar_t* platePrompt119()const{
+        if(!bit(s.crew,0))return L"查看旧水线铜尺";
+        return besideWindow119()?L"旧水线 · 林照夜在身旁":L"旧水线 · 林照夜未到窗边";
+    }
+    void readPlate119(bool invite119){
+        const bool pair119=invite119&&besideWindow119();
+        const wchar_t* line119=s.shipWalkedAshore?
+            (pair119?L"林照夜摸了摸那道磨得最亮的边角。「这回算我们最后一个。给岸上的人留盏灯吧。」":
+            L"靴底的盐落进刻痕里。你这才发现，船尾那个小人是朝着岸上画的。"):
+            (pair119?L"林照夜把手贴到玻璃上。「那我站这儿。你走到岸上，回头就能看见我。」":
+            L"你把掌心贴上玻璃。片刻之后，船尾多了一扇会发亮的小窗。");
+        popup(pair119?Survey116::together119:Survey116::reply,
+            std::wstring(L"「最后一个人上船，再收梯。」\n")+line119,L"把铜尺放回去");
+    }
     void measureSurvey116(){
         popup(Survey116::measure,L"三个针脚一齐走。新铜线泛着光，旧刻痕里还留着一线盐。要把针脚压在哪一边？",
             L"对准上面的亮线",[this]{
                 popup(Survey116::miss,L"铜尺撞在铆钉帽上，弹了回来。钉帽下方，各有一个被磨圆的小孔。",
                     L"松开，再试一次",[this]{measureSurvey116();},L"先收起铜尺");
             },L"对准下面的盐痕",[this]{
-                popup(Survey116::seat,L"三根针脚一起落进小孔。遮住的半条刻痕露了出来，和窗上的倒影拼成了一条小船。船尾刻着一行小字。",
-                    L"凑近读船尾",[this]{
-                        const bool nearLin116=bit(s.crew,0)&&followerDeck[0]==ShipDeck::Lookout&&
-                            horizontal(s.at,followers[0])<5.3f;
-                        const wchar_t* answer116=s.shipWalkedAshore?
-                            (nearLin116?L"林照夜摸了摸那道磨得最亮的边角。「这回算我们最后一个。给岸上的人留盏灯吧。」":
-                            L"靴底的盐落进刻痕里。你这才发现，船尾那个小人是朝着岸上画的。"):
-                            (nearLin116?L"林照夜把手贴到玻璃上。「那我站这儿。你走到岸上，回头就能看见我。」":
-                            L"你把掌心贴上玻璃。片刻之后，船尾多了一扇会发亮的小窗。");
-                        popup(Survey116::reply,std::wstring(L"「最后一个人上船，再收梯。」\n")+answer116,L"把铜尺放回去");
-                    },L"收好铜尺");
+                const wchar_t* engraving119=L"三个针脚先后落稳。半条刻痕和窗上的倒影拼成了一条小船。船尾刻着一行小字。";
+                if(besideWindow119()){
+                    popup(Survey116::seat,engraving119,L"和林照夜一起读",[this]{readPlate119(true);},
+                          L"自己默读",[this]{readPlate119(false);});
+                }else popup(Survey116::seat,engraving119,L"凑近读船尾",[this]{readPlate119(false);},
+                           bit(s.crew,0)?L"收起铜尺，等她上来":L"收好铜尺");
             });
     }
     void openSurvey116(){
@@ -5027,8 +5041,10 @@ private:
             }
             motion.weight=mix(motion.weight,0.f,settle);
         };
-        const bool returningCrew=s.shipWalkedAshore&&gangwayPermitted(s);
-        if(s.chapter!=1||aboardRecall()||(!returningCrew&&s.shipDeck!=ShipDeck::Lower)){
+        const bool home119=s.shipWalkedAshore&&gangwayPermitted(s);
+        const bool beforeLand119=!s.shipWalkedAshore&&bit(s.crew,0)&&
+            (s.shipDeck!=ShipDeck::Lower||followerDeck[0]!=ShipDeck::Lower);
+        if(s.chapter!=1||aboardRecall()||(!home119&&!beforeLand119&&s.shipDeck!=ShipDeck::Lower)){
             for(int i=0;i<static_cast<int>(followerStride.size());++i){
                 settleAt(i);
                 followerStride[i].followThrough(dt);
@@ -5076,6 +5092,11 @@ private:
         const auto peerStart88=followers;
         const auto peerDeck88=followerDeck;
         for(int i=0;i<4;i++)if(bit(s.crew,i)){
+            const bool returningCrew=home119||(beforeLand119&&i==0);
+            if(!returningCrew&&s.shipDeck!=ShipDeck::Lower){
+                settleAt(i);
+                continue;
+            }
             V& at=followers[i];
             const float row=float(i/2),side=i%2?1.f:-1.f;
             // The second row takes the outer line so its silhouettes do not
@@ -5210,7 +5231,12 @@ private:
                 fileSlot89.x>at.x&&horizontal(at,s.at)>=2.10f;
             const bool turnToe89=rejoin89&&at.z<=ShipRamp.aft&&at.x<eastClear89;
             if(viaRamp){
-                const float trackX=(ShipRamp.west+ShipRamp.east)*.5f+side*.51f;
+                // Leave room for a player stopping or walking back down.
+                // Choose a side on the lower apron; retain it through the climb.
+                const float axis119=(ShipRamp.west+ShipRamp.east)*.5f;
+                const bool counterflow119=beforeLand119&&i==0;
+                const float choice119=support==ShipDeck::Lower?(s.at.x<axis119?1.f:-1.f):(at.x>axis119?1.f:-1.f);
+                const float trackX=axis119+(counterflow119?choice119*.72f:side*.51f);
                 const float footZ=ShipRamp.aft-.65f-row*1.12f;
                 const float landingZ=ShipRamp.fore+.85f;
                 const bool onLookout=s.shipDeck==ShipDeck::Lookout;
@@ -5316,7 +5342,11 @@ private:
             const bool skirtingDesk=goal.z>10.2f&&goal.z<13.5f&&goal.x>.8f&&goal.x<5.1f;
             if(!yield86&&(distance<=((skirtingDesk||viaRamp||turnToe89)?.075f:.36f)||(!viaRamp&&!floorClear(goal)))){
                 settleAt(i);
-                if(nearOpenEnd&&forward.z>.88f&&motion.headingKnown&&
+                if(i==0&&support==ShipDeck::Lookout&&s.shipDeck==ShipDeck::Lookout&&
+                   s.at.z>ShipLookout.fore-2.35f&&horizontal(s.at,at)<5.3f){
+                    const V gaze119{mix(s.at.x,Survey116::x,.48f),0.f,mix(s.at.z,Survey116::z,.48f)};
+                    faceWhilePlanted(std::atan2(gaze119.x-at.x,gaze119.z-at.z),5.1f);
+                }else if(nearOpenEnd&&forward.z>.88f&&motion.headingKnown&&
                    motion.weight<.44f&&distance<=.36f&&bit(s.crew,i^2)){
                     // A small inward angle preserves the shoulder line instead
                     // of freezing the last flank step as a sideways idle.
