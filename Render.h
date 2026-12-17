@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v99";
+        base/=L"SilentDrift-FirstLight-v100";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v99\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v100\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v99\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v100\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2596,7 +2596,9 @@ class Renderer {
         float width=0,height=0,size=0;
         bool bold=false,center=false;
         ComPtr<IDWriteTextLayout> layout;
+        bool heading=false;
     };
+    unsigned long long crownUses100=0,crownBuilds100=0;
     std::array<CachedTextLayout,24> cachedTextLayouts;
     size_t nextTextLayout=0;
     std::array<ComPtr<ID2D1Bitmap>,2> saltRelief;
@@ -3213,6 +3215,14 @@ class Renderer {
         const float tail97=numerator97/(1.f-edge97);
         return x97<.5f?tail97:1.f-tail97;
     }
+    // Cheng's last visible lower-deck fade was snapped away at ~4/255.
+    // Cull under one alpha code instead, without brightening the mesh,
+    // amplifying the contact mark, or reviving an occluded companion.
+    static float deckFadeCut100(const Game& game,int slot,bool walking){
+        if(slot!=3||!walking||game.firstWatch||game.s.chapter!=1||
+           game.s.shipDeck!=ShipDeck::Lower||game.followerDeck[3]!=ShipDeck::Lower)return .015f;
+        return 1.f/255.f;
+    }
     static float crewLensClearance(float relativeSize){
         return 1.f-smooth((relativeSize-lensStart96)/lensBand96);
     }
@@ -3677,7 +3687,7 @@ class Renderer {
                 obs.visible=inView(at+V{0,contactHeightV82*.54f,0});
                 obs.chapter=game.s.chapter;
             }
-            if(visibility<=.015f)continue;
+            if(visibility<=deckFadeCut100(game,slot,motion!=nullptr))continue;
             if(registerContacts(index,at,contactHeightV82,visibility,motion))continue;
             if(!motion){
                 add(at,contactHeightV82*.27f,visibility,contactHeightV82);
@@ -3727,7 +3737,7 @@ class Renderer {
                 const int member89=inkDraw.member;
                 if(member89<0||member89>=4||!stanceSupport89[member89]||
                    !crewDraws.submittedMotion[member89]||inkDraw.view<0||
-                   inkDraw.side.w<=.015f||count>=data.marks.size())continue;
+                   inkDraw.side.w<=deckFadeCut100(game,member89,true)||count>=data.marks.size())continue;
                 const float extent89=inkDraw.base.w*1.92f;
                 const XMFLOAT4 region89{inkDraw.base.x-extent89,inkDraw.base.z-extent89,
                                         inkDraw.base.x+extent89,inkDraw.base.z+extent89};
@@ -4384,6 +4394,7 @@ class Renderer {
                     plant.pressure.y=game.contactDeckHeight(plant.pressure,index);
                 }
             }
+            const float fadeCut100=deckFadeCut100(game,slot,motion!=nullptr);
             bool crossesPlayer=false;
             float opacity=1.f;
             const V chest=at+V{0,height*.50f,0};
@@ -4397,11 +4408,11 @@ class Renderer {
                 // Alpha for the whole actor still describes physical lens
                 // clearance. The shader alone clears the player's silhouette.
                 // Leave the boots, contact shadows and coat solid elsewhere.
-                crossesPlayer=protectPlayer&&opacity>.015f&&project(chest,screenX,screenY)&&
+                crossesPlayer=protectPlayer&&opacity>fadeCut100&&project(chest,screenX,screenY)&&
                     std::abs(screenX-subjectX)<static_cast<float>(width)*.46f&&
                     std::abs(screenY-subjectY)<static_cast<float>(this->height)*.72f;
             }
-            if(motion&&(traceCrewFraming||(art.ground&&subjectVisible&&relativeSize>1.21f&&opacity>.015f))){
+            if(motion&&(traceCrewFraming||(art.ground&&subjectVisible&&relativeSize>1.21f&&opacity>fadeCut100))){
                 D2D1_RECT_F silhouette{};
                 const bool projected=projectCrewSilhouette(at+V{0,soleHeight,0},eye,height,pivot,crop,
                     sheet.inkBounds.at(cell),silhouette);
@@ -4484,7 +4495,7 @@ class Renderer {
                 }
             }
             crewDraws.actorVisibility[slot]=opacity;
-            if(opacity<=.015f)return;
+            if(opacity<=fadeCut100)return;
             const bool useSight=crossesPlayer&&crewDraws.sightTexture&&sightReviewMode!=1&&sightReviewMode!=3;
             if(inspectNear87&&motion)actorFeet[index+1].nearSight87=useSight;
             auto& vertices=(crossesPlayer||opacity<.995f)?foreground.emplace_back(ForegroundCel{picture,depth,{}}).vertices:batches[picture];
@@ -6846,8 +6857,8 @@ public:
     void writeMapCosts98(const std::filesystem::path& folder) const{
         std::ofstream mapStats98(folder/L"nearby98.csv");
         mapStats98.exceptions(std::ios::badbit|std::ios::failbit);
-        mapStats98<<"draws,uploads,fallbacks,region_prewarmed\n"<<nearbyDraws98<<','
-            <<nearbyUploads98<<','<<nearbyFallbacks98<<','<<reliefPrepared98<<'\n';
+        mapStats98<<"draws,uploads,fallbacks,region_prewarmed,heading_draws,heading_layouts\n"<<nearbyDraws98<<','
+            <<nearbyUploads98<<','<<nearbyFallbacks98<<','<<reliefPrepared98<<','<<crownUses100<<','<<crownBuilds100<<'\n';
     }
     void paintSaltRelief(float x,float y,float w,float h,bool strait=false){
         constexpr UINT columns=SaltRaster91::columns,rows=SaltRaster91::rows;
@@ -7078,21 +7089,25 @@ public:
         auto f=font(size,bold,heading);f->SetTextAlignment(center?DWRITE_TEXT_ALIGNMENT_CENTER:DWRITE_TEXT_ALIGNMENT_LEADING);
         overlay->DrawText(text.data(),static_cast<UINT32>(text.size()),f,D2D1::RectF(x,y,x+w,y+h),brush.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
-    void writeCached(std::wstring_view text,float x,float y,float w,float h,float size,V color,bool bold,bool center,float alpha=1){
+    void writeCached(std::wstring_view text,float x,float y,float w,float h,float size,V color,bool bold,bool center,float alpha=1,bool heading=false){
+        // The heading and its shadow share shaping, but never borrow a body font.
+        // Position and brush are intentionally independent of the immutable layout.
+        if(heading)++crownUses100;
         if(text.empty()||w<=0||h<=0)return;
         const auto found=std::find_if(cachedTextLayouts.begin(),cachedTextLayouts.end(),[&](const CachedTextLayout& entry){
             return entry.layout&&entry.text==text&&entry.width==w&&entry.height==h&&entry.size==size&&
-                entry.bold==bold&&entry.center==center;
+                entry.bold==bold&&entry.center==center&&entry.heading==heading;
         });
         auto* entry=found==cachedTextLayouts.end()?nullptr:&*found;
         if(!entry){
             ComPtr<IDWriteTextLayout> textLayout;
-            must(textFactory->CreateTextLayout(text.data(),static_cast<UINT32>(text.size()),font(size,bold),w,h,&textLayout),
+            must(textFactory->CreateTextLayout(text.data(),static_cast<UINT32>(text.size()),font(size,bold,heading),w,h,&textLayout),
                 "Cinematic text layout");
             must(textLayout->SetTextAlignment(center?DWRITE_TEXT_ALIGNMENT_CENTER:DWRITE_TEXT_ALIGNMENT_LEADING),
                 "Cinematic text alignment");
             entry=&cachedTextLayouts[nextTextLayout];
-            *entry={std::wstring(text),w,h,size,bold,center,std::move(textLayout)};
+            *entry={std::wstring(text),w,h,size,bold,center,std::move(textLayout),heading};
+            if(heading)++crownBuilds100;
             nextTextLayout=(nextTextLayout+1)%cachedTextLayouts.size();
         }
         brush->SetColor(D2D1::ColorF(color.x,color.y,color.z,alpha));

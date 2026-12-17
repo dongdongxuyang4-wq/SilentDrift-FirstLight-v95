@@ -1,5 +1,5 @@
 // Include inside Desktop in an authorized candidate only. Each direction requires a new process.
-void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEast){
+void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEast,bool roundTrip100=false){
     const auto bProfile=runRoot/L"isolated.save",bProof=runRoot/L"proof",bSaves=bProof/L"saves";
     if(win||interactive||pollController||!g.savePath.empty()||g.saveRevision||g.hasSave||
        screen!=Screen::Title||r.width!=1366u||r.height!=768u||!runRoot.is_absolute()||
@@ -81,9 +81,32 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
         }
         return bText;
     };
+    // A separate recording path. The shipped campaign replay and its original
+    // event/checkpoint schemas are not repurposed to assert the return journey.
+    std::ofstream journey100;
+    if(roundTrip100){
+        journey100.exceptions(std::ios::failbit|std::ios::badbit);
+        journey100.open(bProof/L"journey.csv");journey100.precision(12);
+        journey100<<"frame,pid,stage,wx,wy,wz,grounded,live,seen,depth,camera_reset,hard_cut,center,left,right,arm,eye_x,eye_y,eye_z,fov,aboard_recall,walked_ashore\n";
+        v80InspectCamera=true;
+    }
     const auto bTick=[&](float bDt){
         const auto bHeld=bKeys(held),bEdge=bKeys(edge);
+        if(roundTrip100)v80Fov=0.f; // Invalidate diagnostics only, never move the camera.
         frame(bDt);++bFrame;bSim+=bDt;
+        if(roundTrip100){
+            const V p100=g.worldPlayerAt();
+            const bool live100=screen==Screen::Play&&cinema==Cutscene::None&&v80Fov>0.f;
+            journey100<<bFrame<<','<<bPid<<','<<bStage<<','<<p100.x<<','<<p100.y<<','<<p100.z
+                      <<','<<g.grounded<<','<<live100;
+            if(live100){
+                const V eye100=g.s.chapter==1?flightToWorld(eye):eye;
+                journey100<<','<<r.drewPlayerInWorld()<<','<<r.usesPlayLayerDepth()<<','<<v80CameraReset
+                          <<','<<v80HardCut<<','<<v80CenterClear<<','<<v80LeftClear<<','<<v80RightClear
+                          <<','<<v84ArmClear<<','<<eye100.x<<','<<eye100.y<<','<<eye100.z<<','<<v80Fov;
+            }else journey100<<",,,,,,,,,,,,";
+            journey100<<','<<g.aboardRecall()<<','<<g.s.shipWalkedAshore<<'\n';
+        }
         const double bWall=std::chrono::duration<double>(BClock::now()-bBegin).count();
         bFrames<<bFrame<<','<<bPid<<','<<bStage<<','<<bDt<<','<<bSim<<','<<bWall<<','<<bHeld<<','<<bEdge
                <<','<<int(screen)<<','<<int(cinema)<<','<<cineTime<<','<<!g.talk.title.empty()<<','<<talkPage<<','<<talkPages
@@ -119,6 +142,10 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
     const auto bTap=[&](UINT bKey,float bDt){key(bKey,true);bTick(bDt);key(bKey,false);};
     try{
         #include "01-Ship.h"
+        if(roundTrip100){
+            journey100.close();bWords.close();bDisk.close();bEvents.close();bFrames.close();
+            return;
+        }
         bStage="coast";
         #include "02-Coast.h"
         bStage="dawn";

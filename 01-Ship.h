@@ -231,6 +231,79 @@
 
         };
 
+        // Use the ordinary key/frame path after the three sentries, before the
+        // reactor. Going upstairs earlier dismisses the first-watch tutorial.
+        // No load, authored state edit, preview, objective skip or forced save.
+        const auto rtWalk100=[&](float destX100,float destZ100,bool world100=false){
+            const UINT left100=bindings.key(Control::Left),right100=bindings.key(Control::Right);
+            const UINT forward100=bindings.key(Control::Forward),back100=bindings.key(Control::Back);
+            const UINT jump100=bindings.key(Control::Jump);
+            const V goal100{destX100,0.f,destZ100};
+            const auto location100=[&](){return world100?g.worldPlayerAt():g.s.at;};
+            int stale100=0,hop100=0;float best100=horizontal(location100(),goal100);
+            const auto moving100=[&](){return screen==Screen::Play&&cinema==Cutscene::None&&
+                g.talk.title.empty()&&!g.aboardRecall()&&g.s.hp>0.f&&!g.preview;};
+            for(int j100=0;j100<420;++j100){
+                bRequire(moving100(),"Round trip: unexpected menu, recall, defeat or cut");
+                const V diff100=goal100-(world100?g.worldPlayerAt():g.s.at);
+                if(horizontal(diff100,V{})<.20f){
+                    for(UINT k100:{left100,right100,forward100,back100,jump100})key(k100,false);
+                    return;
+                }
+                float angle100=wrap(std::atan2(diff100.x,diff100.z)-g.yaw);
+                // No collision/path override. If an ordinary climb stalls,
+                // use the same controls available to the player and log it.
+                if(stale100==5&&g.grounded&&!world100){hop100=14;bMark("walk-climb");}
+                if(stale100>=16&&!world100){
+                    const int cycle100=(stale100-16)%80;
+                    if(cycle100==0||cycle100==32)bMark("walk-sidestep");
+                    if(cycle100<12)angle100+=PI*.5f;
+                    else if(cycle100>=32&&cycle100<59)angle100-=PI*.5f;
+                }
+                const float dx100=std::sin(angle100),dz100=std::cos(angle100);
+                key(left100,dx100<-.38268f);key(right100,dx100>.38268f);
+                key(forward100,dz100>.38268f);key(back100,dz100<-.38268f);
+                key(jump100,hop100>0);if(hop100>0)--hop100;
+                const auto from100=g.s.chapter;
+                bTick(watchDt);
+                if(g.s.chapter!=from100){
+                    bRequire(world100&&from100==2&&g.s.chapter==1&&!g.aboardRecall(),"Unexpected crossing");
+                    bMark("gangway-in");
+                }
+                const float gap100=horizontal(location100(),goal100);
+                if(gap100<best100-.015f){best100=gap100;stale100=0;}else ++stale100;
+            }
+            bRequire(false,"Round trip: unreachable waypoint");
+        };
+        const auto rtMark100=[&](const char* name100,ShipDeck level100,int chapter100){
+            for(int step100=0;step100<8;++step100)bTick(watchDt);
+            for(int land100=0;land100<70&&!g.grounded;++land100)bTick(watchDt);
+            bRequire(screen==Screen::Play&&cinema==Cutscene::None&&g.talk.title.empty()&&g.grounded&&
+                     g.s.shipDeck==level100&&g.s.chapter==chapter100&&!g.aboardRecall()&&v80Fov>0.f,
+                     "Round trip: wrong deck, camera or surface");
+            bMark(name100);bShot(name100);
+        };
+        const auto rtClimb100=[&](bool inbound100){
+            rtWalk100(0.f,-8.45f);rtWalk100(0.f,-13.f);
+            rtMark100(inbound100?"home-under":"out-under",ShipDeck::Lower,1);
+            rtWalk100(0.f,-27.4f);rtWalk100(-6.9f,-27.4f);
+            rtWalk100(-6.9f,-22.f);
+            rtMark100(inbound100?"home-ramp":"out-ramp",ShipDeck::Ramp,1);
+            rtWalk100(-6.9f,-15.2f);rtWalk100(0.f,-13.f);
+            rtMark100(inbound100?"home-lookout":"out-lookout",ShipDeck::Lookout,1);
+        };
+        if(roundTrip100){
+            bStage="route-outward";
+            v71Walk({.48f,0,-3.7f});
+            rtClimb100(false);
+            rtWalk100(-6.9f,-15.2f);rtWalk100(-6.9f,-22.f);
+            rtMark100("down-ramp",ShipDeck::Ramp,1);
+            rtWalk100(-6.9f,-27.4f);rtWalk100(0.f,-27.4f);
+            rtWalk100(0.f,-13.f);rtWalk100(0.f,-8.45f);rtWalk100(.48f,-3.7f);
+            rtMark100("out-lower",ShipDeck::Lower,1);
+            bRequire((g.s.dead&28u)==28u&&!g.s.reactor&&!g.s.order&&!g.s.shipWalkedAshore,"Outward exploration changed progress");
+            bStage="ship";
+        }
         bMark("ship-reactor");
         v71Walk({.48f,0,6.2f});
         v71Walk(g.reactorApproach());
@@ -428,5 +501,43 @@
         v72Walk({0,0,GangwayShoreZ+.62f},false);
         bRequire(g.s.chapter==2&&g.s.shipWalkedAshore,"First arrival not recorded");
         bMark("ashore");
+        if(roundTrip100){
+            bStage="route-salt";
+            const auto beachProgress100=g.saveRevision;
+            const auto dead100=g.s.dead;const auto crew100=g.s.crew;
+            rtWalk100(0.f,-52.25f);
+            rtMark100("landing",ShipDeck::Lower,2);
+            constexpr float trail100[]={-50.8f,-47.2f,-43.f,-39.f,-34.2f,-29.2f};
+            for(float z100:trail100)rtWalk100(shoreLandingTrailCenter(z100),z100);
+            rtWalk100(RadioPathFork.x,RadioPathFork.z);
+            rtMark100("salt-turn",ShipDeck::Lower,2);
+            bRequire(g.target==&shoreRadioStops()[0],"Round trip: ordinary radio approach failed");
+            bStage="route-inward";
+            for(size_t j100=std::size(trail100);j100>0;--j100)
+                rtWalk100(shoreLandingTrailCenter(trail100[j100-1]),trail100[j100-1]);
+            rtWalk100(0.f,-52.25f);rtWalk100(0.f,-55.f);
+            rtWalk100(0.f,-64.f,true);
+            rtMark100("home-gangway",ShipDeck::Lower,2);
+            rtWalk100(0.f,-70.4f,true);
+            rtMark100("home-aboard",ShipDeck::Lower,1);
+            bRequire(g.saveRevision>beachProgress100&&g.s.shipWindowSeen&&g.s.shipWalkedAshore&&g.s.order&&
+                     g.s.reactor&&g.s.crew==crew100&&g.s.dead==dead100&&gangwayPermitted(g.s),
+                     "Round trip: return lost saved progress");
+            const auto returnSave100=shipDisk("home");
+            bRequire(returnSave100.chapter==1&&returnSave100.shipWalkedAshore&&returnSave100.shipWindowSeen&&
+                     returnSave100.dead==dead100&&returnSave100.reactor&&returnSave100.order,
+                     "Round trip: crossing save mismatch");
+            rtWalk100(0.f,33.f);rtWalk100(.48f,21.8f);
+            rtWalk100(.48f,13.65f);rtWalk100(.48f,9.35f);rtWalk100(0.f,-3.7f);
+            bStage="route-home";
+            const auto beforeLookout100=g.saveRevision;
+            rtClimb100(true);
+            const auto upperSave100=shipDisk("lookout");
+            bRequire(g.saveRevision>beforeLookout100&&upperSave100.chapter==1&&
+                     upperSave100.shipDeck==ShipDeck::Lookout&&upperSave100.lookoutSavedThisVisit&&
+                     upperSave100.shipWalkedAshore&&upperSave100.crew==crew100&&upperSave100.dead==dead100,
+                     "Round trip: real lookout autosave missing");
+            bMark("roundtrip-complete");bShot("roundtrip-complete");
+        }
 
 }

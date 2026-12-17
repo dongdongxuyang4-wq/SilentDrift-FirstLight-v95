@@ -30,13 +30,13 @@ struct ArchiveDocket {
 inline const ArchiveDocket& archiveDocket(int allocation){
     static constexpr ArchiveDocket ward{
         L"蓝窗医院交接单",
-        L"本班配电回执。医院和储水的八站满载，三楼设备恢复。护士白芦笙签了交接单。\n附页列着三十八个地址，今晚还得用备用灯。",
+        L"本班配电回执。医院和储水的八站满载，三楼设备恢复。护士白芦笙签了交接单。\n附页列着其余三十八站的地址。今晚，这些站还得点备用灯。",
         L"白芦笙：交接单上有我的签名。别漏了背面那三十八站。",
         {1.f,.79f,.43f},DawnEssentialStations
     };
     static constexpr ArchiveDocket shared{
         L"四十六站应答单",
-        L"本班配电回执。四十六站各领一份节电配额。最后应答的是蓝窗医院。\n白芦笙在表尾写道：「两间病房并到一层，转运床从东门进。」",
+        L"本班配电回执。四十六站各领一份节电配额。应答共四十六条，最后一条来自蓝窗医院。\n白芦笙在表尾写道：「两间病房并到一层，转运床从东门进。」",
         L"白芦笙：我们最后报到。医院那条搬床记录也请留着。",
         {.49f,.86f,1.f},DawnStationCount
     };
