@@ -868,6 +868,43 @@ struct ScoreOutput88 {
         (void)sequence;(void)wanted;(void)volumeValue;(void)sceneDuck;
     }
 };
+// Persistent stereo environment in the existing 32 kHz owner, not a
+// sequence of retriggered WAV files. No device, allocation or lock per step.
+class GangwayAir104 {
+    float wantHull=0.f,wantWind=0.f,hull=0.f,wind=0.f;
+    float bodyL=0.f,bodyR=0.f,edgeL=0.f,edgeR=0.f;
+    uint32_t motor=0u,panel=0u,slow=0u,grain=0x7bb4a231u;
+    static constexpr uint32_t step(double hz) noexcept {return uint32_t(hz*(4294967296.0/32000.0)+.5);}
+    static float mode(uint32_t p) noexcept {
+        const float x=float(p>>16)*(1.f/32768.f)-1.f;
+        return -4.f*x*(1.f-std::abs(x));
+    }
+    float noise() noexcept{
+        grain^=grain<<13;grain^=grain>>17;grain^=grain<<5;
+        return float(grain>>16)*(1.f/32768.f)-1.f;
+    }
+public:
+    void set(float mechanical,float saltWind) noexcept {
+        wantHull=std::clamp(mechanical,0.f,1.f);wantWind=std::clamp(saltWind,0.f,1.f);
+    }
+    bool active() const noexcept {return wantHull>0.f||wantWind>0.f||hull>0.f||wind>0.f;}
+    void mix(float& l,float& r) noexcept {
+        hull+=(wantHull-hull)*.00020f;wind+=(wantWind-wind)*.00013f;
+        if(wantHull==0.f&&hull<.00006f)hull=0.f;
+        if(wantWind==0.f&&wind<.00006f)wind=0.f;
+        motor+=step(93.3);panel+=step(281.8);slow+=step(.29);
+        const float low=mode(motor),bloom=.86f+.14f*mode(slow);
+        const float cabin=hull*bloom*(475.f*low+208.f*mode(motor*2u+0x18000000u));
+        const float lPanel=hull*92.f*mode(panel),rPanel=hull*92.f*mode(panel+0x14000000u);
+        const float air=.64f*noise(),splay=.36f*noise();
+        const float srcL=air+splay,srcR=air-splay;
+        bodyL+=(srcL-bodyL)*.014f;bodyR+=(srcR-bodyR)*.014f;
+        edgeL+=(srcL-edgeL)*.19f;edgeR+=(srcR-edgeR)*.19f;
+        const float gust=.79f+.15f*mode(slow*2u+0x40000000u)+.06f*mode(slow*3u);
+        l+=cabin+lPanel+wind*gust*(1870.f*bodyL+485.f*(edgeL-bodyL));
+        r+=cabin+rPanel+wind*gust*(1870.f*bodyR+485.f*(edgeR-bodyR));
+    }
+};
 class MusicDeck{
     static constexpr int Rate=32000,Frames=1536;
     struct Block{
@@ -926,6 +963,7 @@ class MusicDeck{
     float targetGain(int duck)const{return (volume/100.f)*(duck/100.f)*.72f;}
 public:
     StationScore station;
+    GangwayAir104 gangwayAir104;
     int volume=65;
     // Preserve queued and rejected PCM and the mix cursor across temporary focus loss.
     struct FocusAudioStats{
@@ -1188,7 +1226,12 @@ public:
             // Equal-power fades do not bound correlated peaks. Keep both
             // channels linked, with unity response below the last 0.21 dB.
             float scale=gain;
-            const float peak=std::max(std::abs(pair[0]),std::abs(pair[1]))*gain;
+            if(gangwayAir104.active()){
+                pair[0]*=gain;pair[1]*=gain;
+                gangwayAir104.mix(pair[0],pair[1]);
+                scale=1.f;
+            }
+            const float peak=std::max(std::abs(pair[0]),std::abs(pair[1]))*scale;
             if(peak>32000.f){
                 const float excess=peak-32000.f;
                 scale*=(32000.f+767.f*excess/(767.f+excess))/peak;
@@ -1276,7 +1319,9 @@ struct ScoreFrame88 {
     float distance=100.f,sync=0.f;
     unsigned pressure=0;
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
+    float hull104=0.f,wind104=0.f;
     int applyTo(MusicDeck& target)const{
+        target.gangwayAir104.set(hull104,wind104);
         target.volume=volume;
         target.station.set(explore,distance,pressure,sync,opened);
         target.station.letter.set(carrying,letterRegion);

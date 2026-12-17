@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v101";
+        base/=L"SilentDrift-FirstLight-v104";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v101\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v104\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v101\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v104\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -5970,7 +5970,7 @@ public:
     enum class CinemaSky { Stylized, World };
     void render(const Game& game,V eye,V focus,float time,bool title,bool panorama=false,bool cinemaCamera=false,
                 CinemaSky cinemaSky=CinemaSky::Stylized,float ferryBlend=-1.f,const V* liftPosition=nullptr,
-                bool followCamera=false,bool enableWorldPlayer=false,bool gameplayCels=false,float followFov=PI*.32f){
+                bool followCamera=false,bool enableWorldPlayer=false,bool gameplayCels=false,float followFov=PI*.32f,bool showDecisionRing=false){
         playerCelDrawn=crewCelsDrawn=shoreCelsDrawn=shipGatesDrawn=false;
         actorFeet={};
         heroShadeBound=false;
@@ -6265,6 +6265,8 @@ public:
             gangwayEntryLights=staticBuffer(makeGangwayEntryLights(),gangwayEntryCount);
         const bool receivingScene=wardScene&&game.s.rescueStage==4;
         const bool collectorScene=last&&!liftPosition&&!ferry&&gameplayCels&&followCamera&&!title&&!cinemaCamera;
+        const bool endingRing=showDecisionRing&&last&&!liftPosition&&!ferry&&!title&&cinemaCamera;
+        if(endingRing&&!archiveCollector)archiveCollector=staticBuffer(makeArchiveControlRing(),archiveCollectorCount);
         const bool seaHornScene=collectorScene&&game.s.finalChoice!=0;
         const bool keyScene=collectorScene&&bit(game.s.dead,CaptainId)&&game.s.finalChoice==0;
         if(collectorScene){
@@ -6286,7 +6288,7 @@ public:
             (pathLights?131072:0)+(wardScene?262144:0)+(receivingScene?524288:0)+
             (collectorScene?1048576:0)+(seaHornScene?2097152:0)+
             (collectorScene&&(game.s.finalArc&ArchiveConsent)?4194304:0)+
-            (buoyScene?8388608:0)+(landingScene?16777216:0);
+            (buoyScene?8388608:0)+(landingScene?16777216:0)+(endingRing?33554432:0);
         if(shadowChapter!=shadowScene){
             shadowChapter=shadowScene;
             D3D11_VIEWPORT square{0,0,2048,2048,0,1};
@@ -6303,7 +6305,7 @@ public:
                 bindDraw(archiveCounter.Get(),archiveCounterCount);
                 bindDraw(archiveCollector.Get(),archiveCollectorCount);
                 if(seaHornScene)bindDraw(archiveSeaHorn.Get(),archiveHornCount);
-            }
+            }else if(endingRing)bindDraw(archiveCollector.Get(),archiveCollectorCount);
             if(lanternsInScene){
                 bindDraw(courseArch.Get(),courseArchSize);
                 bindDraw(clockGate.Get(),clockGateCount);
@@ -6376,6 +6378,7 @@ public:
             recordArrival(1,tidePostSize,doorway,horizontal(game.s.at,game.locate(tideStops()[0])),game.s.tideFlags);
         }
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
+        if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
         std::vector<Vertex> nearCanopy;
         if(gameplayCels&&followCamera&&!title&&!cinemaCamera){
             if(game.s.chapter==1)drawDepthShipStations(game,origin);
