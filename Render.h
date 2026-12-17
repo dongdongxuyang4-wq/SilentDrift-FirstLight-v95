@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v106";
+        base/=L"SilentDrift-FirstLight-v107";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v106\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v107\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v106\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v107\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -6719,10 +6719,12 @@ public:
     void resetTransform(){transform(D2D1::Matrix3x2F::Identity());}
     // Retain the intact full-length cel. Cache a second, waist-up channel
     // image with premultiplied edges and a soft dissolve below the clasp.
-    void drawLinChannel(float centreX,float topY,float rise,float visibility){
+    void drawLinChannel(float centreX,float topY,float rise,float visibility,
+                        int scene107,float age107,float clock107,float second107){
         auto& originalLin=loadPicture(Picture::LinPearl);
         const UINT cropRows=static_cast<UINT>(static_cast<float>(originalLin.height)*.531f);
-        if(!linChannelBitmap){
+        const bool standing107=scene107==6;
+        if(!standing107&&!linChannelBitmap){
             const UINT pitchBytes=originalLin.width*4u;
             std::vector<BYTE> portraitPixels(size_t(pitchBytes)*cropRows);
             for(UINT rowNo=0;rowNo<cropRows;++rowNo){
@@ -6737,9 +6739,89 @@ public:
             must(overlay->CreateBitmap(D2D1::SizeU(originalLin.width,cropRows),portraitPixels.data(),
                  pitchBytes,&propertiesLin,&linChannelBitmap),"Upload channel portrait");
         }
-        const float halfLin=rise*.5f*float(originalLin.width)/float(cropRows);
-        overlay->DrawBitmap(linChannelBitmap.Get(),D2D1::RectF(centreX-halfLin,topY,centreX+halfLin,topY+rise),
-                            visibility,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        // Draw the original cel about its clasp, not a floating rectangle.
+        // Share both edges exactly at the choker and the waist. The head is
+        // rigid; breathing runs out at the belt, leaving both heels fixed.
+        const float width107=static_cast<float>(originalLin.width);
+        const float height107=static_cast<float>(standing107?originalLin.height:cropRows);
+        const float unit107=rise/height107;
+        const float left107=centreX-.5f*width107*unit107;
+        ID2D1Bitmap* cel107=standing107?prepare(originalLin,worldArtChapter):linChannelBitmap.Get();
+        const auto motion107=[](float at107,float in107,float stay107,float out107){
+            return smooth(std::clamp(at107/in107,0.f,1.f))*
+                (1.f-smooth(std::clamp((at107-in107-stay107)/out107,0.f,1.f)));
+        };
+        const bool sending107=scene107==2,waiting107=scene107==3,answered107=scene107==4;
+        const float count107=sending107?motion107(age107-.065f,.085f,.04f,.21f)+
+            1.3f*motion107(age107-second107-.045f,.17f,.08f,.44f):0.f;
+        const float listen107=waiting107?motion107(age107-.047f,.32f,.62f,.76f):0.f;
+        const float ease107=answered107?motion107(age107-.125f,.36f,.22f,.74f):0.f;
+        const float promise107=standing107?motion107(age107-.43f,.34f,.13f,.57f):0.f;
+        const float inhale107=std::sin(clock107*1.49f+.17f*std::sin(clock107*.83f));
+        const float beat107=4.8f*count107-4.3f*listen107+7.5f*ease107+11.f*promise107;
+        const float shift107=3.1f*std::sin(clock107*1.07f)-10.8f*listen107+4.2f*ease107-4.4f*promise107;
+        const float lift107=beat107-4.3f*inhale107;
+        D2D1_MATRIX_3X2_F was107{};overlay->GetTransform(&was107);
+        const auto pose107=[&](float upper107,float lower107,float dx107,float dy107,float endX107,float endY107){
+            const float skew107=(endX107-dx107)/(lower107-upper107);
+            const float grow107=(endY107-dy107)/(lower107-upper107);
+            transform(D2D1::Matrix3x2F(unit107,0.f,skew107*unit107,(1.f+grow107)*unit107,
+                left107+(dx107-upper107*skew107)*unit107,topY+(dy107-upper107*grow107)*unit107));
+            const auto crop107=D2D1::RectF(0.f,upper107,width107,lower107);
+            overlay->DrawBitmap(cel107,crop107,visibility,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&crop107);
+        };
+        // Layout below is hand keyed to the original 941 x 1672 Pearl cel.
+        // A later replacement portrait must not inherit these facial marks.
+        if(originalLin.width!=941u||originalLin.height!=1672u){
+            overlay->DrawBitmap(cel107,D2D1::RectF(left107,topY,left107+width107*unit107,topY+rise),
+                visibility,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            return;
+        }
+        pose107(645.f,height107,0.f,0.f,0.f,0.f);
+        pose107(294.f,645.f,shift107,lift107,0.f,0.f);
+        const float shine107=.82f*count107+.62f*listen107+.93f*ease107+promise107;
+        if(shine107>.03f){
+            const V glint107=standing107?rgb(255,224,155):rgb(168,247,251);
+            ellipse(467.f,366.f,16.f,17.f,glint107,.19f*shine107*visibility);
+            line(459.f,366.f,475.f,366.f,glint107,.79f*shine107*visibility,2.1f);
+            line(467.f,354.f,467.f,378.f,glint107,.72f*shine107*visibility,1.65f);
+        }
+        pose107(0.f,294.f,shift107,lift107,shift107,lift107);
+        // Separate held cels for a glance, a slow blink and a relieved
+        // smile. No speech audio is invented; the two taps drive the beat.
+        const float cycle107=std::fmod(std::max(0.f,age107),8.87f);
+        const float casual107=std::max(motion107(cycle107-2.94f,.061f,.04f,.101f),
+                                        motion107(cycle107-6.392f,.062f,.065f,.114f));
+        const float smile107=answered107?motion107(age107-.21f,.21f,.45f,.51f):0.f;
+        const float blink107=std::max(casual107,answered107?motion107(age107-.265f,.094f,.252f,.18f):
+            standing107?motion107(age107-.636f,.083f,.075f,.15f):0.f);
+        const V lash107=rgb(47,33,39),warm107=rgb(239,206,192),skin107=rgb(244,214,202);
+        const auto fill107=[&](const char* outline107,V tone107,float density107=1.f){
+            shape(outline107,tone107,tone107,0.f,density107*visibility);
+        };
+        if(blink107>.12f){
+            // Shortened far eyelid follows the three-quarter turn. In the
+            // intermediate drawing the original lower iris stays visible.
+            if(blink107>.64f){
+                fill107("M398 196 Q413 188 429 199 L429 211 Q417 216 406 211 Z",warm107);
+                fill107("M454 194 Q475 180 502 189 L495 205 Q471 214 454 204 Z",skin107);
+                fill107("M398 199 Q412 209 427 204 Q414 213 403 206 L400 206 L403 204 Z",lash107);
+                fill107("M456 201 Q476 204 495 193 L501 192 L494 197 L498 197 Q477 209 456 201 Z",lash107);
+                fill107("M409 211 Q417 212 421 210 Q417 214 409 211 Z",rgb(205,147,137));
+                fill107("M468 207 Q481 206 488 202 Q483 208 468 207 Z",rgb(205,147,137));
+            }else{
+                fill107("M398 196 Q413 188 429 199 L429 203 Q410 201 402 204 Z",warm107);
+                fill107("M454 194 Q474 180 502 189 L496 196 Q476 193 455 201 Z",skin107);
+                fill107("M398 198 Q415 197 428 203 Q415 200 403 205 Z",lash107);
+                fill107("M455 201 Q467 190 501 191 L495 194 L499 195 Q473 193 455 201 Z",lash107);
+            }
+        }
+        if(smile107>.05f){
+            fill107("M436 248 Q448 254 465 246 Q454 265 440 253 Z",rgb(136,68,66),smile107);
+            fill107("M443 254 Q451 251 458 253 Q452 259 443 254 Z",rgb(235,143,130),smile107);
+            fill107("M440 250 Q451 253 462 248 Q452 255 440 250 Z",rgb(255,242,224),smile107);
+        }
+        transform(was107);
     }
     // The retired double-sided sheets encoded direction inside the frame number.
     // Dedicated Pearl atlases reserve cell zero for rest and 1..4 for strides.
