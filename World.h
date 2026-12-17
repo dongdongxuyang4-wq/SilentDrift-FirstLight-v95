@@ -2068,14 +2068,14 @@ public:
     }
     bool rescueReady() const{return (s.dawn&DawnWardOpen)&&(s.relayDone&DawnRelayDone);}
     bool rescueGateNearby() const{
-        return rescue.active&&s.rescueStage==2&&horizontal(s.at,rescueTerminal(s.rescueRoute))<4.5f&&
+        return rescue.active&&s.rescueStage==2&&horizontal(s.at,rescueTerminal(s.rescueRoute))<RescueGateRange106&&
             std::abs(s.at.y-rescueTerminal(s.rescueRoute).y)<3.4f;
     }
     bool rescueEchoReady() const{
         const V tile=rescueEchoPlate();
         return trace.state==TraceState::Playing&&horizontal(trace.at,tile)<1.63f&&std::abs(trace.at.y-tile.y)<1.7f;
     }
-    bool rescueClockReady() const{return rescue.clock>=1.4f&&rescue.clock<2.08f;}
+    bool rescueClockReady() const{return rescue.clock>=RescueGoldIn106&&rescue.clock<RescueGoldOut106;}
     static bool isRescueRaider(const Enemy& e){return e.simulated&&e.id>=RescueRaiderFirst&&e.id<=RescueRaiderLast;}
     bool dispatchReady() const{
         const uint32_t record=s.rescueRoute==1?ArchiveRelayNorth:ArchiveRelaySouth;
@@ -3875,10 +3875,12 @@ public:
         if(in.pulse)sendPulse();
         spellDelay-=dt;spellPose-=dt;
         if(in.spell)cast();
-        const bool shareShield=rescue.active&&rescue.ambush&&rescue.integrity<97.f&&horizontal(s.at,rescue.at)<6.5f;
+        const bool shareShield=rescue.active&&rescue.ambush&&rescue.integrity<97.f&&horizontal(s.at,rescue.at)<RescueLinkRange106;
         if(in.shield&&shieldDelay<=0&&(s.shield<99||shareShield)){
             s.shield=100;shieldDelay=8;burst(s.at+V{0,1,0},{.5f,1,.78f},18);
             if(shareShield){
+                rescue.donor106=s.at;rescue.sharedAt106=time;
+                rescue.gained106=std::min(100.f,rescue.integrity+21.f)-rescue.integrity;
                 rescue.integrity=std::min(100.f,rescue.integrity+21.f);
                 burst(rescue.at+V{0,1,0},{.55f,1,.87f},22);
                 message(L"护盾已分给转运舱");

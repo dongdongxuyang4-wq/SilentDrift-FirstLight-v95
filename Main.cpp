@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -17509,7 +17509,7 @@ private:
     };
     ShieldCue94 shieldCue94()const{
         const bool cartNeeds94=g.rescue.active&&g.rescue.ambush&&g.rescue.integrity<97.f;
-        return {g.s.shield<99.f,cartNeeds94,cartNeeds94&&horizontal(g.s.at,g.rescue.at)<6.5f,g.shieldDelay>0.f};
+        return {g.s.shield<99.f,cartNeeds94,cartNeeds94&&horizontal(g.s.at,g.rescue.at)<RescueLinkRange106,g.shieldDelay>0.f};
     }
     void drawShieldSkill94(float tileX94,float tileY94,V tint94){
         const auto cue94=shieldCue94();
@@ -18093,7 +18093,9 @@ private:
                 g.dispatch.clock/DispatchClockPeriod,dispatchWest?mint:gold);
         }else if(g.rescue.active){
             const float xx=w*.5f-ui(148),yy=ui(82);
-            card(xx,yy,ui(296),ui(67),.93f);
+            const bool east106=atRescueGate&&g.s.rescueRoute==2;
+            const bool detail106=east106||g.rescue.ambush;
+            card(xx,yy,ui(296),ui(detail106?94.f:67.f),.93f);
             std::wstring instruction=L"跟上转运舱 · T 暂停";
             if(g.rescue.ambush){
                 const auto escortShield94=shieldCue94();
@@ -18122,6 +18124,59 @@ private:
                 std::to_wstring(int(std::ceil(g.rescue.integrity)))+L"%　相距 "+std::to_wstring(distance)+L" 米";
             hudText(shield,xx+ui(6),yy+ui(28),ui(284),ui(19),12,light,false,true);
             bar(xx+ui(14),yy+ui(51),ui(268),g.rescue.integrity/100.f,g.rescue.integrity>35?mint:rgb(236,110,85));
+            if(east106){
+                const bool gate106=g.rescueGateNearby();
+                const float x106=xx+ui(15),y106=yy+ui(75),span106=ui(172);
+                const auto tick106=[&](float sec106){return x106+span106*sat(sec106/RescueClockCycle);};
+                const V warm106=rgb(206,139,41),cold106=rgb(77,119,153);
+                const float a106=tick106(RescueGoldIn106),b106=tick106(RescueGoldOut106);
+                r.line(x106,y106,x106+span106,y106,cold106,.47f,ui(3));
+                r.line(a106,y106,b106,y106,warm106,.97f,ui(6));
+                for(float edge106:{a106,b106})r.line(edge106,y106-ui(6),edge106,y106+ui(6),gold,.95f,ui(1.35f));
+                const float hand106=tick106(g.rescue.clock);
+                const bool fire106=gate106&&g.rescueClockReady()&&g.spellDelay<=0.f&&g.canTrace();
+                diamond(hand106,y106,ui(6.7f),ink);diamond(hand106,y106,ui(4.2f),fire106?rgb(255,226,135):white);
+                const float gap106=horizontal(g.s.at,rescueTerminal(2));
+                const std::wstring state106=fire106?L"现在开闸":
+                    !gate106?(gap106>=RescueGateRange106?std::wstring(L"进圈 · ")+std::to_wstring(int(std::floor(gap106-RescueGateRange106))+1)+L"米":L"回到闸面"):
+                    g.spellDelay>0.f?L"术式冷却":L"等金刻度";
+                text(state106,xx+ui(192),yy+ui(62),ui(96),ui(24),12,fire106?gold:light,true,true);
+            }else if(g.rescue.ambush){
+                const auto chance106=shieldCue94();
+                const V life106=rgb(39,119,110),alarm106=rgb(182,76,48);
+                // The three silhouettes correspond to the three actual raiders.
+                // A lit dot means this raider can damage the hull right now.
+                for(int id106=RescueRaiderFirst;id106<=RescueRaiderLast;++id106){
+                    const auto it106=std::find_if(g.enemies.begin(),g.enemies.end(),[&](const Enemy& foe106){
+                        return Game::isRescueRaider(foe106)&&foe106.id==id106&&foe106.hp>0.f;
+                    });
+                    const bool alive106=it106!=g.enemies.end();
+                    const bool danger106=alive106&&it106->stun<=0.f&&horizontal(it106->at,g.rescue.at)<7.9f;
+                    const float mid106=xx+ui(21.f+17.f*float(id106-RescueRaiderFirst)),row106=yy+ui(75);
+                    const V mark106=danger106?alarm106:alive106?ink:life106;
+                    if(alive106){
+                        r.line(mid106-ui(4),row106+ui(3),mid106,row106-ui(4),mark106,.96f,ui(1.6f));
+                        r.line(mid106,row106-ui(4),mid106+ui(4),row106+ui(3),mark106,.96f,ui(1.6f));
+                        if(danger106)r.circle(mid106,row106+ui(3),ui(1.8f),mark106);
+                    }else r.line(mid106-ui(4),row106,mid106+ui(4),row106,mark106,.73f,ui(1.7f));
+                }
+                const float gap106=horizontal(g.s.at,g.rescue.at);
+                const float since106=g.time-g.rescue.sharedAt106;
+                std::wstring label106;
+                if(since106>=0.f&&since106<1.10f&&g.rescue.gained106>0.f)
+                    label106=L"补给已送达 · 舱盾 +"+std::to_wstring(int(std::lround(g.rescue.gained106)))+L"%";
+                else if(!chance106.cart)label106=L"红点指示正在威胁舱体的敌人";
+                else if(!chance106.nearCart){
+                    const int dm106=1+int(std::floor(10.f*std::max(0.f,gap106-RescueLinkRange106)));
+                    label106=L"向舱靠近 "+std::to_wstring(dm106/10)+L"."+std::to_wstring(dm106%10)+L" 米进入补盾圈";
+                }else if(chance106.cooling){
+                    fieldMeter(xx+ui(74),yy+ui(72),ui(108),1.f-g.shieldDelay/8.f,life106,ui(6));
+                    label106=L"补盾恢复中";
+                }else label106=L"已连上转运舱 · 可以补盾";
+                const bool meter106=chance106.cart&&chance106.nearCart&&chance106.cooling&&since106>=1.10f;
+                text(label106,xx+ui(meter106?186.f:68.f),yy+ui(62),ui(meter106?96.f:214.f),ui(24),12,
+                    chance106.share()&&!chance106.cooling?life106:light,true,true);
+            }
         }else if(g.trial.active){
             card(w*.5f-ui(115),ui(83),ui(230),ui(66),.93f);
             hudText(seconds(CourseLimit-g.trial.elapsed)+L" s",w*.5f-ui(109),ui(88),ui(218),ui(28),22,cream,true,true);
@@ -19327,7 +19382,10 @@ private:
             const bool harbor91=sailing91&&g.s.chapter==2&&g.s.dispatchChoice;
             if(r.prepareSaltStep91(harbor91)){
                 if(!saltContourReady91)(void)saltContourSegments91();
-                else if(sailing91&&g.s.chapter==2)r.prefetchSaltRelief98();
+                else if(sailing91&&g.s.chapter==2){
+                    r.prefetchSaltRelief98();
+                    (void)r.prepareContours106(saltContourSegments91(),gangwayPermitted(g.s));
+                }
             }
         }catch(const std::bad_alloc&){
             // Speculation is optional. The normal draw path can try again.
@@ -21995,6 +22053,18 @@ private:
         else if(!taken||both||done)mark(&posts[0],done?L"重读档案":both?L"到投信台合卷":L"到投信台取件",x,width);
         else mark(&dock[1],L"海边接驳口 · 去晨昏带",x,width);
     }
+    struct LocalRelief106{
+        int chapter106=0;
+        float x106=0.f,z106=0.f,facing106=0.f;
+        bool link106=false,strait106=false,ward106=false,archive106=false;
+        std::array<V,36*36> tones106{};
+        std::array<bool,36*36> walk106{};
+        bool matches106(const Save& state106,float yaw106)const{
+            return chapter106==state106.chapter&&x106==state106.at.x&&z106==state106.at.z&&
+                facing106==yaw106&&link106==gangwayPermitted(state106)&&strait106==(state106.dispatchChoice!=0)&&
+                ward106==bool(state106.dawn&DawnLinked)&&archive106==((state106.finalArc&ArchiveMasts)==ArchiveMasts);
+        }
+    } localRelief106;
     void drawNearbyChart(float left,float top,float width){
         const float side=ui(434), x=left+ui(35),y=top+ui(73);
         const float cx=x+side*.5f,cy=y+side*.5f;
@@ -22065,18 +22135,25 @@ private:
             r.chartFill(build(walk),floorTint);
             r.chartFill(build(link),rgb(65,126,115));
         }else{
-            // Local terrain is one ordered raster. Re-evaluate every sample
-            // in player space; never freeze a map just because the chapter
-            // stayed the same. Route, bearing, grid and interaction stay live.
+            // Terrain is frozen while reading. The live route, labels and all
+            // controls draw below, independently of this single CPU tile.
             static_assert(cells==36);
-            std::array<V,cells*cells> planes98{};
-            std::array<bool,cells*cells> solids98{};
-            for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
-                const auto p=chart.position((ix+.5f)*sample-radius,(iy+.5f)*sample-radius);
-                const int cell98=iy*cells+ix;
-                solids98[cell98]=g.walk(p.x,p.z);
-                planes98[cell98]=solids98[cell98]?
-                    mix(floorTint,rgb(95,118,128),sat((g.movementFloor(p.x,p.z)+2.f)/19.f)):deep;
+            auto& tile106=localRelief106;
+            auto& planes98=tile106.tones106;auto& solids98=tile106.walk106;
+            if(!tile106.matches106(g.s,g.facing)){
+                tile106.chapter106=0;
+                for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
+                    const auto p=chart.position((ix+.5f)*sample-radius,(iy+.5f)*sample-radius);
+                    const int cell98=iy*cells+ix;
+                    solids98[cell98]=g.walk(p.x,p.z);
+                    planes98[cell98]=solids98[cell98]?
+                        mix(floorTint,rgb(95,118,128),sat((g.movementFloor(p.x,p.z)+2.f)/19.f)):deep;
+                }
+                tile106.x106=g.s.at.x;tile106.z106=g.s.at.z;tile106.facing106=g.facing;
+                tile106.link106=hatchOpen;tile106.strait106=g.s.dispatchChoice!=0;
+                tile106.ward106=bool(g.s.dawn&DawnLinked);
+                tile106.archive106=(g.s.finalArc&ArchiveMasts)==ArchiveMasts;
+                tile106.chapter106=g.s.chapter;
             }
             if(!r.paintNearby98(planes98,x,y,side)){
                 const float tile=side/cells;
@@ -22221,6 +22298,27 @@ private:
         const bool markedStation=radioPaths&&selected&&selected->kind==Kind::ShoreRadio&&
             selected->index>0&&inside(chart.offset(g.locate(*selected)));
         const auto dawnGuidePoint=!selected&&g.s.chapter>=3&&showVoyageGuide()?voyageGuide(g):VoyageGuide{};
+        if(showStops&&g.s.chapter==3&&g.rescue.active){
+            const bool gate106=g.s.rescueStage==2;
+            const V destination106=gate106?rescueTerminal(g.s.rescueRoute):g.rescue.at;
+            const float range106=gate106?RescueGateRange106:RescueLinkRange106;
+            const auto delta106=chart.offset(destination106);
+            if((gate106||g.rescue.ambush)&&inside(delta106,range106+1.f)){
+                const auto pod106=screenAt(delta106);
+                const V nearby106=gate106?rgb(249,208,134):rgb(141,243,215);
+                r.circle(pod106.x,pod106.y,range106*toPixel,nearby106,.13f);
+                r.circle(pod106.x,pod106.y,range106*toPixel,nearby106,.91f,false);
+                if(selected)diamond(pod106.x,pod106.y,ui(4),nearby106);
+            }
+            if(g.rescue.ambush)for(const auto& foe106:g.enemies){
+                if(!Game::isRescueRaider(foe106)||foe106.hp<=0.f||!inside(chart.offset(foe106.at),2.f))continue;
+                const auto p106=screenAt(chart.offset(foe106.at));
+                const bool close106=foe106.stun<=0.f&&horizontal(foe106.at,g.rescue.at)<7.9f;
+                const V warn106=close106?rgb(255,142,109):rgb(240,208,179);
+                r.circle(p106.x,p106.y,ui(5),deep,.97f);
+                r.circle(p106.x,p106.y,ui(3.6f),warn106,1.f,close106);
+            }
+        }
         if(showStops&&!selected&&g.s.chapter==3&&g.rescue.active){
             const auto marker=mapPoint(g.s.rescueStage==2?rescueTerminal(g.s.rescueRoute):g.rescue.at,true);
             diamond(marker.x,marker.y,ui(6.5f),targetTint);
@@ -22287,6 +22385,14 @@ private:
             text(routeLabel,column,top+ui(137),body,ui(27),15,mint,true);
             text(hatchOpen?L"前舱门 · 舷梯可通行":L"前舱门 · 舷梯尚未开放",
                  column,top+ui(168),body,ui(28),14,light);
+        }else if(g.s.chapter==3&&g.rescue.active){
+            const bool gate106=g.s.rescueStage==2;
+            const auto* route106=g.s.rescueRoute==2?L"内轨 · 检修闸":L"西堤 · 牵引台";
+            text(g.rescue.ambush?L"蓝窗撤离 · 守住转运舱":gate106?route106:L"蓝窗撤离 · 护送到北岸",
+                 column,top+ui(137),body,ui(27),15,mint,true);
+            text(g.rescue.ambush?L"青圈内可分盾 · 红色实心点正威胁舱体":
+                gate106?(g.s.rescueRoute==2?L"进金圈 · 两翼放平时引钟开闸":L"先在踏板留影，再进圈接通牵引台"):
+                L"舱体停下时，回到它身旁再一同出发",column,top+ui(168),body,ui(28),14,light);
         }else if((g.s.chapter==3||g.s.chapter==4)&&g.returnBoatAvailable()&&!g.rescue.active&&!g.witness.active()&&
                  (g.s.chapter==4||(g.s.finalArc&ArchiveLettersTaken))&&
                  (!waypoint||waypoint->kind==Kind::ReturnLetters||waypoint->kind==Kind::ReturnBoat)){
@@ -22394,7 +22500,9 @@ private:
             const auto reliefNW=grid(-106.f,135.f),reliefSE=grid(106.f,-56.f);
             r.paintSaltRelief(reliefNW.x,reliefNW.y,reliefSE.x-reliefNW.x,reliefSE.y-reliefNW.y);
             if(mapReadA05){mapReadA05->reliefNW=reliefNW;mapReadA05->reliefSE=reliefSE;}
-            drawSaltContours(grid);
+            const auto& strokes106=saltContourSegments91();
+            if(!r.prepareContours106(strokes106,connectedSalt)||
+               !r.paintContours106(connectedSalt,reliefNW.x,reliefNW.y,scale,rgb(75,91,86)))drawSaltContours(grid);
         }else for(int row=0;row<rows;row++)for(int col=0;col<cols;col++){
             float px=mix(x0,x1,(col+.5f)/cols),pz=mix(z1,z0,(row+.5f)/rows);
             V c;
@@ -23959,14 +24067,14 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v105"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v106"||
         actionV84==L"--verify-bluff-walk-v93"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v105";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v106";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
@@ -23983,7 +24091,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -24215,18 +24323,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v105"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v106"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v105"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v105"||
-           actionV89==L"--verify-stability-v105";
+           actionV89==L"--verify-shield-v106"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v106"||
+           actionV89==L"--verify-stability-v106";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v105";
+    const bool audioV89=actionV89==L"--verify-music-device-v106";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -24239,11 +24347,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v105";
+    const bool shieldV98=actionV89==L"--verify-shield-v106";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v105";
-    const bool timingV98=actionV89==L"--verify-stability-v105";
-    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v105-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v106";
+    const bool timingV98=actionV89==L"--verify-stability-v106";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v106-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -24251,22 +24359,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -24623,11 +24731,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v105";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v106";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v105/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v106/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}

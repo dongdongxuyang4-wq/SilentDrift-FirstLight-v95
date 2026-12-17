@@ -477,6 +477,30 @@ inline void spellStroke(Renderer& r,V origin,float radius,int count,V shade,floa
         if(found){prevX=x;prevY=y;}
     }
 }
+// Open brass brackets on the ground mark the usable span, not a second
+// objective. They follow the local floor and remain broken when out of reach.
+inline void rescueBrackets106(Renderer& r,V center106,float rad106,V tint106,bool held106){
+    constexpr int count106=24;
+    std::array<D2D1_POINT_2F,count106> ring106{};
+    std::array<bool,count106> clear106{};
+    for(int n106=0;n106<count106;++n106){
+        const float angle106=(2.f*PI/count106)*float(n106);
+        V p106=center106+V{std::sin(angle106)*rad106,0,std::cos(angle106)*rad106};
+        p106.y=floorAt(3,p106.x,p106.z)+.085f;
+        auto& spot106=ring106[n106];
+        clear106[n106]=r.project(p106,spot106.x,spot106.y)&&!r.groundOccludes(p106,.09f);
+    }
+    for(int n106=0;n106<count106;++n106){
+        const int next106=(n106+1)%count106;
+        if(!clear106[n106]||!clear106[next106])continue;
+        const auto a106=ring106[n106],b106=ring106[next106];
+        const float end106=held106?.94f:.52f;
+        const bool accent106=n106%3==0;
+        r.line(a106.x,a106.y,mix(a106.x,b106.x,end106),mix(a106.y,b106.y,end106),
+               tint106,held106?.73f:.52f,accent106?2.45f:1.25f);
+        if(accent106)r.circle(a106.x,a106.y,held106?2.55f:1.88f,tint106,.91f,held106);
+    }
+}
 inline void prismBeam(Renderer& r,V origin,float bearing,V tint,float opacity,bool fired,bool dashed){
     const V aim{std::sin(bearing),0,std::cos(bearing)},right{aim.z,0,-aim.x};
     auto mark=[&](float forward,float crosswise,float& x,float& y){
@@ -1097,6 +1121,33 @@ inline void sideMarkers(Renderer& r,const Game& g,float clock,float allocationAg
             else{
                 const V lamp=g.rescueClockReady()?rgb(255,222,143):rgb(139,180,238);
                 spellStroke(r,rescueTerminal(route),1.65f,28,lamp,g.rescueClockReady()?.98f:.55f,true);
+                const bool close106=g.rescueGateNearby();
+                rescueBrackets106(r,rescueTerminal(route),RescueGateRange106,
+                    close106?lamp:rgb(178,196,214),close106);
+            }
+        }
+        if(g.rescue.ambush){
+            const float age106=g.time-g.rescue.sharedAt106;
+            const V hull106=g.rescue.at+V{0,1.72f,0};
+            const bool within106=horizontal(g.s.at,g.rescue.at)<RescueLinkRange106;
+            const V stream106=rgb(134,247,215);
+            if(g.rescue.integrity<97.f&&horizontal(g.rescue.at,g.s.at)<22.f){
+                const V shade106=g.shieldDelay>0.f?rgb(135,168,219):within106?stream106:rgb(255,205,139);
+                rescueBrackets106(r,g.rescue.at,RescueLinkRange106,shade106,within106);
+            }
+            if(age106>=0.f&&age106<.72f&&g.rescue.gained106>0.f){
+                const V start106=g.rescue.donor106+V{0,1.42f,0};
+                // A short, tapering pulse from the launch point. The transfer
+                // is never shown for a self-only shield or a denied input.
+                for(int spark106=0;spark106<7;++spark106){
+                    const float u106=(age106-.018f*float(spark106))/.46f;
+                    if(u106<0.f||u106>1.f)continue;
+                    const V p106=mix(start106,hull106,u106)+V{0,3.12f*u106*(1.f-u106),0};
+                    float px106,py106;
+                    if(!r.project(p106,px106,py106)||r.groundOccludes(p106,.09f))continue;
+                    const float tail106=1.f-.126f*float(spark106);
+                    r.circle(px106,py106,tail106*5.7f,stream106,tail106*.91f);
+                }
             }
         }
     }
@@ -2106,7 +2157,14 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 r.sprite(Picture::RescueCapsule,0,x,y-hover,pix*3.15f,
                     std::sin(g.rescue.yaw-g.yaw)>.19f,std::sin(clock*2.5f)*.65f);
             }
-            if(!parked&&g.rescue.ambush)r.ellipse(x,y-hover-pix*1.3f,pix*2.25f,pix*1.53f,hue,.11f);
+            if(!parked&&g.rescue.ambush){
+                const float shine106=g.time-g.rescue.sharedAt106-.39f;
+                const float pulse106=shine106<0.f?0.f:smooth(shine106/.10f)*(1.f-smooth((shine106-.10f)/.45f));
+                const V shell106=mix(hue,rgb(165,255,219),pulse106);
+                r.ellipse(x,y-hover-pix*1.3f,pix*2.25f,pix*1.53f,shell106,.11f+.15f*pulse106);
+                if(pulse106>.01f)r.ellipse(x,y-hover-pix*1.3f,pix*(2.23f+.48f*shine106),
+                    pix*(1.53f+.29f*shine106),shell106,.95f*pulse106,false);
+            }
         });
         if(g.rescue.active&&g.s.rescueStage==2){
             append(rescueTerminal(g.s.rescueRoute),[&](float x,float y,float pix){
@@ -2115,6 +2173,22 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 r.sprite(Picture::WellAssets,0,x,y,pix*2.7f);
                 r.ellipse(x,y-pix*1.66f,pix*.43f,pix*.57f,color,.51f);
                 r.circle(x,y-pix*1.66f,pix*.15f,color,.95f);
+                if(g.s.rescueRoute==2){
+                    // Two hinged vanes settle horizontally for the gold window.
+                    const bool lit106=g.rescueClockReady();
+                    const float gap106=g.rescue.clock<RescueGoldIn106?RescueGoldIn106-g.rescue.clock:
+                        lit106?0.f:RescueClockCycle-g.rescue.clock+RescueGoldIn106;
+                    const float fold106=smooth(gap106/(RescueClockCycle-RescueGoldOut106+RescueGoldIn106));
+                    const float half106=std::clamp(pix*.69f,9.f,29.f);
+                    const float row106=y-pix*1.66f;
+                    for(float dir106:{-1.f,1.f}){
+                        const float tip106=x+dir106*half106*(1.14f-.39f*fold106);
+                        const float up106=row106-half106*fold106*.82f;
+                        r.line(x+dir106*half106*.35f,row106,tip106,up106,rgb(30,51,73),.92f,4.25f);
+                        r.line(x+dir106*half106*.35f,row106,tip106,up106,color,.98f,2.05f);
+                        r.circle(tip106,up106,2.9f,color,.90f,lit106);
+                    }
+                }
             });
         }
     }

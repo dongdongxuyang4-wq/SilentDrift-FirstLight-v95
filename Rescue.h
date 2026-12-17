@@ -2,6 +2,8 @@
 
 inline constexpr int RescueRaiderFirst=28,RescueRaiderLast=30;
 inline constexpr float RescueClockCycle=2.65f;
+inline constexpr float RescueGoldIn106=1.4f,RescueGoldOut106=2.08f;
+inline constexpr float RescueGateRange106=4.5f,RescueLinkRange106=6.5f;
 inline const auto& rescueStops(){
     static constexpr std::array<Stop,2> stops={{
         {Kind::RescueDesk,0,-18,-22.1f,L"蓝窗撤离台",L"到北岸的三位病人",
@@ -42,4 +44,7 @@ struct RescueTransit {
     int leg=1;
     float integrity=100,clock=0,pressure=0,yaw=0;
     bool active=false,ambush=false;
+    // One transient discharge on a real shared refill. Never serialized.
+    V donor106{};
+    float sharedAt106=-10.f,gained106=0.f;
 };

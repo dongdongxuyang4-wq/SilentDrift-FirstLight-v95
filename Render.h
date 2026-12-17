@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v105";
+        base/=L"SilentDrift-FirstLight-v106";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v105\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v106\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v105\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v106\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2615,6 +2615,10 @@ class Renderer {
     std::array<CachedTextLayout,24> cachedTextLayouts;
     size_t nextTextLayout=0;
     std::array<ComPtr<ID2D1Bitmap>,2> saltRelief;
+    // Two scale-independent contour pens for each geographic extent.
+    // The ship link extends the chart south, not merely its marker bounds.
+    std::array<std::array<ComPtr<ID2D1PathGeometry>,2>,2> contours106{};
+    std::array<bool,2> deferContours106{};
     ComPtr<ID2D1Bitmap> nearby98;
     std::array<BYTE,36*36*4> nearbyPixels98{};
     bool reliefDeferred98=false;
@@ -5563,6 +5567,8 @@ class Renderer {
             entry.second.gradedBitmap.Reset();
         }
         for(auto& map:saltRelief)map.Reset();
+        for(auto& pair106:contours106)for(auto& contour106:pair106)contour106.Reset();
+        deferContours106.fill(false);
         nearby98.Reset();reliefDeferred98=false;reliefPrepared98=false;
     }
     IDWriteTextFormat* font(float size,bool bold,bool heading=false){
@@ -6894,6 +6900,46 @@ public:
             1.f,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
         ++nearbyDraws98;
         return true;
+    }
+    template<class Segments>
+    bool prepareContours106(const Segments& segments106,bool linked106){
+        const size_t which106=linked106?1u:0u;
+        auto& route106=contours106[which106];
+        if(route106[0]&&route106[1])return true;
+        if(!d2d||deferContours106[which106])return false;
+        const float bottom106=linked106?std::min(-56.f,GangwayHatchZ):-56.f;
+        const auto chart106=[&](V at106){
+            return D2D1::Point2F((at106.x+106.f)*(473.f/212.f),(135.f-at106.z)*(413.f/(135.f-bottom106)));
+        };
+        for(size_t pen106=0;pen106<2;++pen106){
+            if(route106[pen106])continue;
+            ComPtr<ID2D1PathGeometry> path106;
+            ComPtr<ID2D1GeometrySink> sink106;
+            if(FAILED(d2d->CreatePathGeometry(&path106))||FAILED(path106->Open(&sink106))){
+                deferContours106[which106]=true;return false;
+            }
+            for(const auto& item106:segments106){
+                if(item106.index!=(pen106!=0u))continue;
+                sink106->BeginFigure(chart106(item106.from),D2D1_FIGURE_BEGIN_HOLLOW);
+                sink106->AddLine(chart106(item106.to));
+                sink106->EndFigure(D2D1_FIGURE_END_OPEN);
+            }
+            if(FAILED(sink106->Close())){deferContours106[which106]=true;return false;}
+            route106[pen106]=std::move(path106);
+        }
+        return true;
+    }
+    bool paintContours106(bool linked106,float x106,float y106,float scale106,V tone106){
+        const auto& lines106=contours106[linked106?1:0];
+        if(!lines106[0]||!lines106[1]||scale106<=0.f)return false;
+        D2D1_MATRIX_3X2_F old106{};
+        overlay->GetTransform(&old106);
+        transform(D2D1::Matrix3x2F(scale106,0.f,0.f,scale106,x106,y106));
+        for(size_t part106=0;part106<2;++part106){
+            brush->SetColor(D2D1::ColorF(tone106.x,tone106.y,tone106.z,part106?.55f:.31f));
+            overlay->DrawGeometry(lines106[part106].Get(),brush.Get(),part106?1.27f:.78f);
+        }
+        transform(old106);return true;
     }
     void prefetchSaltRelief98(){
         if(reliefDeferred98||saltRelief[0]||saltRows91(false)!=SaltRaster91::rows||!overlay)return;
