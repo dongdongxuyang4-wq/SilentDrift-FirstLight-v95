@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v108";
+        base/=L"SilentDrift-FirstLight-v109";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v108\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v109\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v108\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v109\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -6944,6 +6944,69 @@ public:
         float w=art.width*s,h=art.height*s;
         float x=(width-w)*.5f+slide,y=(height-h)*.5f+lift;
         overlay->DrawBitmap(prepare(art),D2D1::RectF(x,y,x+w,y+h),opacity,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    }
+    // Use the original 1672 x 941 hospital illustration and its actual
+    // zoom transform. The vehicle beacon, ward windows and quay reflections
+    // remain attached to their painted sources even on a cropped display.
+    void northHarbor109(float at109,float zoom109,float slide109,float lift109,bool detailed109){
+        auto& plate109=loadPicture(Picture::RescueArrival);
+        if(plate109.width!=1672u||plate109.height!=941u)return;
+        const float scale109=std::max(float(width)/1672.f,float(height)/941.f)*zoom109;
+        const float left109=.5f*(float(width)-1672.f*scale109)+slide109;
+        const float top109=.5f*(float(height)-941.f*scale109)+lift109;
+        transform(D2D1::Matrix3x2F(scale109,0.f,0.f,scale109,left109,top109));
+        // From the giver to the receiver. The blanket and both sets of
+        // fingers translate as one. Only the near sleeves take up the slack.
+        const float pass109=15.5f*smooth(sat((at109-3.96f)/1.87f))-
+                           2.3f*smooth(sat((at109-5.83f)/.49f));
+        if(pass109>.08f){
+            auto* plateImage109=prepare(plate109);
+            const auto band109=[&](float upper109,float lower109,float dx109){
+                if(dx109<.035f)return;
+                const auto slab109=[&](float ax109,float bx109,float a109,float b109){
+                    const auto src109=D2D1::RectF(ax109,upper109,bx109,lower109);
+                    const auto dst109=D2D1::RectF(a109,upper109,b109,lower109);
+                    overlay->DrawBitmap(plateImage109,dst109,1.f,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&src109);
+                };
+                slab109(763.f,860.f,763.f,860.f+dx109);
+                slab109(860.f,1064.f,860.f+dx109,1064.f+dx109);
+                slab109(1064.f,1178.f,1064.f+dx109,1178.f);
+            };
+            // Blend into the old folds in the jacket and the empty metal
+            // above the stretcher; the face and wheels must not move.
+            for(int i109=0;i109<14;i109++){
+                const float part109=float(i109);
+                const float dx109=pass109*smooth((part109+.5f)/14.f);
+                band109(384.f+2.f*part109,386.f+2.f*part109,dx109);
+                band109(524.f-part109,525.f-part109,dx109);
+            }
+            band109(412.f,511.f,pass109);
+        }
+        const V warm109=rgb(255,210,131),cool109=rgb(125,238,250);
+        const float roof109=1.f-smooth(sat((at109-.57f)/2.37f));
+        ellipse(952.f,111.f,46.f,23.f,warm109,.16f*roof109);
+        ellipse(952.f,110.f,12.f,10.f,rgb(255,244,197),.68f*roof109);
+        // Light passes from the vehicle to the occupied rooms, then the
+        // door. Keep reflections soft, without full-screen flashes.
+        for(int room109=0;room109<3;room109++){
+            const float x109=room109==0?750.f:room109==1?631.f:181.f;
+            const float y109=room109==0?63.f:room109==1?49.f:203.f;
+            const float v109=smooth(sat((at109-(1.34f+float(room109)*(60.f/85.f)+(room109==2?.25f:0.f)))/.54f));
+            ellipse(x109,y109,56.f,69.f,warm109,.11f*v109);
+            ellipse(x109,y109,29.f,39.f,rgb(255,234,178),.18f*v109);
+        }
+        const float nod109=smooth(sat((at109-8.61f)/.67f));
+        ellipse(437.f,235.f,38.f,46.f,cool109,.23f*nod109);
+        ellipse(437.f,235.f,11.f,15.f,rgb(221,254,255),.64f*nod109);
+        if(detailed109)for(int glint109=0;glint109<27;glint109++){
+            const float j109=float(glint109),phase109=at109*1.74f+j109*3.2f;
+            const float x109=1524.f+30.f*std::sin(phase109*.72f)+5.f*std::sin(j109*2.9f);
+            const float y109=646.f+2.4f*j109+.84f*std::sin(phase109);
+            const float width109=12.f+9.f*std::sin(phase109+.3f);
+            line(x109-width109,y109,x109+width109,y109,glint109%3?warm109:cool109,
+                .12f+.11f*std::sin(j109+at109*2.83f),1.55f);
+        }
+        resetTransform();
     }
     UINT saltRows91(bool strait) const{return saltRaster91[strait?1:0].complete;}
     // At most one row between ordinary frames. Never ask for harbor

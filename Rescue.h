@@ -47,4 +47,6 @@ struct RescueTransit {
     // One transient discharge on a real shared refill. Never serialized.
     V donor106{};
     float sharedAt106=-10.f,gained106=0.f;
+    // These accents belong to live actions, never to loading a checkpoint.
+    float gateAt109=-30.f,clearAt109=-30.f;
 };

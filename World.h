@@ -4460,13 +4460,14 @@ private:
     }
     void openRescueGate(){
         s.rescueStage=3;s.rescueAmbushCleared=false;s.rescueCondition=std::max(1,int(std::ceil(rescue.integrity)));
-        spawnRescueRaids();remember();
+        spawnRescueRaids();rescue.gateAt109=time;remember();
         burst(rescueTerminal(s.rescueRoute)+V{0,.9f,0},{.60f,1,.85f},44);
         message(L"检修闸已开 · 清除袭击者，Q 可分享护盾");
     }
     void clearRescueAmbush(){
         if(!rescue.active||!rescue.ambush||s.rescueStage!=3)return;
         rescue.ambush=false;s.rescueAmbushCleared=true;
+        rescue.clearAt109=time;
         s.rescueCondition=std::max(1,int(std::ceil(rescue.integrity)));
         // Resume beside the stationary cart even if the last attacker was chased away.
         rememberAt(rescueEscortSpot());

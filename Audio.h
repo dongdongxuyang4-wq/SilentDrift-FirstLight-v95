@@ -955,6 +955,113 @@ public:
         r+=cabin+rPanel+wind*gust*(1870.f*bodyR+485.f*(edgeR-bodyR));
     }
 };
+// Three names travelling north. An original short score sitting between
+// the 124 BPM glass combat bed and the 85 BPM dawn shoreline, both in Eb.
+// A held note has its own decaying reed, metal rim and sympathetic octave.
+// Keep the synth inside the score owner. The game only sends cue positions.
+struct Crossing109 {
+    int scene=0;
+    bool west=false,held=false;
+    float position=0.f;
+    static constexpr float dawn=60.f/85.f,glass=60.f/124.f;
+    static constexpr float stroke(int slot)noexcept{
+        return 1.34f+float(slot)*dawn+(slot==2?.25f:0.f);
+    }
+    static constexpr float seal=8.61f;
+};
+class NightRound109 {
+    struct Voice109{
+        uint32_t phase=0,step=0,edge=0,rimStep=0;
+        float level=0.f,damp=0.f,attack=0.f,bright=0.f,pan=0.f;
+    };
+    std::array<Voice109,6> voices109{};
+    int scene109=0;
+    size_t next109=0;
+    float last109=-1.f;
+    bool alive109=false;
+    static uint32_t step109(double frequency109)noexcept{
+        return static_cast<uint32_t>(frequency109*(4294967296.0/32000.0)+.5);
+    }
+    static float reed109(uint32_t x109)noexcept{
+        const float p109=float(x109>>16)*(1.f/32768.f)-1.f;
+        const float y109=-4.f*p109*(1.f-std::abs(p109));
+        return y109*(.775f+.225f*std::abs(y109));
+    }
+    void pluck109(double pitch109,float level109,float pan109,bool felt109)noexcept{
+        auto& v109=voices109[next109];
+        next109=(next109+1u)%voices109.size();
+        v109={};v109.step=step109(pitch109);
+        v109.rimStep=step109(pitch109*(felt109?2.011:2.717));
+        v109.pan=pan109;v109.level=level109;v109.bright=felt109?.21f:.33f;
+        v109.damp=felt109?.999927f:.999836f;alive109=true;
+    }
+public:
+    void set(const Crossing109& line109)noexcept{
+        if(line109.held)return;
+        if(line109.scene!=scene109||line109.position<last109-.04f){
+            // Let the released note ring down, never finish a skipped cue.
+            for(auto& snd109:voices109)snd109.damp=std::min(snd109.damp,.9978f);
+            scene109=line109.scene;last109=-1.f;
+        }
+        if(!scene109)return;
+        const float now109=line109.position;
+        const auto note109=[&](float at109,double hz109,float level109,float pan109,bool felt109){
+            if(last109<at109&&now109>=at109&&now109-at109<.24f)
+                pluck109(hz109,level109,pan109,felt109);
+        };
+        constexpr double eb109=311.12698,gb109=369.99442,bb109=466.16376,db109=554.36526;
+        constexpr float quick109=Crossing109::glass,slow109=Crossing109::dawn;
+        const float side109=line109.west?-.31f:.31f;
+        if(scene109==1){
+            // A back-and-forth echo on the west lead. The east rail
+            // answers in three close bell strikes as the lock releases.
+            note109(.085f,eb109*.5,1860.f,side109,false);
+            if(line109.west){
+                note109(.085f+quick109*.75f,eb109,1230.f,-side109,false);
+                note109(.085f+quick109*1.5f,bb109,1390.f,side109,false);
+            }else{
+                note109(.085f+quick109*.5f,gb109,1260.f,0.f,false);
+                note109(.085f+quick109,bb109,1530.f,-side109,false);
+            }
+        }else if(scene109==2){
+            // Widen the last cadence, leaving space for the gameplay cue.
+            note109(.17f,bb109,1330.f,side109,false);
+            note109(.17f+quick109,gb109,1600.f,0.f,true);
+            note109(.17f+quick109+slow109,eb109,1900.f,-side109,true);
+            note109(.26f+quick109+slow109,bb109*.5,1020.f,0.f,true);
+        }else if(scene109==3){
+            note109(.54f,eb109*.5,1160.f,.06f,true);
+            for(int n109=0;n109<3;n109++){
+                const double pitch109=n109==0?eb109:n109==1?gb109:bb109;
+                note109(Crossing109::stroke(n109),pitch109,n109==2?2020.f:1760.f,
+                    -.28f+.22f*float(n109),true);
+            }
+            note109(4.44f,line109.west?gb109:db109,1390.f,side109,false);
+            note109(4.44f+(line109.west?slow109:quick109),line109.west?eb109:bb109,1210.f,-side109,true);
+            note109(Crossing109::seal,eb109*.5,1800.f,-.07f,true);
+            note109(Crossing109::seal+.106f,bb109*.5,1470.f,.24f,true);
+            note109(Crossing109::seal+slow109,eb109*2.,1020.f,-.21f,true);
+        }
+        last109=now109;
+    }
+    bool active()const noexcept{return alive109;}
+    void mix(float& l109,float& r109)noexcept{
+        alive109=false;
+        for(auto& v109:voices109){
+            if(v109.level<.035f)continue;
+            alive109=true;
+            v109.phase+=v109.step;v109.edge+=v109.rimStep;
+            v109.attack+=.005f*(1.f-v109.attack);
+            const float fundamental109=reed109(v109.phase);
+            const float rim109=v109.bright*reed109(v109.edge);
+            const float octave109=.116f*reed109(v109.phase*2u+0x0d000000u);
+            const float breath109=(fundamental109+octave109+rim109)*v109.level*v109.attack;
+            l109+=breath109*(.91f-v109.pan);
+            r109+=breath109*(.91f+v109.pan);
+            v109.level*=v109.damp;v109.bright*=.99958f;
+        }
+    }
+};
 class MusicDeck{
     static constexpr int Rate=32000,Frames=1536;
     struct Block{
@@ -1014,6 +1121,7 @@ class MusicDeck{
 public:
     StationScore station;
     GangwayAir104 gangwayAir104;
+    NightRound109 north109;
     int volume=65;
     // Preserve queued and rejected PCM and the mix cursor across temporary focus loss.
     struct FocusAudioStats{
@@ -1272,6 +1380,7 @@ public:
                 if(--fadeIn==0)finishFade();
             }else mixTrack(size_t(cue),pair,1.f);
             station.mix(pair[0],pair[1]);
+            if(north109.active())north109.mix(pair[0],pair[1]);
             gain+=(desired-gain)*.00065f;
             // Equal-power fades do not bound correlated peaks. Keep both
             // channels linked, with unity response below the last 0.21 dB.
@@ -1370,7 +1479,9 @@ struct ScoreFrame88 {
     unsigned pressure=0;
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
     float hull104=0.f,wind104=0.f;
+    Crossing109 north109{};
     int applyTo(MusicDeck& target)const{
+        target.north109.set(north109);
         target.gangwayAir104.set(hull104,wind104);
         target.volume=volume;
         target.station.set(explore,distance,pressure,sync,opened);
