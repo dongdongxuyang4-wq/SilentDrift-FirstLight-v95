@@ -1438,8 +1438,16 @@ inline void appendSeaGallery118(Mesh& m){
                         const float l=mix(a,b,float(pane)/3.f)+.019f;
                         const float r=mix(a,b,float(pane+1)/3.f)-.019f;
                         // A narrow open clerestory above the three glazed lights.
-                        front(s,l,r,14.29f,17.25f,z+.47f,pane==1?broken:sea,6.f);
-                        front(s,l+.083f,l+.141f,14.42f,16.71f,z+.466f,broken,6.f);
+                        if(n==0&&pane==1){
+                            // One open light on each side; the real sea and farther posts
+                            // show through. A lock and a weathered sill stay attached.
+                            join(l,r,14.294f,14.43f,.28f,.92f,verdigris);
+                            join(l+.045f,r-.045f,16.96f,17.16f,.52f,.76f,cap);
+                            join(l+.03f,l+.11f,14.43f,14.56f,.36f,.54f,brass);
+                        }else{
+                            front(s,l,r,14.29f,17.25f,z+.47f,pane==1?broken:sea,6.f);
+                            front(s,l+.083f,l+.141f,14.42f,16.71f,z+.466f,broken,6.f);
+                        }
                         join(l-.019f,l+.037f,14.222f,17.92f,.306f,.59f,verdigris);
                     }
                     join(b-.055f,b+.016f,14.222f,17.92f,.306f,.62f,verdigris);
@@ -2056,6 +2064,64 @@ inline void appendWeather131(Mesh& m){
             ground131(a131+.112f,stop131.z+.5f),ground131(a131+.112f,stop131.z+.12f),nickel131);
     }
 }
+inline void appendSeaThreshold134(Mesh& m){
+    // Keep the old arch position and the entire accessible apron. Its feet
+    // now carry down into the water-facing stone, not into open air.
+    const ArchiveGallery121::Masonry seam134{m};
+    const V footing134=rgb(53,63,76),damp134=rgb(75,86,98),iron134=rgb(78,83,98),
+        dry134=rgb(130,139,145),salt134=rgb(165,170,155),bronze134=rgb(157,121,78);
+    constexpr float z134=91.f;
+    const float sill134=archiveTerrain(0,z134);
+    for(float side134:{-1.f,1.f}){
+        const float shoe134=13.78f;
+        const auto block134=[&](float a134,float b134,float low134,float high134,float front134,float far134,V tint134,float mat134=0.f){
+            seam134.box(side134*(shoe134+a134),side134*(shoe134+b134),low134,high134,z134+front134,z134+far134,tint134,mat134);
+        };
+        block134(-.74f,.75f,WATER-1.18f,sill134-.64f,-.74f,.92f,footing134);
+        block134(-.78f,.77f,WATER+.09f,WATER+.29f,-.771f,.939f,damp134);
+        block134(-.782f,.768f,WATER+.297f,WATER+.355f,-.773f,.941f,salt134,6.f);
+        block134(-.59f,.613f,sill134-.68f,sill134+.11f,-.49f,.658f,iron134);
+        block134(-.645f,.668f,sill134-.20f,sill134-.071f,-.532f,.708f,dry134);
+        block134(-.627f,.65f,sill134-.068f,sill134+.017f,-.519f,.691f,bronze134);
+    }
+    // Wet stone is drawn on the same two triangles as the actual deck, with
+    // no wedge or information-bearing decoration across the walking lane.
+    constexpr float pitch134=1.25f;
+    for(int iz134=91;iz134<105;++iz134)for(int ix134=39;ix134<57;++ix134){
+        const float x134=-60.f+pitch134*float(ix134),zFloor134=-38.f+pitch134*float(iz134);
+        const float center134=std::abs(x134+.5f*pitch134),zCenter134=zFloor134+.5f*pitch134;
+        if(center134>archiveWidth(zCenter134)-.65f)continue;
+        const float depth134=smooth((zCenter134-75.0f)/5.f)*(1.f-smooth((zCenter134-91.15f)/2.4f));
+        const float sideFade134=smooth((center134-4.85f)/3.9f);
+        const float shade134=depth134*sideFade134;
+        const auto at134=[&](float u134,float v134,float dy134){
+            const float px134=x134+u134*pitch134,pz134=zFloor134+v134*pitch134;
+            return V{px134,archiveCastGround(px134,pz134)+dy134,pz134};
+        };
+        if(shade134>.13f){
+            const float texture134=noise(x134*.37f,zFloor134*.33f);
+            const V tint134=mix(rgb(147,136,150),rgb(83,100,113),shade134*(.73f+.21f*texture134));
+            const float inset134=.018f;
+            const V lo134=at134(inset134,inset134,.015f),hi134=at134(1.f-inset134,1.f-inset134,.015f);
+            m.tri(lo134,at134(inset134,1.f-inset134,.015f),hi134,tint134,14.f);
+            m.tri(lo134,hi134,at134(1.f-inset134,inset134,.015f),tint134,14.f);
+        }
+        // Thin, flush contrast at the old threshold. Split it at the tile
+        // diagonal so the line cannot bridge over a slope change.
+        if(iz134==99&&center134<8.3f){
+            const auto strip134=[&](float low134,float high134,float lift134,V tint134){
+                const V left134=at134(.014f,low134,lift134),leftHigh134=at134(.014f,high134,lift134);
+                const V diag134=at134(low134,low134,lift134),diagHigh134=at134(high134,high134,lift134);
+                const V right134=at134(.987f,low134,lift134),rightHigh134=at134(.987f,high134,lift134);
+                m.quad(left134,leftHigh134,diagHigh134,diag134,tint134,14.f);
+                m.quad(diag134,diagHigh134,rightHigh134,right134,tint134,14.f);
+            };
+            strip134(.36f,.62f,.025f,damp134);
+            strip134(.36f,.412f,.031f,salt134);
+            strip134(.575f,.622f,.031f,bronze134);
+        }
+    }
+}
 inline Mesh makeArchive(){
     Mesh m;
     constexpr float left=-60.f,front=-38.f,step=1.25f;
@@ -2071,6 +2137,7 @@ inline Mesh makeArchive(){
     appendArchiveAisles122(m,left,front,step);
     appendStacks118(m);
     appendSeaGallery118(m);
+    appendSeaThreshold134(m);
     appendArchiveEntry126(m);
     appendArchiveReceiver127(m);
     appendWeather131(m);
