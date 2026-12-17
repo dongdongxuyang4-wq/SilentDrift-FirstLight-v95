@@ -1465,7 +1465,7 @@ public:
             L"刚送来的配电回执已经入柜。旧信封上，收信人也是你。\n林照夜：「那天你说，等你还想知道，就亲手拆开。」":
             L"刚送来的配电回执已经入柜。你翻过那封旧信。\n寄存人和收信人两栏，最后一笔都往回折。是你的字。";
         if(s.dispatchChoice==1)body+=L"\n长椅后面贴着一张匿名航图。有人在下方添了备用灯的位置。";
-        if(s.dispatchChoice==2)body+=L"\n三只文件袋都已领走。柜台上留着下次见面的日期。";
+        if(s.dispatchChoice==2)body+=L"\n三只文件袋都已领走。柜台上的日历多了一个红圈，旁边写着「下一次见面」。";
         popup(lobby.title,std::move(body),signedCopy?L"合上同意书":L"亲手拆开信封",[this]{
             if(s.finalArc&ArchiveConsent)return;
             s.finalArc|=ArchiveConsent;rememberArchiveFilm(ArchiveFilmSignature);
@@ -1682,6 +1682,12 @@ public:
         v.hp=std::clamp(v.hp,1.f,100.f);v.shield=std::clamp(v.shield,0.f,100.f);return true;
     }
     bool resume(){Save data;if(!read(data))return false;preview=false;s=data;checkpoint=s;rebuild();return true;}
+    static constexpr float AftReach101=2.6f;
+    bool separatedAftPatrol101(const Enemy& foe) const{
+        return s.chapter==1&&s.shipDeck==ShipDeck::Lookout&&s.at.y==ShipLookoutHeight&&grounded&&
+               (foe.id==0||foe.id==1)&&!foe.simulated&&!foe.boss&&foe.charge<=0.f&&
+               std::isfinite(foe.at.y)&&std::abs(foe.at.y)<=.01f&&s.at.y-foe.at.y>=AftReach101;
+    }
     void remember(){rememberAt(s.at);}
 private:
     void rememberAt(V position){
@@ -1738,7 +1744,8 @@ private:
            in.attack||in.parry||in.pulse||in.spell||in.interact||guard>0.f||pose>0.f||spellPose>0.f||
            trace.state!=TraceState::Idle||bridge.echoTimer>0.f)return;
         for(const auto& foe:enemies)
-            if(foe.hp>0.f&&(foe.charge>0.f||horizontal(foe.at,s.at)<15.f))return;
+            if(foe.hp>0.f&&(foe.charge>0.f||
+               (horizontal(foe.at,s.at)<15.f&&!separatedAftPatrol101(foe))))return;
         s.lookoutSavedThisVisit=true;
         remember();
     }
@@ -5447,7 +5454,7 @@ private:
                     const V player=s.at-e.at;
                     const bool inLockedArc=!e.echoWindup||d<.24f||
                         std::abs(wrap(std::atan2(player.x,player.z)-e.yaw))<=1.12f;
-                    if((e.clockRing?d>2.05f&&d<8.25f:d<reach+.5f)&&inLockedArc&&dh<2.6f&&clearPath(e.at,s.at))
+                    if((e.clockRing?d>2.05f&&d<8.25f:d<reach+.5f)&&inLockedArc&&dh<AftReach101&&clearPath(e.at,s.at))
                         takeHit(e,e.clockRing?34.f:e.boss?31.f:17.f);
                     if(e.echoWindup&&trace.state==TraceState::Playing&&horizontal(e.at,trace.at)<reach+.75f)
                         burst(trace.at+V{0,.95f,0},{.69f,.77f,1.f},12);
@@ -5492,7 +5499,7 @@ private:
                     e.at=p;e.at.y=floorAt(s.chapter,p.x,p.z);
                 }
             }
-            if(d<reach&&dh<2.6f&&e.recovery<=0){
+            if(d<reach&&dh<AftReach101&&e.recovery<=0){
                 e.clockRing=false;e.charge=e.boss?.79f:(firstWatch&&s.chapter==1&&e.id==2?1.08f:.58f);
                 e.echoWindup=decoy;
                 if(decoy){

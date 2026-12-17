@@ -2055,10 +2055,12 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             const int defense=defenseFrame(g);
             if(defense>=0){
                 drawDefenseMotion(r,g,defense,x,y,height,fullFx);
+                r.heroActionPaint101=1;
                 return;
             }
             if(g.blade.phase&&!g.gliding&&!g.climbing){
                 drawBladeMotion(r,x,y,height,g.blade,std::sin(a)<0);
+                r.heroActionPaint101=2;
                 return;
             }
             person2D(r,x,y,pix,0,clock,g.moving?g.stride:0,std::max(g.pose,std::clamp(g.spellPose*.4f,0.f,.30f)),

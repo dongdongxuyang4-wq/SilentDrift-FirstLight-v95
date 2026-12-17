@@ -535,7 +535,8 @@
             const auto upperSave100=shipDisk("lookout");
             bRequire(g.saveRevision>beforeLookout100&&upperSave100.chapter==1&&
                      upperSave100.shipDeck==ShipDeck::Lookout&&upperSave100.lookoutSavedThisVisit&&
-                     upperSave100.shipWalkedAshore&&upperSave100.crew==crew100&&upperSave100.dead==dead100,
+                     upperSave100.shipWalkedAshore&&upperSave100.crew==crew100&&upperSave100.dead==g.s.dead&&
+                     (upperSave100.dead&dead100)==dead100&&((upperSave100.dead^dead100)&~3u)==0u,
                      "Round trip: real lookout autosave missing");
             bMark("roundtrip-complete");bShot("roundtrip-complete");
         }

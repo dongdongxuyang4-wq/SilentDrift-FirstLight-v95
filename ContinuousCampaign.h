@@ -83,18 +83,23 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
     };
     // A separate recording path. The shipped campaign replay and its original
     // event/checkpoint schemas are not repurposed to assert the return journey.
-    std::ofstream journey100;
+    std::ofstream journey100;bool shotReceipt101=false;
     if(roundTrip100){
         journey100.exceptions(std::ios::failbit|std::ios::badbit);
         journey100.open(bProof/L"journey.csv");journey100.precision(12);
-        journey100<<"frame,pid,stage,wx,wy,wz,grounded,live,seen,depth,camera_reset,hard_cut,center,left,right,arm,eye_x,eye_y,eye_z,fov,aboard_recall,walked_ashore\n";
+        journey100<<"frame,pid,stage,wx,wy,wz,grounded,live,seen,depth,camera_reset,hard_cut,center,left,right,arm,eye_x,eye_y,eye_z,fov,aboard_recall,walked_ashore,paint_action,hurt_gap,guard0_hp,guard0_x,guard0_y,guard0_z,guard0_gap,guard0_charge,guard0_separated,guard1_hp,guard1_x,guard1_y,guard1_z,guard1_gap,guard1_charge,guard1_separated\n";
         v80InspectCamera=true;
     }
     const auto bTick=[&](float bDt){
         const auto bHeld=bKeys(held),bEdge=bKeys(edge);
-        if(roundTrip100)v80Fov=0.f; // Invalidate diagnostics only, never move the camera.
+        if(roundTrip100){v80Fov=0.f;r.heroActionPaint101=0;} // Invalidate diagnostics only, never move the camera.
         frame(bDt);++bFrame;bSim+=bDt;
         if(roundTrip100){
+            if(!shotReceipt101&&!g.saveFailed&&g.saveRevision&&g.s.chapter==1&&g.s.shipWalkedAshore&&
+               g.s.shipDeck==ShipDeck::Lookout&&g.checkpoint.shipDeck==ShipDeck::Lookout&&
+               g.checkpoint.lookoutSavedThisVisit&&saveNotice>.62f&&saveNotice<.92f){
+                bShot("lookout-receipt-101");shotReceipt101=true;
+            }
             const V p100=g.worldPlayerAt();
             const bool live100=screen==Screen::Play&&cinema==Cutscene::None&&v80Fov>0.f;
             journey100<<bFrame<<','<<bPid<<','<<bStage<<','<<p100.x<<','<<p100.y<<','<<p100.z
@@ -105,7 +110,18 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
                           <<','<<v80HardCut<<','<<v80CenterClear<<','<<v80LeftClear<<','<<v80RightClear
                           <<','<<v84ArmClear<<','<<eye100.x<<','<<eye100.y<<','<<eye100.z<<','<<v80Fov;
             }else journey100<<",,,,,,,,,,,,";
-            journey100<<','<<g.aboardRecall()<<','<<g.s.shipWalkedAshore<<'\n';
+            journey100<<','<<g.aboardRecall()<<','<<g.s.shipWalkedAshore<<','<<r.heroActionPaint101
+                      <<','<<(g.time-g.lastHurt);
+            for(int who101:{0,1}){
+                const Enemy* patrol101=nullptr;
+                if(g.s.chapter==1)for(const auto& foe101:g.enemies)
+                    if(foe101.id==who101&&!foe101.simulated){patrol101=&foe101;break;}
+                if(!patrol101){journey100<<",,,,,,,";continue;}
+                journey100<<','<<patrol101->hp<<','<<patrol101->at.x<<','<<patrol101->at.y
+                          <<','<<patrol101->at.z<<','<<horizontal(patrol101->at,g.s.at)
+                          <<','<<patrol101->charge<<','<<g.separatedAftPatrol101(*patrol101);
+            }
+            journey100<<'\n';
         }
         const double bWall=std::chrono::duration<double>(BClock::now()-bBegin).count();
         bFrames<<bFrame<<','<<bPid<<','<<bStage<<','<<bDt<<','<<bSim<<','<<bWall<<','<<bHeld<<','<<bEdge
