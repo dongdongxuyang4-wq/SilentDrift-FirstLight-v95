@@ -1872,6 +1872,41 @@ public:
         talk={std::move(title),std::move(body),std::move(first),std::move(second),std::move(accept),std::move(alt)};
     }
     void choose(bool second=false){auto action=second?talk.alternate:talk.accept;talk={};if(action)action();}
+    bool nearSurvey116()const{
+        if(preview||s.chapter!=1||aboardRecall()||s.shipDeck!=ShipDeck::Lookout||!grounded||
+           s.hp<=0.f||target||!talk.title.empty()||s.bridgeIntroPending||bridgeReplayRequested||
+           shipRevealRequested||drill.active||arena.active||trial.active||dash>0.f||guard>0.f||
+           pose>0.f||spellPose>0.f||trace.state!=TraceState::Idle||time-lastHurt<3.f||
+           std::abs(s.at.y-ShipLookoutHeight)>.045f)return false;
+        const float dx116=s.at.x-Survey116::x,dz116=s.at.z-Survey116::z;
+        if(dx116*dx116+dz116*dz116>2.12f*2.12f)return false;
+        for(const auto& enemy116:enemies)if(enemy116.hp>0.f&&enemy116.charge>0.f&&
+            horizontal(enemy116.at,s.at)<13.f)return false;
+        return true;
+    }
+    void measureSurvey116(){
+        popup(Survey116::measure,L"三个针脚一齐走。新铜线泛着光，旧刻痕里还留着一线盐。要把针脚压在哪一边？",
+            L"对准上面的亮线",[this]{
+                popup(Survey116::miss,L"铜尺撞在铆钉帽上，弹了回来。钉帽下方，各有一个被磨圆的小孔。",
+                    L"松开，再试一次",[this]{measureSurvey116();},L"先收起铜尺");
+            },L"对准下面的盐痕",[this]{
+                popup(Survey116::seat,L"三根针脚一起落进小孔。遮住的半条刻痕露了出来，和窗上的倒影拼成了一条小船。船尾刻着一行小字。",
+                    L"凑近读船尾",[this]{
+                        const bool nearLin116=bit(s.crew,0)&&followerDeck[0]==ShipDeck::Lookout&&
+                            horizontal(s.at,followers[0])<5.3f;
+                        const wchar_t* answer116=s.shipWalkedAshore?
+                            (nearLin116?L"林照夜摸了摸那道磨得最亮的边角。「这回算我们最后一个。给岸上的人留盏灯吧。」":
+                            L"靴底的盐落进刻痕里。你这才发现，船尾那个小人是朝着岸上画的。"):
+                            (nearLin116?L"林照夜把手贴到玻璃上。「那我站这儿。你走到岸上，回头就能看见我。」":
+                            L"你把掌心贴上玻璃。片刻之后，船尾多了一扇会发亮的小窗。");
+                        popup(Survey116::reply,std::wstring(L"「最后一个人上船，再收梯。」\n")+answer116,L"把铜尺放回去");
+                    },L"收好铜尺");
+            });
+    }
+    void openSurvey116(){
+        popup(Survey116::inspect,L"瞭望窗下，两道水线一高一低。铜尺卡在中间，三枚铆钉的下沿都积了一点白盐。",
+            L"试着校准铜尺",[this]{measureSurvey116();},L"离开窗边");
+    }
     int part() const{
         if(aboardRecall())return 3;
         if(s.chapter==4)return bit(s.dead,CaptainId)?3:(s.finalArc&ArchiveMasts)==ArchiveMasts?2:s.finalArc&ArchiveConsent?1:0;
@@ -4099,7 +4134,10 @@ public:
                 std::abs(s.at.y-tidePorch().top)<.4f;
             if(visible(p)&&gap<limit&&(onPost||std::abs(at.y-s.at.y)<3.1f)){target=&p;limit=gap;}
         });
-        if(in.interact&&!handleWellCore()&&target)interact(*target);
+        if(in.interact&&!handleWellCore()){
+            if(target)interact(*target);
+            else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();
+        }
     }
 private:
     std::wstring recallBoardingLines() const{

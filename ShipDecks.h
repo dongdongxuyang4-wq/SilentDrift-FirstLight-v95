@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <optional>
+#include <string>
 
 enum class ShipDeck { Lower, Ramp, Lookout };
 
@@ -18,6 +19,21 @@ inline constexpr ShipDeckFootprint ShipLookout{-8.20f, 3.40f, ShipRamp.fore, -10
 inline constexpr ShipDeckFootprint ShipServicePassage{5.18f, 7.62f, -10.68f, -4.32f};
 inline constexpr float ShipLookoutHeight = 4.40f;
 inline constexpr float ShipLookoutSlab = .22f;
+
+// One physical survey plate. Its in-world engraving, interaction volume and
+// close shot all read the very same copper trace; no new save fields.
+namespace Survey116{
+    inline constexpr float x=ShipLookout.west+1.445f,z=ShipLookout.fore+.069f;
+    inline constexpr float u[]{-.742f,-.63f,-.48f,-.38f,-.24f,-.13f,.06f,.24f,.44f,.58f,.742f};
+    inline constexpr float v[]{.62f,.64f,.74f,.705f,.722f,.80f,.785f,.71f,.728f,.671f,.659f};
+    inline constexpr float spacing=.047f;
+    inline constexpr wchar_t inspect[]=L"旧水线 · 窗下的铜尺",measure[]=L"旧水线 · 三枚铆钉";
+    inline constexpr wchar_t miss[]=L"旧水线 · 错开一格",seat[]=L"旧水线 · 一条小船";
+    inline constexpr wchar_t reply[]=L"旧水线 · 最后一个人";
+    inline bool plate(const std::wstring& label116){
+        return label116==inspect||label116==measure||label116==miss||label116==seat||label116==reply;
+    }
+}
 inline constexpr float ShipWalkerRadius = .25f;
 
 inline float shipDeckHeight(ShipDeck deck, float z) {

@@ -2692,7 +2692,7 @@ inline Mesh makeShipLookout(){
     block(w-.22f,e+.21f,f+.075f,f+.30f,y-.05f,y+1.17f,panel,shell);
     // An etched high-water survey plate below the real, unobstructed window.
     {
-        const float cx105=w+1.445f,z105=f+.069f;
+        const float cx105=Survey116::x,z105=Survey116::z;
         const V blue105=rgb(37,59,72),bronze105=rgb(76,111,118),grid105=rgb(93,131,141),
                 brass105=rgb(191,143,93),ivory105=rgb(201,188,151);
         const auto p105=[&](float u,float h,float d){return V{cx105+u,y+h,z105-d};};
@@ -2705,10 +2705,10 @@ inline Mesh makeShipLookout(){
         band105(-.85f,.85f,.43f,.982f,bronze105,0.f);
         band105(-.803f,.803f,.473f,.938f,blue105,.002f);
         for(float line105:{.527f,.657f,.787f,.873f})band105(-.742f,.742f,line105,line105+.012f,grid105,.004f);
-        constexpr float U105[]{-.742f,-.63f,-.48f,-.38f,-.24f,-.13f,.06f,.24f,.44f,.58f,.742f};
-        constexpr float H105[]{.62f,.64f,.74f,.705f,.722f,.80f,.785f,.71f,.728f,.671f,.659f};
+        constexpr auto& U105=Survey116::u;
+        constexpr auto& H105=Survey116::v;
         for(size_t j=1;j<std::size(U105);++j){
-            trace105(U105[j-1],H105[j-1]-.047f,U105[j],H105[j]-.047f,grid105,.007f,.010f);
+            trace105(U105[j-1],H105[j-1]-Survey116::spacing,U105[j],H105[j]-Survey116::spacing,grid105,.007f,.010f);
             trace105(U105[j-1],H105[j-1],U105[j],H105[j],brass105,.009f,.018f);
         }
         for(int j:{2,5,8}){
