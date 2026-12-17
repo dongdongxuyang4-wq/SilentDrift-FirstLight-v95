@@ -1549,6 +1549,23 @@ inline float wardGround(float x,float z){
 }
 // A folded bronze mooring ring on the east apron of the dawn return pier.
 // The painted station and the walk-up lane through its centre stay untouched.
+// The bronze itself is the middle of the step. The shoulder webs and
+// the ring use the very same three upper points of the octagonal stock.
+// Keep the pivot and low stop at their original heights; there is no
+// separate graphic floating above a cover.
+inline V dawnBowSeat99(int section99,int face99){
+    const float angle99=PI*static_cast<float>(section99)/16.f;
+    const float radial99=.485f+.047f*std::cos(PI*.25f*static_cast<float>(face99));
+    const float u99=-radial99*std::cos(angle99),v99=.156f-radial99*std::sin(angle99);
+    const V centre99=DawnTread95::origin();
+    const float x99=centre99.x+.8f*u99-.6f*v99,z99=centre99.z+.6f*u99+.8f*v99;
+    const float top99=DawnTread95::crown(x99,z99);
+    // Flush at both ends. Between the ends, leave an actual raised wear
+    // line about 4 mm below the crown. No point rises above a pivot ear.
+    const bool crown99=face99==2&&section99>2&&section99<14;
+    const float y99=crown99?std::min(top99-.004f,wardGround(x99,z99)+.1675f):top99-.00825f;
+    return {x99,y99,z99};
+}
 inline void appendDawnMooring94(Mesh& mesh){
     const Stop& dock=returnBoatStops()[0];
     const V steel=rgb(58,76,98),bed=rgb(40,55,80),trim=rgb(103,154,161);
@@ -1614,14 +1631,14 @@ inline void appendDawnMooring94(Mesh& mesh){
     for(int i=1;i<=16;++i){
         const float a=PI*static_cast<float>(i)/16.f;
         const float du=-std::cos(a),dv=-std::sin(a);
-        const auto next=section(radius*du,hinge+radius*dv,du,dv,.047f);
+        auto next=section(radius*du,hinge+radius*dv,du,dv,.047f);
+        if(i>=2&&i<=14)for(int face99:{1,2,3})next[face99]=dawnBowSeat99(i,face99);
         link(last,next,copper,wear);
         last=next;
     }
 }
-// Removable twin ledges with recessed bronze cross-straps. The ledge
-// heels taper into the existing casting. Both ends of each strap are
-// keyed into the ledges; the folded hardware stays below the open grille.
+// Twin removable ledges. The straight pin retains its straps; the bow
+// is flanked by two narrow bearing webs and staggered bronze fasteners.
 inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge){
     const V iron=rgb(57,80,96),edge=rgb(103,140,145),bronze=rgb(183,127,84);
     const V brushed=rgb(217,158,98),shade=rgb(93,80,74);
@@ -1649,9 +1666,8 @@ inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge){
         rail(from.a,from.b,to.a,to.b,false);
         rail(from.c,from.d,to.c,to.d,true);
     };
-    // A continuous load-bearing web runs from lip to lip. Its vertices
-    // are the existing recessed inner shoulders, not a fake plane at a
-    // constant world height. Preserve the 532 older triangles and their IDs.
+    // Only the two flared ends and straight pivot use a continuous web.
+    // Across the twelve middle chords the wear surface is the stock itself.
     const auto bridgeTop98=[&](const Cross96& a,const Cross96& b){
         // Slightly below the original alternating copper straps, while
         // touching the same lip side walls. Do not cover the cast braces.
@@ -1679,12 +1695,24 @@ inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge){
     for(int k=1;k<15;++k){
         const auto a=arc(k),b=arc(k+1);
         ledges(a,b,k==1,k==14);
-        bridgeTop98(a,b);
-        if(k==1||k==14)continue;
+        if(k==1||k==14){bridgeTop98(a,b);continue;}
+        if(walkBridge){
+            const V down99{0,.00175f,0};
+            walkBridge->quad(a.b-down99,b.b-down99,dawnBowSeat99(k+1,3),dawnBowSeat99(k,3),iron);
+            walkBridge->quad(dawnBowSeat99(k,1),dawnBowSeat99(k+1,1),b.c-down99,a.c-down99,iron);
+        }
         const auto section=[&](float t){
             return Cross96{mix(a.a,b.a,t),mix(a.b,b.b,t),mix(a.c,b.c,t),mix(a.d,b.d,t)};
         };
-        strap(section(.37f),section(.63f),k%3==0?brushed:bronze);
+        // Seat each transverse fastener in one lip instead of passing a
+        // solid bronze strap through the working ridge. Keep the pin intact.
+        const auto rivet99=[&](const Cross96& q99,float f99){
+            const V lift99{0,.0015f,0};
+            return (k%2?mix(q99.a,q99.b,f99):mix(q99.c,q99.d,f99))+lift99;
+        };
+        const auto l99=section(.37f),r99=section(.63f);
+        shipDeckSlab(mesh,rivet99(l99,.16f),rivet99(r99,.16f),rivet99(r99,.84f),
+            rivet99(l99,.84f),.003f,k%3==0?brushed:bronze,shade);
     }
     // The straight pivot stands slightly higher. Seat the retaining
     // straps closer to the surface and keep the sockets accessible.

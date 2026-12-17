@@ -12,7 +12,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         drFile->exceptions(std::ios::badbit|std::ios::failbit);
         *drFile<<std::setprecision(10);
     }
-    std::ofstream drBoot98(drDir/L"footprint98.csv");
+    std::ofstream drBoot98(drDir/L"footprint99.csv");
     drBoot98.exceptions(std::ios::badbit|std::ios::failbit);
     drBoot98<<std::setprecision(10)<<"frame,across5,along5,x,z,floor,plane,projected,u,v,submitted,hidden,foot,theta,grade_x,grade_z\n";
     unsigned drN=0;
@@ -40,7 +40,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     Mesh drSaddles96;
     Mesh drBridge98;
     appendDawnSaddles96(drSaddles96,&drBridge98);
-    constexpr size_t drExtra98=56u*3u;
+    constexpr size_t drExtra98=80u*3u;
     const Mesh drScene=makeDawn();
     constexpr size_t drCount=388u*3u,drExtra95=207u*3u,drExtra96=532u*3u,drLand=76u*92u*6u;
     drNeed(drRing.vertices.size()==drCount&&drTread95.vertices.size()==drExtra95&&
@@ -62,7 +62,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         const bool drStrap96=drNew96>=20u&&drNew96<356u&&(drNew96-20u)%28u>=16u;
         const char* drPart=drI<drLand?"land":drI<drBase96?"scene":
             drI<drBase98?(drNew96>=400u?"pinStrap96":drNew96>=376u?"pinLip96":
-                          drStrap96?"arcStrap96":"arcLip96"):drI<drBase95?(drI<drBase98+90u?"bridge98":"socket98"):drNew95<64u?"slope95":
+                          drStrap96?"arcStrap96":"arcLip96"):drI<drBase95?(drI<drBase98+162u?"shoulder99":"socket98"):drNew95<64u?"slope95":
             drNew95<76u?"rim95":drNew95<106u?"back95":drI<drFirst?"tongue95":drTri<80u?"plate":
             drTri<104u?"ear":drTri<116u?"stop":drTri<132u?"pin":"bow";
         if(drI>=drBase98&&drI<drBase95)
@@ -140,7 +140,7 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
                     <<','<<player98.gradeZ<<'\n';
             }
             drBoot98.flush();
-            r.snapshot((drDir/(std::to_wstring(drN)+L"-sole98.png")).c_str());
+            r.snapshot((drDir/(std::to_wstring(drN)+L"-sole99.png")).c_str());
         }
         const auto drProject=[&](size_t drId,const char* drPart){
             float drX=0.f,drY=0.f;

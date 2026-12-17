@@ -1,4 +1,84 @@
 #pragma once
+
+#include <windows.h>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct WindowPlayTraceV99 {
+    using Path=std::filesystem::path;
+    struct Row { long long begin{},end{},hostBegin{},hostEnd{}; long hr{}; unsigned seq{},width{},height{},chapter{},screen{},deck{},flags{},epoch{}; };
+    static constexpr unsigned Capacity=262144;
+    enum Flag:unsigned {Visible=1,Foreground=2,Focused=4,Minimized=8,Active=16,RegionMap=32,Dialogue=64,Cinema=128};
+    Path root;
+    std::vector<Row> rows;
+    Row current{};
+    long long frequency{};
+    unsigned attempts{},dropped{},epoch{};
+    bool finalized=false;
+    static long long qpc() noexcept { LARGE_INTEGER t{}; QueryPerformanceCounter(&t); return t.QuadPart; }
+    static bool realDir(const Path& p) {
+        const DWORD a=GetFileAttributesW(p.c_str());
+        return a!=INVALID_FILE_ATTRIBUTES&&(a&FILE_ATTRIBUTE_DIRECTORY)&&!(a&FILE_ATTRIBUTE_REPARSE_POINT);
+    }
+    static Path session(std::wstring_view slug){
+        if(slug.empty()||slug.size()>48) throw std::invalid_argument("Use a new alphanumeric trace label");
+        for(auto c:slug) if(!((c>=L'a'&&c<=L'z')||(c>=L'A'&&c<=L'Z')||(c>=L'0'&&c<=L'9')||c==L'-'||c==L'_'))
+            throw std::invalid_argument("Invalid trace label");
+        Path base=LR"(D:\SilentDrift\Reviews)";
+        if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
+        base/=L"SilentDrift-FirstLight-v99";
+        std::filesystem::create_directory(base);
+        if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
+        Path out=base/(L"window-play-"+std::wstring(slug));
+        if(!std::filesystem::create_directory(out))throw std::runtime_error("Trace label already used");
+        return out;
+    }
+    explicit WindowPlayTraceV99(std::wstring_view slug):root(session(slug)){
+        LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
+        frequency=q.QuadPart;
+        std::ofstream pending(root/L"status.txt");
+        pending<<"version=FirstLight-v99\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
+        rows.reserve(Capacity);
+    }
+    ~WindowPlayTraceV99(){if(!finalized)try{flush(false);}catch(...){}}
+    void hostStart(HWND win,unsigned w,unsigned h) noexcept{
+        current={};current.hostBegin=qpc();current.width=w;current.height=h;current.epoch=epoch;
+        if(IsWindowVisible(win))current.flags|=Visible;
+        if(GetForegroundWindow()==win)current.flags|=Foreground;
+        if(GetFocus()==win)current.flags|=Focused;
+        if(IsIconic(win))current.flags|=Minimized;
+    }
+    void mark(unsigned chapter,unsigned screen,unsigned deck,unsigned flags) noexcept{
+        current.chapter=chapter;current.screen=screen;current.deck=deck;current.flags|=flags;
+    }
+    void presented(long hr,long long begin,long long end) noexcept{
+        if(current.begin)hostEnd();
+        current.seq=++attempts;current.begin=begin;current.end=end;current.hr=hr;
+    }
+    void hostEnd() noexcept{
+        if(!current.begin)return;
+        current.hostEnd=qpc();
+        if(rows.size()<Capacity)rows.push_back(current);else ++dropped;
+        current.begin=0;
+    }
+    void flush(bool clean=true){
+        hostEnd();
+        std::ofstream raw(root/L"window-play.csv");
+        raw<<"seq,present_begin_qpc,present_end_qpc,host_begin_qpc,host_end_qpc,present_hr,client_w,client_h,chapter,screen,deck,flags,epoch\n";
+        for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
+        raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
+        std::ofstream done(root/L"summary.txt");
+        done<<"version=FirstLight-v99\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
+        finalized=true;
+    }
+};
+
 #include <map>
 #include <atomic>
 #include <memory>
@@ -5557,6 +5637,7 @@ public:
     }
     ArtPreparationCounts artPreparationCounts() const{return artPrepared;}
     double voyageArtWarmupMs() const{return voyageArtPreparationMs;}
+    WindowPlayTraceV99* windowPlayTraceV99=nullptr;
     double presentBlockMs() const{return lastPresentBlockMs;}
     float foreHatchFraction() const{return foreHatchProgress;}
     void excludeStationForCapture(int stationIndex){captureExcludedStation=stationIndex;}
@@ -6883,7 +6964,9 @@ public:
         if(gpuTimingRange&&gpuTimingPresents<gpuTimingPairs.size())
             context->End(gpuTimingPairs[gpuTimingPresents++].end.Get());
         const auto begin=gpuTimingRange?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+        const auto traceBegin=windowPlayTraceV99?WindowPlayTraceV99::qpc():0;
         const HRESULT hr=swap->Present(1,0);
+        if(windowPlayTraceV99)windowPlayTraceV99->presented(hr,traceBegin,WindowPlayTraceV99::qpc());
         if(gpuTimingRange)lastPresentBlockMs=std::chrono::duration<double,std::milli>(
             std::chrono::steady_clock::now()-begin).count();
         if(gpuTimingRange&&hr==DXGI_STATUS_OCCLUDED)

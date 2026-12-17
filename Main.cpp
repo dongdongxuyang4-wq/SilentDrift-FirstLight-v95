@@ -78,7 +78,41 @@ struct NativeStartupV75 {
     std::filesystem::path root,profile;
     std::ofstream samples;
     unsigned frames=0;
-    explicit NativeStartupV75(const std::filesystem::path& dir):root(dir),profile(dir/L"profile"/L"desktop.save"){
+    bool saveRel99=false,rel99Resume=false,rel99Close=false;
+    std::filesystem::path proofDir99;
+    explicit NativeStartupV75(const std::filesystem::path& dir,std::wstring_view relMode99={}):
+        root(dir),profile(dir/L"profile"/L"desktop.save"),
+        saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
+        proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
+        if(saveRel99){
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v99/save-relaunch");
+            if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
+               root!=root.lexically_normal()||root!=expected)
+                throw std::runtime_error("Native save slot is not the authorized D: directory");
+            for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
+                const DWORD attr99=GetFileAttributesW(dir99.c_str());
+                if(attr99==INVALID_FILE_ATTRIBUTES||!(attr99&FILE_ATTRIBUTE_DIRECTORY)||
+                   (attr99&FILE_ATTRIBUTE_REPARSE_POINT))throw std::runtime_error("Unsafe native profile directory");
+                if(dir99==dir99.root_path())break;
+            }
+            const DWORD file99=GetFileAttributesW(profile.c_str());
+            if(file99==INVALID_FILE_ATTRIBUTES||(file99&FILE_ATTRIBUTE_REPARSE_POINT)||
+               !std::filesystem::is_regular_file(profile)||std::filesystem::hard_link_count(profile)!=1)
+                throw std::runtime_error("Native fixture must be a private regular file");
+            for(const auto name99:{L"desktop.save.tmp",L"desktop.save.legacy",L"controls.txt",L"audio.txt",L"display.txt"}){
+                const auto sibling99=profile.parent_path()/name99;
+                if(GetFileAttributesW(sibling99.c_str())!=INVALID_FILE_ATTRIBUTES||GetLastError()!=ERROR_FILE_NOT_FOUND)
+                    throw std::runtime_error("Unexpected profile sibling");
+            }
+            if(!std::filesystem::create_directory(proofDir99))throw std::runtime_error("Save probe evidence must be new");
+            samples.open(proofDir99/L"events.csv");
+            samples.exceptions(std::ios::badbit|std::ios::failbit);
+            samples<<std::setprecision(10)<<"event,frame,pid,screen,revision,preview,grounded,failed,"
+                "chapter,deck,x,y,z,crew,dead,side,archive,order,reactor,ending,dawn_choice,final_choice,window_seen,ashore,"
+                "disk_chapter,disk_deck,disk_x,disk_y,disk_z,disk_crew,disk_dead,disk_side,disk_archive,disk_order,"
+                "disk_reactor,disk_ending,disk_dawn_choice,disk_final_choice,disk_window_seen,disk_ashore\n";
+            return;
+        }
         if(!std::filesystem::is_regular_file(profile)||!std::filesystem::create_directory(root/L"proof"))
             throw std::runtime_error("Native startup needs an isolated profile and a fresh proof directory");
         samples.open(root/L"proof"/L"startup.csv");
@@ -277,15 +311,16 @@ class Desktop {
     }
 public:
     Desktop(Renderer& renderer,HWND handle,bool windowInput=true,Gamepad::Reader padReader=XInputGetState,
-            NativeStartupV75* startupProbe=nullptr)
+            NativeStartupV75* startupProbe=nullptr,const std::filesystem::path* playTraceRoot=nullptr)
         :win(handle),r(renderer),controller(padReader),pollController((handle&&windowInput)||padReader!=XInputGetState),
         interactive(windowInput){
         nativeProbeV75=startupProbe;
         showcase.s.chapter=2;showcase.s.at={0,0,-35};showcase.rebuild();
         if(win&&windowInput){
             PWSTR appData=nullptr;
-            if(nativeProbeV75||SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&appData))){
-                if(nativeProbeV75)g.savePath=nativeProbeV75->profile;
+            if(playTraceRoot||nativeProbeV75||SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&appData))){
+                if(playTraceRoot)g.savePath=*playTraceRoot/L"isolated.save";
+                else if(nativeProbeV75)g.savePath=nativeProbeV75->profile;
                 else{g.savePath=std::filesystem::path(appData)/L"SilentDrift"/L"desktop.save";CoTaskMemFree(appData);}
                 refreshContinueCard();
                 loadMenuPreferences();
@@ -295,7 +330,84 @@ public:
         }
     }
     ~Desktop(){capture(false);}
+
+    // Only the explicit, isolated native test slot can enter this observer.
+    void prepareSaveRel99(){pollController=false;}
+    void auditSaveRel99(){
+        auto& p=*nativeProbeV75;
+        if(!p.saveRel99||!win||g.savePath!=p.profile||IsWindowVisible(win)||
+           GetForegroundWindow()==win||!active)throw std::runtime_error("Invalid native save probe context");
+        pollController=false; // Deterministic private inputs, never physical/global keyboard.
+        ++p.frames;
+        const auto emit=[&](const char* e){
+            Save disk{};
+            if(!g.read(disk))throw std::runtime_error("Cannot observe checkpoint");
+            const auto one=[&](const Save& a){
+                p.samples<<','<<a.chapter<<','<<int(a.shipDeck)<<','<<a.at.x<<','<<a.at.y<<','<<a.at.z
+                         <<','<<a.crew<<','<<a.dead<<','<<a.side<<','<<a.archive<<','<<a.order
+                         <<','<<a.reactor<<','<<a.ending<<','<<a.dawnChoice<<','<<a.finalChoice
+                         <<','<<a.shipWindowSeen<<','<<a.shipWalkedAshore;
+            };
+            p.samples<<e<<','<<p.frames<<','<<GetCurrentProcessId()<<','<<int(screen)
+                     <<','<<g.saveRevision<<','<<g.preview<<','<<g.grounded<<','<<g.saveFailed;
+            one(g.s);one(disk);p.samples<<'\n';p.samples.flush();
+        };
+        const auto need=[](bool condition,const char* reason){
+            if(!condition)throw std::runtime_error(reason);
+        };
+        if(p.frames==1){
+            need(screen==Screen::Title&&g.hasSave,"No ordinary Continue in isolated menu");
+            emit("title");
+            // Same Desktop menu/input handlers, no preview, game-state injection or SendInput.
+            key(VK_RETURN,true);
+            return;
+        }
+        if(p.frames==2)key(VK_RETURN,false);
+        const auto story=[](const Save& s,const Save& d){
+            return s.crew==d.crew&&s.dead==d.dead&&s.side==d.side&&s.archive==d.archive&&
+                   s.order==d.order&&s.reactor==d.reactor&&s.ending==d.ending&&
+                   s.dawnChoice==d.dawnChoice&&s.finalChoice==d.finalChoice&&
+                   s.shipWindowSeen==d.shipWindowSeen&&s.shipWalkedAshore==d.shipWalkedAshore;
+        };
+        Save disk{};
+        need(g.read(disk)&&screen==Screen::Play&&!g.preview&&!g.saveFailed&&g.s.chapter==1&&
+             cinema==Cutscene::None&&g.talk.title.empty()&&story(g.s,disk),"Isolated actual Play mismatch");
+        const auto close=[&](const char* tag){
+            emit(tag);
+            need(PostMessageW(win,WM_CLOSE,0,0)!=FALSE,"Could not queue native close");
+            p.rel99Close=true;
+        };
+        if(p.frames==2){
+            const ShipDeck expected=p.rel99Resume?ShipDeck::Lookout:ShipDeck::Ramp;
+            need(disk.shipDeck==expected&&g.s.shipDeck==expected&&g.grounded&&g.saveRevision==0&&
+                 horizontal(g.s.at,disk.at)<.01f&&std::abs(g.s.at.y-shipDeckHeight(expected,disk.at.z))<.001f,
+                 "Title Continue restored wrong support or location");
+            emit("continued");
+            if(p.rel99Resume){close("restored");return;}
+        }
+        need(!p.rel99Resume&&!p.rel99Close&&p.frames<540,"Checkpoint or native close timed out");
+        const UINT f=bindings.key(Control::Forward),b=bindings.key(Control::Back),
+                   l=bindings.key(Control::Left),rr=bindings.key(Control::Right);
+        if(g.saveRevision!=0){
+            for(UINT k:{f,b,l,rr})key(k,false);
+            need(g.saveRevision==1&&g.s.shipDeck==ShipDeck::Lookout&&disk.shipDeck==ShipDeck::Lookout&&
+                 g.s.lookoutSavedThisVisit&&g.grounded&&
+                 horizontal(g.s.at,disk.at)<.01f&&std::abs(g.s.at.y-ShipLookoutHeight)<.001f,
+                 "Wrong or duplicate real lookout checkpoint");
+            close("saved");return;
+        }
+        // Begin inside the ramp and follow its lane. Stop on upper support
+        // so World::checkpointReturnLookout commits naturally.
+        const V goal{-6.9f,0.f,-15.2f};
+        const V delta=goal-g.s.at;
+        const float angle=wrap(std::atan2(delta.x,delta.z)-g.yaw);
+        const bool go=horizontal(goal,g.s.at)>.23f;
+        key(f,go&&std::cos(angle)>.38268f);key(b,go&&std::cos(angle)<-.38268f);
+        key(rr,go&&std::sin(angle)>.38268f);key(l,go&&std::sin(angle)<-.38268f);
+    }
+
     void auditTitleV75(float delta){
+        if(nativeProbeV75&&nativeProbeV75->saveRel99){auditSaveRel99();return;}
         if(!nativeProbeV75||g.savePath!=nativeProbeV75->profile||screen!=Screen::Title||!interactive||!win)
             throw std::runtime_error("Native title left the isolated profile");
         nativeProbeV75->afterFrame(win,r.width,r.height,delta,padIndex,buttons.size(),acceptsInput(),
@@ -326,6 +438,7 @@ public:
         applyWindowMode(fullscreen);
     }
     void closingWindow(){
+        if(nativeProbeV75&&nativeProbeV75->saveRel99)return;
         captureWindowDisplay();
         saveDisplay();
     }
@@ -13117,6 +13230,7 @@ private:
         padIndex=index;
     }
     void capture(bool value){
+        if(nativeProbeV75&&nativeProbeV75->saveRel99)return;
         if(!win||!interactive||captured==value)return;
         captured=value;
         if(value){
@@ -16409,6 +16523,10 @@ private:
             regularWalk,cinema==Cutscene::None,followFov);
     }
     void draw(float dt){
+        if(auto* trace=r.windowPlayTraceV99)trace->mark(unsigned(g.s.chapter),unsigned(screen),unsigned(g.s.shipDeck),
+            (active?unsigned(WindowPlayTraceV99::Active):0u)|(regionChart?unsigned(WindowPlayTraceV99::RegionMap):0u)|
+            (!g.talk.title.empty()?unsigned(WindowPlayTraceV99::Dialogue):0u)|
+            (cinema!=Cutscene::None?unsigned(WindowPlayTraceV99::Cinema):0u));
         w=float(r.width);h=float(r.height);scale=std::clamp(std::min(w/1280.f,h/740.f),.55f,1.8f);
         if(screen==Screen::Map||screen==Screen::Pause||!g.talk.title.empty())
             scale=std::min({scale,w/990.f,h/610.f});
@@ -23671,8 +23789,8 @@ static bool isolatedActionV89(std::wstring_view actionV89){
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v98"||actionV89==L"--verify-dock-ring-v98"||
-           actionV89==L"--verify-stability-v98";
+           actionV89==L"--verify-shield-v99"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v99"||
+           actionV89==L"--verify-stability-v99";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
     const bool audioV89=actionV89==L"--verify-music-device-v89";
@@ -23688,10 +23806,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v98";
+    const bool shieldV98=actionV89==L"--verify-shield-v99";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool timingV98=actionV89==L"--verify-stability-v98";
-    const wchar_t* errorNameV91=(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v99";
+    const bool timingV98=actionV89==L"--verify-stability-v99";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v99-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -23703,15 +23822,18 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v99-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
+    }else if(dockRingV99){
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v99/dock-ring/session"||
+           std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v99/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -23769,7 +23891,7 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     try{
         if(audioV89)return verifyMusicDevice89(rootV89);
         auto renderV89=std::make_unique<Renderer>();
-        const bool dockProbeV95=dockRingV94||dockRingV95||dockRingV96||dockRingV98;
+        const bool dockProbeV95=dockRingV94||dockRingV95||dockRingV96||dockRingV98||dockRingV99;
         renderV89->init(nullptr,dockProbeV95?1280u:1366u,dockProbeV95?720u:768u);
         auto hostV89=std::make_unique<Desktop>(*renderV89,nullptr,dockProbeV95);
         if(dockProbeV95)return hostV89->verifyDockRing94(rootV89,copyV89);
@@ -23941,6 +24063,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
     const bool regulatorShutdown=regulatorSequence&&argc>=4&&std::wstring_view(args[3])==L"shutdown";
     const bool sequence=argc>=3&&(defenseSequence||climaxSequence||finishSequence||recallSequence||bridgeSequence||revealSequence||shoreRadioSequence||beaconSequence||ferrySequence||powerSequence||regulatorSequence||allocationSequence||archiveThresholdSequence||archiveConfluenceSequence||archiveDuelSequence||archiveEndingSequence||archiveFarewellSequence||
         std::wstring_view(args[1])==L"--render-blade-sequence");
+    const bool playTraceV99=args&&argc>=2&&std::wstring_view(args[1])==L"--record-window-play";
+    if(playTraceV99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}
     const bool shoreWindow=argc>=3&&std::wstring_view(args[1])==L"--profile-shore-window";
     const bool battleWindow=argc>=3&&std::wstring_view(args[1])==L"--profile-bridge-window";
     const bool voyageCameraWindow=argc>=3&&std::wstring_view(args[1])==L"--profile-voyage-window";
@@ -24023,8 +24147,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool startupV75=argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75";
-    if(startupV75&&(argc!=3||!*args[2])){LocalFree(args);return 2;}
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v99";
+    if(saveRel99&&(argc!=4||!*args[2]||
+        std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v99/save-relaunch"||
+        (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
+    const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
+    if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}
     const bool v74Lens=argc>=2&&(std::wstring_view(args[1])==L"--verify-lens-v74"||
                                   std::wstring_view(args[1])==L"--verify-lens-v75");
     if(v74Lens&&(argc!=4||!*args[2]||
@@ -24689,14 +24817,16 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             std::unique_ptr<NativeStartupV75> startupProbe;
             if(startupV75){
-                startupProbe=std::make_unique<NativeStartupV75>(report);
+                startupProbe=std::make_unique<NativeStartupV75>(report,saveRel99?std::wstring_view(args[3]):std::wstring_view{});
                 ULONG_PTR stackLowerV75=0,stackUpperV75=0;
                 GetCurrentThreadStackLimits(&stackLowerV75,&stackUpperV75);
-                std::ofstream(report/L"proof"/L"objects.csv")
+                std::ofstream((saveRel99?startupProbe->proofDir99:report/L"proof")/L"objects.csv")
                     <<"desktop,renderer,game,stack_range,entry_used\n"
                     <<sizeof(Desktop)<<','<<sizeof(Renderer)<<','<<sizeof(Game)<<','
                     <<(stackUpperV75-stackLowerV75)<<','<<NativeStartupV75::stackBytes()<<'\n';
             }
+            std::unique_ptr<WindowPlayTraceV99> windowPlayTrace;
+            if(playTraceV99)windowPlayTrace=std::make_unique<WindowPlayTraceV99>(args[2]);
             Host host;
             WNDCLASSEXW wc{sizeof(wc)};
             wc.lpfnWndProc=events;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -24716,7 +24846,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
             host.height=static_cast<UINT>(client.bottom-client.top);
             host.renderer=std::make_unique<Renderer>();host.renderer->init(window,host.width,host.height,softwareWindow);
             host.desktop=std::make_unique<Desktop>(*host.renderer,window,
-                !smoke&&!movieWindowTest&&!voyageCameraWindow&&!battleWindow&&!shoreWindow,XInputGetState,startupProbe.get());
+                !smoke&&!movieWindowTest&&!voyageCameraWindow&&!battleWindow&&!shoreWindow,XInputGetState,startupProbe.get(),windowPlayTrace?&windowPlayTrace->root:nullptr);
+            if(windowPlayTrace)host.renderer->windowPlayTraceV99=windowPlayTrace.get();
+            if(saveRel99)host.desktop->prepareSaveRel99();
             if(shoreWindow){
                 std::filesystem::create_directories(report);
                 ShowWindow(window,SW_SHOWNOACTIVATE);UpdateWindow(window);
@@ -24766,17 +24898,24 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
                     TranslateMessage(&msg);DispatchMessageW(&msg);
                 }
                 if(!running||!host.desktop)break;
-                if(host.minimized||host.width==0||host.height==0){WaitMessage();before=Tick::now();continue;}
+                if(host.minimized||host.width==0||host.height==0){
+                    if(windowPlayTrace)++windowPlayTrace->epoch;
+                    WaitMessage();before=Tick::now();continue;
+                }
+                if(windowPlayTrace)windowPlayTrace->hostStart(window,host.width,host.height);
                 host.renderer->resize(host.width,host.height);
                 auto now=Tick::now();double elapsed=std::chrono::duration<double>(now-before).count();before=now;
                 host.renderer->trackFrame(elapsed);
                 float dt=std::clamp(static_cast<float>(elapsed),.001f,.039f);
-                host.desktop->frame(dt);
+                host.desktop->frame(saveRel99?1.f/30.f:dt);
+                if(windowPlayTrace)windowPlayTrace->hostEnd();
                 if(startupProbe)host.desktop->auditTitleV75(dt);
             }
+            if(windowPlayTrace)windowPlayTrace->flush(!host.desktop&&msg.message==WM_QUIT);
             if(startupProbe){
-                const bool closed=startupProbe->frames==32&&!host.desktop&&!IsWindow(window)&&msg.message==WM_QUIT;
-                std::ofstream(report/L"proof"/L"closed.txt")<<closed<<'\n';
+                const bool expectedClose=saveRel99?startupProbe->rel99Close:startupProbe->frames==32;
+                const bool closed=expectedClose&&!host.desktop&&!IsWindow(window)&&msg.message==WM_QUIT;
+                std::ofstream((saveRel99?startupProbe->proofDir99:report/L"proof")/L"closed.txt")<<closed<<'\n';
                 if(!closed)throw std::runtime_error("Native message loop ended unexpectedly");
             }
         }
