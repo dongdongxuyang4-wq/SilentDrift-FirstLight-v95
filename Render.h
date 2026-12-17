@@ -47,6 +47,14 @@ struct Trace {
         double begin,end;
     };
     std::vector<Row> rows;
+    // These are nested time intervals, not additional frame time.
+    struct Stripe97 { unsigned frame,id; size_t before,after,total; double begin,end; bool demand; };
+    std::array<Stripe97,128> stripes97{};
+    size_t used97=0;
+    void record97(unsigned id97,size_t before97,size_t after97,size_t total97,Time begin97,bool demand97){
+        if(used97==stripes97.size()){full=true;return;}
+        stripes97[used97++]={frame,id97,before97,after97,total97,ms(begin97),ms(Clock::now()),demand97};
+    }
     unsigned frame=0;
     int destination=0,scene=0;
     float cine=0.f;
@@ -81,6 +89,16 @@ struct Trace {
                 <<','<<entry.part<<','<<entry.resource<<','<<entry.grade<<','<<entry.previous<<','<<entry.begin
                 <<','<<entry.end<<','<<entry.end-entry.begin<<'\n';
         file.close();
+        std::ofstream slices97(folder/L"grade-stripes97.csv");
+        slices97.exceptions(std::ios::badbit|std::ios::failbit);
+        slices97.precision(12);
+        slices97<<"frame,resource,before_bytes,after_bytes,total_bytes,begin_ms,end_ms,demand\n";
+        for(size_t p97=0;p97<used97;++p97){
+            const auto& s97=stripes97[p97];
+            slices97<<s97.frame<<','<<s97.id<<','<<s97.before<<','<<s97.after<<','<<s97.total
+                    <<','<<s97.begin<<','<<s97.end<<','<<s97.demand<<'\n';
+        }
+        slices97.close();
         if(full||rows.empty())throw std::runtime_error("Missing or truncated boat timing");
     }
 };
@@ -3099,6 +3117,17 @@ class Renderer {
     float firstWatchForeground=0.f;
     unsigned firstWatchCutaways=0;
     static constexpr float lensStart96=1.77f,lensBand96=.195f;
+    // V97: a short C1 toe and shoulder around a uniform middle. With a
+    // shrinking on-screen silhouette, a second S-curve in the middle used
+    // to multiply the loss of coverage during a fast foreground crossing.
+    static float crossingWeight97(float distance97){
+        constexpr float edge97=.08f;
+        const float x97=sat(distance97);
+        const float side97=std::min(x97,1.f-x97);
+        const float numerator97=side97<edge97?side97*side97/(2.f*edge97):side97-.5f*edge97;
+        const float tail97=numerator97/(1.f-edge97);
+        return x97<.5f?tail97:1.f-tail97;
+    }
     static float crewLensClearance(float relativeSize){
         return 1.f-smooth((relativeSize-lensStart96)/lensBand96);
     }
@@ -4352,7 +4381,7 @@ class Renderer {
                             // Blend in the approach ramp only for motion fast enough
                             // to cross the foreground within a few frames.
                             const float rate96=smooth(2.f*releaseSeconds93*closing96/span96);
-                            cap96=mix(1.f,smooth(gap96/span96),rate96);
+                            cap96=mix(1.f,crossingWeight97(gap96/span96),rate96);
                             opacity=std::min(opacity,cap96);
                         }
                     }
@@ -5317,19 +5346,16 @@ class Renderer {
         artPrepared.lastAtlasResource=atlas.resourceId;
         return pictures.emplace(key,std::move(atlas)).first->second;
     }
-    ID2D1Bitmap* prepare(Atlas& image,int chapter=0){
-        const auto format=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),96,96);
-        if(chapter==0){
-            const bool missing92=!image.bitmap;
-            const auto rawStart92=missing92?boat92::stamp():boat92::Time{};
-            if(!image.bitmap)must(overlay->CreateBitmap(D2D1::SizeU(image.width,image.height),image.pixels.data(),
-                image.width*4,&format,&image.bitmap),"Upload art");
-            if(missing92)boat92::cost("rawUpload",rawStart92,image.resourceId);
-            return image.bitmap.Get();
-        }
-        if(image.gradedBitmap&&image.gradedFor==chapter)return image.gradedBitmap.Get();
-        const int previous92=image.gradedBitmap?image.gradedFor:0;
-        const auto gradeStart92=boat92::stamp();
+    // Cache only a CPU prefix for the upcoming Dawn palette. Use complete
+    // image coordinates so character edge lighting can look back two rows.
+    static constexpr size_t stripe97=384u*1024u, cap97=12u*1024u*1024u;
+    struct Prefix97 {
+        const Atlas* owner=nullptr;
+        std::vector<BYTE> pixels;
+    };
+    std::array<Prefix97,2> prefixes97{};
+    bool skipPrefix97=false;
+    static void appendGrade97(const Atlas& image,int chapter,std::vector<BYTE>& corrected,size_t end97){
         const auto& grade=SceneGrades[chapter-1];
         const float gain[]={grade.gain.z,grade.gain.y,grade.gain.x};
         const float lift[]={grade.lift.z,grade.lift.y,grade.lift.x};
@@ -5339,10 +5365,11 @@ class Renderer {
             gradeCurves[channel][gray]=BYTE(std::lround(sat(value*gain[channel]+lift[channel]*dark*dark)*255.f));
         }
         const auto& source=image.pixels;
-        std::vector<BYTE> corrected(source.size());
+        const size_t first97=corrected.size();
+        corrected.resize(end97);
         const size_t topSample=size_t(image.width)*8;
         const BYTE blue=BYTE(grade.rim.z*255.f),green=BYTE(grade.rim.y*255.f),red=BYTE(grade.rim.x*255.f);
-        for(size_t i=0;i<source.size();i+=4){
+        for(size_t i=first97;i<end97;i+=4){
             const BYTE alpha=source[i+3];
             if(!alpha)continue;
             corrected[i]=gradedPremultiplied(source[i],alpha,gradeCurves[0]);
@@ -5357,6 +5384,33 @@ class Renderer {
                 corrected[i+2]=lightRim(corrected[i+2],alpha,red,weight);
             }
         }
+    }
+    ID2D1Bitmap* prepare(Atlas& image,int chapter=0){
+        const auto format=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),96,96);
+        if(chapter==0){
+            const bool missing92=!image.bitmap;
+            const auto rawStart92=missing92?boat92::stamp():boat92::Time{};
+            if(!image.bitmap)must(overlay->CreateBitmap(D2D1::SizeU(image.width,image.height),image.pixels.data(),
+                image.width*4,&format,&image.bitmap),"Upload art");
+            if(missing92)boat92::cost("rawUpload",rawStart92,image.resourceId);
+            return image.bitmap.Get();
+        }
+        if(image.gradedBitmap&&image.gradedFor==chapter)return image.gradedBitmap.Get();
+        const int previous92=image.gradedBitmap?image.gradedFor:0;
+        const auto gradeStart92=boat92::stamp();
+        std::vector<BYTE> corrected;
+        if(chapter==3){
+            for(auto& prefix97:prefixes97){
+                if(prefix97.owner!=&image)continue;
+                corrected.swap(prefix97.pixels);
+                prefix97.owner=nullptr;
+                if(boat92::sink&&boat92::sink->phase)
+                    boat92::sink->record97(image.resourceId,corrected.size(),corrected.size(),
+                                           image.pixels.size(),gradeStart92,true);
+                break;
+            }
+        }
+        appendGrade97(image,chapter,corrected,image.pixels.size());
         boat92::cost("gradePixels",gradeStart92,image.resourceId,chapter,previous92);
         const auto uploadStart92=boat92::stamp();
         image.gradedBitmap.Reset();
@@ -5370,6 +5424,7 @@ class Renderer {
     }
     ComPtr<ID2D1Bitmap> linChannelBitmap;
     void resetPictures(){
+        discardLanding97();
         linChannelBitmap.Reset();
         coastBitmap.Reset();coastUploaded.reset();
         presentationBitmap.Reset();presentationUploaded.reset();
@@ -5392,6 +5447,71 @@ class Renderer {
 public:
     UINT width=0,height=0;
     void warmPicture(Picture key,int chapter=0){prepare(loadPicture(key),chapter);}
+    void discardLanding97() noexcept{
+        for(auto& prefix97:prefixes97){
+            if(!prefix97.owner)continue;
+            prefix97.owner=nullptr;
+            std::vector<BYTE>().swap(prefix97.pixels);
+        }
+        skipPrefix97=false;
+    }
+    void stageLanding97(){
+        if(skipPrefix97)return;
+        constexpr Picture keys97[]={Picture::WellAssets,Picture::Hero};
+        for(size_t j97=0;j97<std::size(keys97);++j97){
+            const auto found97=pictures.find(keys97[j97]);
+            if(found97==pictures.end())continue;
+            const auto& source97=found97->second;
+            const size_t bytes97=source97.pixels.size();
+            if(!source97.gradedBitmap||source97.gradedFor!=4||bytes97>cap97||bytes97<=stripe97)continue;
+            auto& slot97=prefixes97[j97];
+            if(slot97.owner&&slot97.owner!=&source97){discardLanding97();return;}
+            const size_t first97=slot97.pixels.size();
+            // The existing demand path completes one final slice and the upload.
+            if(first97+stripe97>=bytes97)continue;
+            const auto begin97=boat92::stamp();
+            try{
+                if(!slot97.owner){
+                    slot97.pixels.reserve(bytes97);
+                    slot97.owner=&source97;
+                }
+                appendGrade97(source97,3,slot97.pixels,first97+stripe97);
+            }catch(const std::bad_alloc&){
+                discardLanding97();
+                skipPrefix97=true;
+                return;
+            }
+            if(boat92::sink&&boat92::sink->phase)
+                boat92::sink->record97(source97.resourceId,first97,slot97.pixels.size(),bytes97,begin97,false);
+            return; // At most one CPU slice per frame and no speculative GPU uploads.
+        }
+    }
+    // Called only by the isolated stability probe, outside its paced window.
+    void compareLanding97(const std::filesystem::path& proof97)const{
+        std::ofstream out97(proof97/L"grade-equality97.csv");
+        out97.exceptions(std::ios::badbit|std::ios::failbit);
+        out97<<"resource,bytes,split_equal,partial_equal,cache_released\n";
+        for(auto key97:{Picture::WellAssets,Picture::Hero}){
+            const auto it97=pictures.find(key97);
+            if(it97==pictures.end())continue;
+            const auto& src97=it97->second;
+            const size_t n97=src97.pixels.size();
+            if(n97>cap97||n97<=stripe97)continue;
+            std::vector<BYTE> full97,split97;
+            appendGrade97(src97,3,full97,n97);
+            split97.reserve(n97);
+            for(size_t end97=stripe97;end97<n97;end97+=stripe97)appendGrade97(src97,3,split97,end97);
+            appendGrade97(src97,3,split97,n97);
+            const bool exact97=full97==split97;
+            split97.clear();
+            appendGrade97(src97,3,split97,stripe97);
+            appendGrade97(src97,3,split97,n97);
+            const bool released97=std::all_of(prefixes97.begin(),prefixes97.end(),
+                [](const Prefix97& entry97){return !entry97.owner&&entry97.pixels.empty();});
+            out97<<src97.resourceId<<','<<n97<<','<<exact97<<','<<(full97==split97)<<','<<released97<<'\n';
+        }
+        out97.close();
+    }
     void cancelUpcomingPicture87(){
         if(!pictureJob87)return;
         if(pictureJob87->ready.load(std::memory_order_acquire))pictureJob87.reset();

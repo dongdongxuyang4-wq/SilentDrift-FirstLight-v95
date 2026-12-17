@@ -18941,10 +18941,16 @@ private:
         const bool toDawn93=active&&screen==Screen::Play&&!longMovie&&!g.preview&&
             cinema==Cutscene::ReturnBoatVoyage&&showcase.s.chapter==4&&g.s.chapter==3&&
             cineTime>=.40f&&cineTime<ReturnBoatLanding;
-        if(!toDawn93)dawnLandingStep93=0;
+        if(!toDawn93){
+            if(dawnLandingStep93)r.discardLanding97();
+            dawnLandingStep93=0;
+        }
         const bool landing93=toDawn93&&dawnLandingStep93<std::size(dawnLandingLayers93);
         if(!duel87&&!glass87&&!ferry87&&!bridge90&&!fracture90&&!landing93){
             r.cancelUpcomingPicture87();
+            // draw() has already displayed the outgoing frame. The first landing
+            // frame consumes the prefixes before any remaining ones are released.
+            if(toDawn93&&clock>=nextArtPrepAt)r.stageLanding97();
             prepareSaltChart91();
             return;
         }
@@ -23621,7 +23627,7 @@ static bool isolatedActionV89(std::wstring_view actionV89){
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
-           actionV89==L"--verify-dock-ring-v96";
+           actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
     const bool audioV89=actionV89==L"--verify-music-device-v89";
@@ -23636,7 +23642,8 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool dockRingV95=actionV89==L"--verify-dock-ring-v95";
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
-    const wchar_t* errorNameV91=(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool timingV97=actionV89==L"--verify-stability-v97";
+    const wchar_t* errorNameV91=timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -23656,6 +23663,9 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV95){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95/dock-ring/session"||
+           std::filesystem::path(argvV89[3])!=copyV89)return 2;
+    }else if(timingV97){
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v97/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV95){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95/stability/session"||
@@ -23709,7 +23719,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
         auto hostV89=std::make_unique<Desktop>(*renderV89,nullptr,dockProbeV95);
         if(dockProbeV95)return hostV89->verifyDockRing94(rootV89,copyV89);
         if(shieldV94||shieldV95||shieldV96)return hostV89->verifyShieldV94(rootV89,std::wstring_view(argvV89[3])==L"far");
-        if(timingV95)return hostV89->verifyStabilityV95(rootV89,copyV89);
+        if(timingV95||timingV97){
+            const int result97=hostV89->verifyStabilityV95(rootV89,copyV89);
+            if(timingV97&&!result97)renderV89->compareLanding97(rootV89/L"proof");
+            return result97;
+        }
         if(timingV92||timingV93||timingV94)return hostV89->verifyStabilityV92(rootV89,copyV89);
         if(timingV91)return hostV89->verifyStabilityV91(rootV89,copyV89);
         return hostV89->verifyStabilityV89(rootV89,copyV89);

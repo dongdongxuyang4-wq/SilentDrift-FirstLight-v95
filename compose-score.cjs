@@ -371,7 +371,15 @@ function synth(score) {
         const ring = .86 * Math.sin(phase) +
           .105 * Math.sin(phase * 2.006 + .23) * Math.exp(-13 * time) +
           .035 * Math.sin(phase * 3.014 - .19) * Math.exp(-27 * time);
-        const sample = window * ring;
+        // Only the first glass response: a 128 ms raised-cosine bloom.
+        // Leave the score's pitch, stereo pan, horn, loop and second note alone.
+        let sample = window * ring;
+        if (degree === 1 && j < 2 * rise) {
+          const bloom = .5 - .5 * Math.cos(Math.PI * j / rise);
+          const rim = .22 * .86 * Math.sin(phase) +
+            .12 * Math.sin(phase * 2.006 + .23);
+          sample += window * bloom * rim;
+        }
         const at = 2 * (first + j);
         mixed[at] += sample * left;
         mixed[at + 1] += sample * right;
