@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v104";
+        base/=L"SilentDrift-FirstLight-v105";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v104\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v105\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v104\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v105\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -3786,6 +3786,22 @@ class Renderer {
         context->UpdateSubresource(contactUniform.Get(),0,nullptr,&data,0,0);
         context->PSSetConstantBuffers(1,1,contactUniform.GetAddressOf());
     }
+    // This wind lives in the unbroken world, not in a deck or a camera.
+    // The crew hold off the hatch at x=+/-5.85 and z=32.45 in ship coordinates.
+    static V saltDraft105(const Game& game,V at105,float t105,float delay105){
+        if(game.s.chapter>2||!gangwayPermitted(game.s)||game.aboardRecall())return {};
+        const float gap105=at105.z-GangwayHatchZ;
+        const float edge105=std::abs(at105.x);
+        const float fade105=smooth((30.f-gap105)/11.f)*smooth((16.f-edge105)/7.f);
+        if(fade105<=.001f||gap105<=-17.f)return {};
+        const float coast105=smooth(gap105/((GangwayShoreZ-GangwayHatchZ)*.87f));
+        const float draft105=.48f*smooth((gap105+17.f)/14.f)*smooth((10.5f-edge105)/5.f);
+        const float exposure105=mix(draft105,1.f,coast105)*fade105;
+        const V wind105=unit(mix(V{.56f,0,-.83f},V{.78f,0,-.63f},coast105));
+        const float phase105=t105*2.06f-.48f*(.78f*at105.x-.63f*gap105)-delay105;
+        const float gust105=.56f+.31f*std::sin(phase105)+.13f*std::sin(phase105*1.83f+.82f);
+        return wind105*(exposure105*(.34f+.66f*gust105));
+    }
     PlayerFooting playerFooting(const Game& game,V eye,float time) const{
         // Hero 0..3 and ExpeditionHero 0, measured on the alpha-188 crop
         // (including its two-pixel border). The torso locates the body and
@@ -3881,7 +3897,8 @@ class Renderer {
         const V tangent{heading.z,0,-heading.x};
         const float poseGain=backView?1.f:approach?.66f:.50f;
         const float radius=.158f*poseGain;
-        const V lag=tangent*(radius*std::sin(cloth.swing.angle))-heading*(radius*std::sin(cloth.trail.angle));
+        const V sleeve105=saltDraft105(game,game.worldPlayerAt(),time,.31f)*(.067f*poseGain);
+        const V lag=tangent*(radius*std::sin(cloth.swing.angle))-heading*(radius*std::sin(cloth.trail.angle))+sleeve105;
         const float open=radius*std::sin(cloth.flare.angle);
         const float drift=dot(lag,side),coatLagDepth=dot(lag,toward);
         const XMFLOAT4 flow{drift-open,coatLagDepth+.22f*drift,drift+open,coatLagDepth-.22f*drift};
@@ -4510,6 +4527,16 @@ class Renderer {
             XMFLOAT4 flow{};
             if(!holdPearl&&(art.direction<0||pearlStride)){
                 flow=crewDrapeMotion(index,fabricSector,motion,pearlStride);
+            }
+            // Only Lin's side and rear cels have isolated locks. The face,
+            // hands and shoe registration remain as painted. The white hem trails.
+            if(index==0&&!attendant&&!holdPearl&&fabricSector>=0&&game.s.chapter<=2){
+                const V at105=at+origin;
+                const float step105=pearlStride?.72f:1.f;
+                const V hem105=saltDraft105(game,at105,time,.47f)*(.059f*step105);
+                const V locks105=fabricSector<=2?
+                    saltDraft105(game,at105,time,0.f)*(.067f*step105*(fabricSector==2?.82f:1.f)):V{};
+                flow.x+=locks105.x;flow.y+=locks105.z;flow.z+=hem105.x;flow.w+=hem105.z;
             }
             // Use the selected drawing, including during the four-cell stride.
             // Keep hands, knees and shoe anchors outside the displaced bands.

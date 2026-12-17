@@ -44,6 +44,40 @@ struct WavePort89 {
     static WavePort89& native(){static WavePort89 port;return port;}
 };
 
+// First watch: the hull-like low note stays centred. Only the transient
+// travels to one ear. Summing the two channels cancels the pan term.
+struct WatchImpact105{
+    static constexpr int rate=22050;
+    static constexpr float shieldSpan=.083f,woundSpan=.111f;
+    static constexpr float shape(float x) noexcept{
+        x=std::clamp(x,0.f,1.f);return x*x*(3.f-2.f*x);
+    }
+    static constexpr uint32_t step(double hz) noexcept{
+        return uint32_t(hz*(4294967296.0/rate)+.5);
+    }
+    static constexpr float pulse(uint32_t p) noexcept{
+        const float x=float(p>>16)*(1.f/32768.f)-1.f;
+        return -4.f*x*(1.f-(x<0.f?-x:x));
+    }
+    uint32_t seed=0x5f4d8c19u;
+    float texture=0.f,bodyNoise=0.f;
+    void frame(int i,bool wound,int side,float& l,float& r) noexcept{
+        const float t=float(i)/rate,span=wound?woundSpan:shieldSpan;
+        seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
+        const float grit=float(seed>>16)*(1.f/32768.f)-1.f;
+        texture+=(grit-texture)*.26f;bodyNoise+=(texture-bodyNoise)*.050f;
+        const float attack=shape(t/.0012f),fall=shape(1.f-t/span);
+        const uint32_t p=uint32_t(i),q=p*step(wound?126.0:242.0);
+        const float center=fall*fall*(pulse(q)*(wound?.37f:.21f)+bodyNoise*(wound?.50f:.24f));
+        const float click=shape(1.f-t/(wound?.017f:.029f));
+        const float hollow=shape(1.f-t/(wound?.033f:.057f));
+        const float edge=click*(wound?.35f*(texture-bodyNoise)+.11f*(grit-texture):.31f*(grit-texture))
+            +hollow*hollow*(wound?.12f*pulse(p*step(411.0)):.22f*pulse(p*step(509.0))+.085f*pulse(p*step(1371.0)));
+        const float pan=float(side)*.23f;
+        l=attack*(center+edge*(.84f-pan));r=attack*(center+edge*(.84f+pan));
+    }
+};
+
 class SoundDeck{
 public:
     enum Sample{Blade,Impact,Perfect,Trace,Ring,Success,Horn,Interference,WitnessRecord,RecallMotif,
@@ -54,7 +88,8 @@ public:
         BeaconShoreLights,BeaconUplink,BeaconShoreAnswer,BeaconRadioAnswer,
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
-        MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,Count};
+        MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -340,13 +375,15 @@ private:
             .68f,.56f,1.12f,1.12f,.144f,1.24f,.69f,.48f,.48f,.91f,.91f,
             .215f,.185f,.174f,.132f,.86f,3.12f,1.31f,1.86f,1.09f,
             .68f,.39f,.32f,.49f,.43f,
-            .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f};
+            .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
+            WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -354,7 +391,8 @@ private:
         const bool shipAction=sample==ReactorLatch||sample==LogbookCommit;
         const bool vaultMechanism=sample>=VaultWind&&sample<=VaultRelease;
         const bool beaconSound=sample>=BeaconShoreLights&&sample<=BeaconRadioAnswer;
-        const int channels=(shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
+        const bool incoming105=sample>=WatchShieldL105&&sample<=WatchWoundR105;
+        const int channels=(incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
                             isPumpAction(sample)||isMastAction(sample))?2:1;
         const int frameBytes=channels*2;
         wave.reserve(WaveHeaderBytes+size_t(n)*size_t(frameBytes));
@@ -362,6 +400,18 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(incoming105){
+            const bool wound105=sample>=WatchWoundL105;
+            const int side105=int(sample)-int(wound105?WatchWoundL105:WatchShieldL105)-1;
+            static_assert(EffectRate==WatchImpact105::rate);
+            WatchImpact105 synth105;
+            for(int i=0;i<n;++i){
+                float l105,r105;synth105.frame(i,wound105,side105,l105,r105);
+                word(static_cast<uint16_t>(static_cast<int16_t>(l105*gain*9500.f)),2);
+                word(static_cast<uint16_t>(static_cast<int16_t>(r105*gain*9500.f)),2);
+            }
+            return wave;
+        }
         if(sample==GuardSeat103||sample==GuardReturn103){
             // "扣弦 / 回锋": one contact, one voice. The two cues share the
             // exact same wrist impact; the fifth answers on a paid riposte.

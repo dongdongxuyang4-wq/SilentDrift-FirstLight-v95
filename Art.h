@@ -2300,6 +2300,12 @@ inline Mesh makeArchiveDecisionKey(){
     for(float x:{.32f,.52f})c.bar(origin+axis*x,origin+axis*x-up*.17f,.046f,.046f,gold,110);
     return m;
 }
+// Cast beside the horn barrel on the same footing. The cinematic and
+// the normal walk-up use the same physical socket.
+inline V archiveSeaLamp105(){
+    const auto& anchor105=archiveStops()[7];
+    return {anchor105.x-.82f,archiveCastGround(anchor105.x-1.64f,anchor105.z+1.86f)+2.97f,anchor105.z+1.86f};
+}
 inline Mesh makeArchiveSeaHorn(){
     Mesh m;
     const ArchiveCast c{{m}};
@@ -2307,6 +2313,12 @@ inline Mesh makeArchiveSeaHorn(){
     const V top{stop.x-1.64f,archiveCastGround(stop.x-1.64f,stop.z+1.86f)+2.24f,stop.z+1.86f};
     c.leg(top,.163f);
     c.box(top,.37f,.156f,.52f,c.ink);
+    const V lens105=archiveSeaLamp105(),foot105=lens105-V{0,.28f,0};
+    c.bar(top+V{.18f,.04f,0},foot105,.043f,.055f,c.bronze);
+    c.bar(foot105,lens105,.042f,.045f,c.rim);
+    c.box(lens105,.087f,.115f,.081f,rgb(249,208,137));
+    for(float sign105:{-1.f,1.f})
+        c.box(lens105+V{0,.124f*sign105,0},.13f,.024f,.12f,c.bronze);
     const V axis=unit({.34f,.22f,1.f}),side=unit(cross({0,1,0},axis)),up=cross(axis,side);
     const V head=top+V{0,.50f,0};
     for(float s:{-1.f,1.f}){
@@ -2623,6 +2635,36 @@ inline Mesh makeShipLookout(){
     block(w-.23f,w+.02f,a-.06f,f+.10f,y+2.93f,roofBottom,metal,liner);
     block(e-.015f,e+.21f,a-.045f,f+.09f,y+.89f,roofBottom,panel,shell);
     block(w-.22f,e+.21f,f+.075f,f+.30f,y-.05f,y+1.17f,panel,shell);
+    // An etched high-water survey plate below the real, unobstructed window.
+    {
+        const float cx105=w+1.445f,z105=f+.069f;
+        const V blue105=rgb(37,59,72),bronze105=rgb(76,111,118),grid105=rgb(93,131,141),
+                brass105=rgb(191,143,93),ivory105=rgb(201,188,151);
+        const auto p105=[&](float u,float h,float d){return V{cx105+u,y+h,z105-d};};
+        const auto band105=[&](float x0,float x1,float lo,float hi,V c,float d){
+            mesh.quad(p105(x1,lo,d),p105(x0,lo,d),p105(x0,hi,d),p105(x1,hi,d),c,18.f);
+        };
+        const auto trace105=[&](float x0,float h0,float x1,float h1,V c,float d,float rad){
+            mesh.quad(p105(x1,h1-rad,d),p105(x0,h0-rad,d),p105(x0,h0+rad,d),p105(x1,h1+rad,d),c,18.f);
+        };
+        band105(-.85f,.85f,.43f,.982f,bronze105,0.f);
+        band105(-.803f,.803f,.473f,.938f,blue105,.002f);
+        for(float line105:{.527f,.657f,.787f,.873f})band105(-.742f,.742f,line105,line105+.012f,grid105,.004f);
+        constexpr float U105[]{-.742f,-.63f,-.48f,-.38f,-.24f,-.13f,.06f,.24f,.44f,.58f,.742f};
+        constexpr float H105[]{.62f,.64f,.74f,.705f,.722f,.80f,.785f,.71f,.728f,.671f,.659f};
+        for(size_t j=1;j<std::size(U105);++j){
+            trace105(U105[j-1],H105[j-1]-.047f,U105[j],H105[j]-.047f,grid105,.007f,.010f);
+            trace105(U105[j-1],H105[j-1],U105[j],H105[j],brass105,.009f,.018f);
+        }
+        for(int j:{2,5,8}){
+            band105(U105[j]-.025f,U105[j]+.025f,.499f,.556f,ivory105,.010f);
+            band105(U105[j]-.032f,U105[j]+.032f,H105[j]-.028f,H105[j]+.028f,ivory105,.012f);
+        }
+        for(float x105:{-.767f,.767f}){
+            band105(x105-.013f,x105+.013f,.491f,.515f,brass105,.012f);
+            band105(x105-.013f,x105+.013f,.893f,.917f,brass105,.012f);
+        }
+    }
     block(w-.22f,e+.21f,f+.075f,f+.30f,y+3.11f,roofBottom,metal,liner);
     for(int i=0;i<5;i++){
         const float z=mix(a+.04f,f+.07f,float(i)/4);
@@ -4767,6 +4809,44 @@ inline constexpr std::array<HullCeilingBay,5> HullCeilingBays{{
     {9.6f,20.04f,39.33f,6.35f,5,1.28f}
 }};
 inline constexpr float HullLampInset=.44f;
+// A double-faced enamel keel plate on the fore hatch; no emissive pass.
+// The shore-facing wings and stepped sea wall identify the two approaches.
+inline void appendGangwayCrest105(Mesh& m,float planeZ,bool outside){
+    const V enamel=rgb(39,59,76),seal=rgb(94,124,135),ivory=rgb(227,224,192),
+            brass=rgb(184,137,84),wash=rgb(114,154,162),salt=rgb(172,184,179);
+    const float nz=outside?1.f:-1.f;
+    const auto p=[&](float x,float y,float layer){return V{x,y,planeZ+nz*layer};};
+    const auto q=[&](float a,float y,float b,float h,V c,float l){
+        const V lo=p(a,y,l),ro=p(b,y,l),rh=p(b,h,l),lh=p(a,h,l);
+        if(outside)m.quad(lo,ro,rh,lh,c,18.f);else m.quad(ro,lo,lh,rh,c,18.f);
+    };
+    const auto t=[&](float ax,float ay,float bx,float by,float cx,float cy,V c,float l){
+        if((bx-ax)*(cy-ay)<(by-ay)*(cx-ax)){std::swap(bx,cx);std::swap(by,cy);}
+        const V a=p(ax,ay,l),b=p(bx,by,l),cc=p(cx,cy,l);
+        if(outside)m.tri(a,b,cc,c,18.f);else m.tri(a,cc,b,c,18.f);
+    };
+    q(-1.47f,4.035f,1.47f,4.375f,seal,0.f);
+    q(-1.435f,4.062f,1.435f,4.349f,enamel,.002f);
+    q(-1.404f,4.074f,1.404f,4.086f,brass,.004f);
+    q(-1.404f,4.327f,1.404f,4.337f,brass,.004f);
+    t(-.57f,4.249f,0.f,4.306f,-.055f,4.171f,ivory,.005f);
+    t(.57f,4.249f,0.f,4.306f,.055f,4.171f,ivory,.005f);
+    q(-.47f,4.140f,.47f,4.159f,wash,.005f);
+    q(-.33f,4.109f,.33f,4.122f,salt,.005f);
+    for(float side:{-1.f,1.f}){
+        const auto stripe=[&](float a,float b,float y,V c){
+            const float x=side*a,xx=side*b;q(std::min(x,xx),y,std::max(x,xx),y+.021f,c,.005f);
+        };
+        if(outside){
+            t(side*.67f,4.245f,side*1.14f,4.299f,side*1.30f,4.214f,ivory,.005f);
+            t(side*.72f,4.179f,side*1.30f,4.214f,side*1.10f,4.164f,wash,.005f);
+        }else{
+            stripe(.70f,.99f,4.176f,salt);stripe(.79f,1.105f,4.208f,ivory);stripe(.90f,1.25f,4.242f,ivory);
+        }
+        stripe(1.31f,1.365f,4.179f,brass);stripe(1.31f,1.365f,4.266f,brass);
+    }
+}
+
 inline void appendShipPressureHull(Mesh& mesh){
     const V shell=rgb(63,91,111),shadow=rgb(30,50,67),rib=rgb(111,141,147);
     const V copper=rgb(174,131,81),dark=rgb(23,37,54);
@@ -4977,6 +5057,7 @@ inline void appendShipPressureHull(Mesh& mesh){
     slab(-9.79f,9.79f,head-.16f,head+.009f,5.72f,6.32f,shell,shadow,18.f);
     slab(-9.79f,9.79f,head-.34f,head-.109f,4.39f,4.73f,rib,shadow,18.f);
     slab(-portal-.20f,portal+.20f,head-.46f,head+.018f,beam,5.92f,glassRib,shadow,18.f);
+    appendGangwayCrest105(mesh,head-.465f,false);
     for(float side:{-1.f,1.f}){
         mirroredSlab(side,portal,9.77f,head-.33f,head+.013f,-.55f,1.02f,lining,shadow,18.f);
         mirroredSlab(side,portal,portal+.24f,head-.48f,head+.017f,-.44f,beam,glassRib,shadow,18.f);

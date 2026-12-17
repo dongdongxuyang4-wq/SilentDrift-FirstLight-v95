@@ -1147,8 +1147,18 @@ public:
     // Session-only warning. Dialogue, objective messages and respawns must
     // not hide a failed checkpoint or mistake an older file for the latest one.
     bool saveFailed=false;
+    // Only retry an in-memory, already-authorised checkpoint. Never promote a
+    // .tmp or save a new position/health/gear set merely because of a retry.
+    bool retryable105=false;
+    bool canRetryCheckpoint105() const{
+        return !preview&&saveFailed&&retryable105&&!savePath.empty();
+    }
+    bool retryCheckpoint105(){
+        return canRetryCheckpoint105()&&writeCheckpoint(checkpoint);
+    }
     const wchar_t* saveFailureNotice() const{
-        return saveFailed&&!preview?L"保存失败 · 本次进度仍在内存中，磁盘存档可能未更新":L"";
+        if(canRetryCheckpoint105())return L"保存失败 · 进度仍在内存中，可在暂停菜单重试";
+        return saveFailed&&!preview?L"保存失败 · 磁盘存档未更新，原装备保留":L"";
     }
     uint32_t objectiveRevision=0;
     std::wstring completedObjective;
@@ -1681,7 +1691,10 @@ public:
         }
         v.hp=std::clamp(v.hp,1.f,100.f);v.shield=std::clamp(v.shield,0.f,100.f);return true;
     }
-    bool resume(){Save data;if(!read(data))return false;preview=false;s=data;checkpoint=s;rebuild();return true;}
+    bool resume(){
+        Save data;if(!read(data))return false;
+        preview=false;s=data;checkpoint=s;saveFailed=retryable105=false;rebuild();return true;
+    }
     static constexpr float AftReach101=2.6f;
     bool separatedAftPatrol101(const Enemy& foe) const{
         return s.chapter==1&&s.shipDeck==ShipDeck::Lookout&&s.at.y==ShipLookoutHeight&&grounded&&
@@ -1752,6 +1765,7 @@ private:
     bool writeCheckpoint(const Save& kitData){
         if(preview)return false;
         saveFailed=!storeCheckpoint(kitData);
+        retryable105=saveFailed&&(&kitData==&checkpoint||retryable105);
         return !saveFailed;
     }
     bool storeCheckpoint(const Save& kitData){

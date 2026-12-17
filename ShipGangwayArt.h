@@ -216,6 +216,7 @@ inline Mesh makeShipExterior(){
     block(-.23f,.23f,29.83f,30.23f,13.84f,14.32f,marker,bronze);
     block(-.31f,.31f,29.78f,30.28f,14.32f,14.43f,rim,bed);
     block(-1.97f,1.97f,39.90f,40.26f,3.98f,4.40f,rim,bed);
+    appendGangwayCrest105(mesh,FlightForeHatchZ+.266f,true);
     block(-1.64f,1.64f,39.89f,40.16f,-.22f,-.018f,bronze,dark);
     return mesh;
 }
