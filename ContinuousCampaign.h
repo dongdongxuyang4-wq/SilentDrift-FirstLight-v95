@@ -112,6 +112,10 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
         if(roundTrip100){v80Fov=0.f;r.heroActionPaint101=0;} // Invalidate diagnostics only, never move the camera.
         frame(bDt);++bFrame;bSim+=bDt;
         if(roundTrip100){
+            if(archiveDefense&&(bFrame==656u||bFrame==718u||bFrame==724u)){
+                try{bShot("first-guard-context");}
+                catch(const std::exception&){std::ofstream missing(bProof/L"guard-context-missing.txt",std::ios::app);missing<<bFrame<<'\n';}
+            }
             if(archiveDefense&&bFrame>=808u&&bFrame<=824u){
                 const auto png=std::to_string(bFrame)+"-defense-handoff.png";
                 bool archived=false;

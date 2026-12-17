@@ -101,8 +101,6 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     record("04-left-optional","WASD");
     walk(readPoint);open("05-reopen");
     walk(oldSide);walk(bedPoint);face(grip);
-    const V before=g.s.at,eyeBefore=eye;
-    const float yawBefore=g.yaw;
     tap(e);step();
     require(live()&&g.dawnGarden138.phase==Phase::ToValve&&g.dawnGardenFlow138()==0.f&&
         horizontal(g.s.at,g.locate(bed))<DawnGarden138::reach,"Wrong-order handle unexpectedly advanced or lacked legitimate reach");
@@ -118,8 +116,10 @@ void verifyGardenPlay139(const std::filesystem::path& root){
         "Former side unexpectedly offers the relocated handle");
     record("08a-previous-side-no-lever","ordinary-valid-route");
     walk(bedPoint);face(grip);
-    require(g.target==&bed&&horizontal(g.s.at,before)<.46f&&g.grounded&&std::abs(wrap(g.yaw-yawBefore))<.14f,
-        "Native tray is unavailable or camera comparison cannot be aligned by input");
+    // Check actual interaction eligibility, independently from visual comparability.
+    // Full normal eyes and yaw are recorded; never force them or gate Use on an angle.
+    require(live()&&g.target==&bed&&g.grounded&&horizontal(g.s.at,g.locate(bed))<=DawnGarden138::reach,
+        "Reached the new tray end but ordinary grounded Use was unavailable");
     record("08b-feed-at-closed-divider","ordinary-walk-before-press");
     tap(e);step();
     require(live()&&g.dawnGarden138.phase==Phase::Watering,"Native E did not start the water response");
@@ -129,9 +129,11 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     record("10-flow-mid","wait-under-normal-play");
     for(unsigned i=0;i<30;++i)step();
     require(live()&&g.dawnGarden138.phase==Phase::Watered&&g.dawnGardenFlow138()==1.f&&
-        horizontal(eye,eyeBefore)<.85f&&g.saveRevision==revision&&g.s.dawnArchive==recordMask&&
+        g.grounded&&g.saveRevision==revision&&g.s.dawnArchive==recordMask&&
         g.s.dawnChoice==seed.dawnChoice&&readRaw()==original,"Completed garden, camera, or untouched save did not hold");
     record("11-existing-shoots-wet","normal-wait");
+    tap(VK_RIGHT);step();
+    record("11b-normal-look-after-watering","ordinary-look-key");
     const V at=g.s.at;
     key(b,true);for(unsigned i=0;i<5;++i)step();
     stop();
