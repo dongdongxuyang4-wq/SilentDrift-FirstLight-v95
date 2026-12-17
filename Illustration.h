@@ -2303,10 +2303,48 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 const bool open=needle&&!recorded&&g.shoreRadio.ready(item->index-1,g.time);
                 const V tint=open?rgb(255,213,135):recorded?rgb(141,237,209):item->color;
                 const V navy=rgb(26,51,69);
-                r.ellipse(x,y,pix*1.22f,pix*.36f,navy,.40f);
-                station2D(r,x,y,pix*(desk?.043f:.033f),tint,false);
+                if(item->index==0||desk){
+                    // Gameplay uses the solid console. Match that console in
+                    // the cinematic fallback and let each visible foot end on
+                    // the sampled terrain, not on a screen-space floating oval.
+                    const auto radio=shoreRadioHousing(*item);
+                    const auto& bank=shoreSurfaceGrid();
+                    const V bronze=rgb(157,130,87),porcelain=rgb(198,187,150);
+                    for(float u:{-radio.halfWidth+.11f,radio.halfWidth-.11f}){
+                        for(float v:{-.36f,.35f}){
+                            V foot=radio(u,0,v);
+                            foot.y=bank.height(foot.x,foot.z)+.018f;
+                            const V shoe=radio(u,.23f,v);
+                            float fx,fy,sx,sy;
+                            if(r.project(foot,fx,fy)&&r.project(shoe,sx,sy)){
+                                r.ellipse(fx,fy,pix*.143f,pix*.037f,navy,.29f);
+                                r.line(fx,fy,sx,sy,navy,.97f,pix*.109f);
+                                r.line(fx,fy-.019f*pix,sx,sy,bronze,.87f,pix*.047f);
+                            }
+                        }
+                    }
+                    Cutout c(r,x,y,pix*.035f);
+                    c.p(desk?"M -20 -8 L -16 -18 L 18 -19 L 22 -8 L 14 -6 L -15 -6 Z":
+                        "M -18 -8 L -16 -16 L 16 -17 L 19 -8 L 16 -6 L -16 -6 Z",
+                        rgb(92,125,122),1.45f,navy);
+                    c.p("M -17 -16 L -13 -25 L 13 -27 L 19 -19 L 15 -16 Z",rgb(53,83,86),1.07f,navy);
+                    c.p("M -17 -16 L -13 -25 L 13 -27 M -17 -8 L 17 -8",clear,1.05f,bronze);
+                    if(desk){
+                        c.p("M -13 -20 L -12 -24 L -6 -25 L -5 -21 Z",porcelain,.76f,navy);
+                        c.p("M 5 -22 L 13 -23 L 16 -20 L 8 -19 Z",bronze,.85f,navy);
+                        c.e(8,-21,1.07f,.78f,navy);
+                        c.e(12,-21.5f,1.07f,.78f,navy);
+                    }else{
+                        c.p("M -10 -22 L -9 -28 L -7 -29 L -7 -22 Z M 7 -23 L 7 -29 L 10 -27 L 11 -23 Z",porcelain,.87f,navy);
+                        c.e(-4,-20,1.2f,.71f,tint,.82f);
+                        c.e(2,-20,1.2f,.71f,tint,.74f);
+                    }
+                }else{
+                    r.ellipse(x,y,pix*1.22f,pix*.36f,navy,.40f);
+                    station2D(r,x,y,pix*.033f,tint,false);
+                }
                 if(item->index==0)r.noteShoreFallback(0);
-                const float height=pix*(desk?2.25f:2.93f),lamp=y-height;
+                const float height=pix*(desk?1.84f:2.93f),lamp=y-height;
                 r.line(x,y-pix*.72f,x,lamp,navy,.98f,pix*.14f);
                 for(const float direction:{-1.f,1.f}){
                     const float tip=x+direction*pix*.59f;

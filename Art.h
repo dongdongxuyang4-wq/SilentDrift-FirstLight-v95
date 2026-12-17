@@ -4053,36 +4053,23 @@ inline Mesh makeShoreRadio(const Stop& stop){
         shipDeckSlab(mesh,p(a,high,c),p(a,high,d),p(b,high,d),p(b,high,c),high-low,cap,shade);
     };
     if(stop.index==0){
-        const V warmStone=rgb(150,142,109),grayStone=rgb(105,122,116);
         const auto& bed=shoreSurfaceGrid();
         const auto foot=[&](float x,float z,float lift=.043f){
             const V at=p(x,0,z);
             return V{at.x,bed.height(at.x,at.z)+lift,at.z};
         };
-        for(int row=0;row<8;++row){
-            const float z=-1.35f+static_cast<float>(row)*.49f;
-            const float width=row<1||row>6?1.43f:1.69f;
-            const float cut=static_cast<float>(row%3-1)*.47f;
-            for(int cell=0;cell<3;++cell){
-                const float x0=cell==0?-width:cell==1?-.54f+cut*.29f:.56f+cut*.21f;
-                const float x1=cell==0?-.54f+cut*.29f:cell==1?.56f+cut*.21f:width;
-                const unsigned seed=184u+static_cast<unsigned>(row)*41u+static_cast<unsigned>(cell)*13u;
-                const V shade=mix(grayStone,warmStone,.21f+.73f*rand01(seed));
-                const V a=foot(x0+.024f,z+.024f),b=foot(x0+.024f,z+.459f);
-                const V c=foot(x1-.024f,z+.459f),d=foot(x1-.024f,z+.024f);
-                mesh.quad(a,b,c,d,shade);
-                const V drop{0,.118f,0};
-                mesh.quad(a,a-drop,b-drop,b,shade*.68f,130);
-                mesh.quad(b,b-drop,c-drop,c,shade*.75f,130);
-                mesh.quad(c,c-drop,d-drop,d,shade*.68f,130);
-                mesh.quad(d,d-drop,a-drop,a,shade*.75f,130);
-            }
-        }
         for(float side:{-1.f,1.f}){
-            box(side*.44f-.23f,side*.44f+.23f,-.92f,-.30f,-.27f,.101f,ceramic,ink);
-            // Mortised feet tie the two bent legs to the original foundation.
+            // Sink the full width of the shoe into the actual slope, including
+            // the outside edges, before the bent leg and collar meet it.
+            const float root=side*.44f;
+            float shoe=.029f;
+            for(float u:{root-.23f,root+.23f})for(float v:{-.92f,-.30f})
+                shoe=std::min(shoe,foot(u,v,-.145f).y-p.at.y);
+            box(root-.23f,root+.23f,-.92f,-.30f,std::min(shoe,-.27f),.101f,ceramic,ink);
             const float leg=side*.559f;
-            const float buried=std::min(foot(leg,-.89f,-.16f).y,foot(leg,-.41f,-.16f).y)-p.at.y;
+            float buried=shoe;
+            for(float u:{leg-.112f,leg+.112f})for(float v:{-.919f,-.38f})
+                buried=std::min(buried,foot(u,v,-.16f).y-p.at.y);
             box(leg-.108f,leg+.108f,-.913f,-.383f,buried,.174f,casework,ink);
             box(leg-.115f,leg+.115f,-.921f,-.375f,.167f,.214f,brass,casework);
             box(side*.44f-.16f,side*.44f+.16f,-.79f,-.41f,.086f,.154f,steel,ink);
@@ -4103,7 +4090,15 @@ inline Mesh makeShoreRadio(const Stop& stop){
     for(float x:{-half+.11f,half-.11f}){
         for(float z:{-.36f,.35f}){
             const V foot=p(x,0,z);
-            const float ground=terrain(foot.x,foot.z)-p.at.y-.11f;
+            float ground=terrain(foot.x,foot.z)-p.at.y-.11f;
+            if(stop.index==0||stop.index==3){
+                const auto& bed=shoreSurfaceGrid();
+                ground=.025f;
+                for(float u:{x-.112f,x+.112f})for(float v:{z-.13f,z+.13f}){
+                    const V heel=p(u,0.f,v);
+                    ground=std::min(ground,bed.height(heel.x,heel.z)-p.at.y-.115f);
+                }
+            }
             box(x-.112f,x+.112f,z-.13f,z+.13f,std::min(ground,.025f),.22f,steel,ink);
         }
     }
@@ -4130,6 +4125,37 @@ inline Mesh makeShoreRadio(const Stop& stop){
     box(-.092f,.092f,-.358f,-.165f,1.05f,top-.05f,steel,ink);
     for(float y:{1.21f,top-.46f})
         box(-.12f,.12f,-.375f,-.151f,y-.047f,y+.047f,brass,casework);
+    if(stop.index==3){
+        // The quarter-inch records and folded watch sheet live on the desk,
+        // not in the player's lane. The recording status lamps stay clear.
+        const V nickel=rgb(135,144,138),paper=rgb(214,201,164),wax=rgb(123,103,81);
+        box(.258f,.585f,.176f,.346f,.833f,.966f,brass,ink);
+        box(.298f,.545f,.190f,.325f,.966f,.988f,casework,wax);
+        for(float x:{.345f,.499f}){
+            auto disc=[&](float a,float r,float h){
+                return p(x+std::cos(a)*r,h,.257f+std::sin(a)*r);
+            };
+            for(int k=0;k<12;++k){
+                const float a=k*(PI/6.f),b=(k+1)*(PI/6.f);
+                mesh.quad(disc(a,.062f,.987f),disc(a,.062f,1.006f),
+                          disc(b,.062f,1.006f),disc(b,.062f,.987f),wax);
+                mesh.quad(disc(a,.062f,1.006f),disc(b,.062f,1.006f),
+                          disc(b,.029f,1.008f),disc(a,.029f,1.008f),nickel);
+                mesh.tri(disc(a,.029f,1.008f),disc(b,.029f,1.008f),disc(0,0,1.008f),ink);
+            }
+        }
+        const auto sheet=[&](float x,float z,float layer){
+            return p(x,.80f+(z+.30f)*(.23f/.345f)+layer,z);
+        };
+        mesh.quad(sheet(-.54f,-.254f,.012f),sheet(-.513f,-.053f,.012f),
+                  sheet(-.255f,-.073f,.012f),sheet(-.278f,-.267f,.012f),paper);
+        for(int line=0;line<4;++line){
+            const float z=-.228f+line*.035f;
+            mesh.quad(sheet(-.502f,z,.016f),sheet(-.496f,z+.012f,.016f),
+                sheet(line==3?-.401f:-.322f,z+.011f,.016f),
+                sheet(line==3?-.403f:-.325f,z,.016f),wax);
+        }
+    }
     const bool repeater=stop.index==1||stop.index==2;
     if(repeater){
         box(-.128f,.128f,-.395f,-.127f,1.72f,1.83f,casework,ink);
@@ -6348,6 +6374,90 @@ inline void layRadioPaths(Mesh& bank){
     const auto radioFoot=[&](V pt,float lift){
         return V{pt.x,radioGrid.height(pt.x,pt.z)+lift,pt.z};
     };
+    // Old tidal working pads. They are part of the landscape and stay under
+    // both the real radio mesh and the cinematic cutout, including when the
+    // desk is not yet interactable. Split every marking on the visible land
+    // triangles rather than leaving rigid, hovering paving over the slope.
+    for(int site:{0,3}){
+        const auto housing=shoreRadioHousing(shoreRadioStops()[site]);
+        const V across{housing.forward.z,0,-housing.forward.x},along=housing.forward;
+        const V origin=housing.at;
+        const bool desk=site==3;
+        struct PadPoint{V at;float u,v;};
+        const auto point=[&](float x,float z){
+            const V delta=V{x,0,z}-origin;
+            return PadPoint{{x,radioGrid.height(x,z),z},dot(delta,across),dot(delta,along)};
+        };
+        const auto paint=[&](const PadPoint& a,const PadPoint& b,const PadPoint& c,
+                             float l,float r,float front,float back,float cut,V tint,float lift){
+            if(std::max(a.u,std::max(b.u,c.u))<l||std::min(a.u,std::min(b.u,c.u))>r||
+               std::max(a.v,std::max(b.v,c.v))<front||std::min(a.v,std::min(b.v,c.v))>back)return;
+            std::array<PadPoint,14> poly={a,b,c},next{};
+            const std::array<std::array<float,3>,8> limits={{{1,0,r},{-1,0,-l},{0,1,back},{0,-1,-front},
+                {1,1,r+back-cut},{1,-1,r-front-cut},{-1,1,back-l-cut},{-1,-1,-l-front-cut}}};
+            int n=3;
+            for(const auto& plane:limits){
+                int count=0;
+                const auto distance=[&](const PadPoint& p){return plane[2]-p.u*plane[0]-p.v*plane[1];};
+                for(int i=0;i<n;++i){
+                    const auto& p=poly[i];const auto& q=poly[(i+1)%n];
+                    const float da=distance(p),db=distance(q);
+                    const bool ina=da>=0.f,inb=db>=0.f;
+                    if(ina)next[count++]=p;
+                    if(ina!=inb&&da!=0.f&&db!=0.f){
+                        const float t=da/(da-db);
+                        next[count++]={mix(p.at,q.at,t),mix(p.u,q.u,t),mix(p.v,q.v,t)};
+                    }
+                }
+                if(count<3)return;
+                n=count;poly=next;
+            }
+            const V up{0,lift,0};
+            for(int i=2;i<n;++i)bank.tri(poly[0].at+up,poly[i-1].at+up,poly[i].at+up,tint);
+        };
+        const auto& xs=radioGrid.east;const auto& zs=radioGrid.north;
+        const auto baseAt=[](const auto& axis,float value){
+            const auto found=std::upper_bound(axis.begin(),axis.end(),value);
+            return found==axis.begin()?size_t(0):size_t(found-axis.begin()-1);
+        };
+        const V mortar=desk?rgb(91,103,104):rgb(98,114,106);
+        const V wash=desk?rgb(93,116,115):rgb(99,128,123);
+        const V chalk=rgb(181,179,146),silt=rgb(129,139,122);
+        for(size_t j=baseAt(zs,origin.z-2.59f);j+1<zs.size()&&zs[j]<origin.z+2.59f;++j){
+            for(size_t i=baseAt(xs,origin.x-2.59f);i+1<xs.size()&&xs[i]<origin.x+2.59f;++i){
+                const auto a=point(xs[i],zs[j]),b=point(xs[i+1],zs[j]);
+                const auto d=point(xs[i],zs[j+1]),e=point(xs[i+1],zs[j+1]);
+                const auto cast=[&](const PadPoint& a,const PadPoint& b,const PadPoint& c){
+                    const float half=desk?1.23f:1.67f;
+                    const float back=desk?.97f:1.18f,front=desk?-1.06f:-1.25f;
+                    paint(a,b,c,-half-.15f,half+.16f,front-.08f,back+.105f,.36f,mortar,.012f);
+                    for(int row=0;row<(desk?4:5);++row){
+                        const float h=(back-front)/float(desk?4:5);
+                        const float start124=front+row*h+.018f,end124=start124+h-.029f;
+                        const float shift=(row%3-1)*.121f;
+                        for(int cell=0;cell<3;++cell){
+                            const float l=cell==0?-half:cell==1?-.43f+shift:.41f-shift;
+                            const float r=cell==0?-.454f+shift:cell==1?.386f-shift:half;
+                            const auto k=static_cast<uint32_t>(8329+row*107+cell*19+site);
+                            const V color=mix(silt,chalk,.23f+.69f*rand01(k));
+                            paint(a,b,c,l,r,start124,end124,.051f,color,.021f);
+                        }
+                    }
+                    // Salt left by the old high tide, leaking out from under
+                    // the seaward edge, not another strip across the path.
+                    for(int k=0;k<3;++k){
+                        const float v=-1.02f+float(k)*.64f;
+                        const float start=k==1?half+.028f:half-.039f;
+                        const float out=half+.25f+(k==1?.14f:.062f);
+                        paint(a,b,c,start,out,v,v+.48f,.074f,wash,.014f);
+                        paint(a,b,c,start+.115f,out+.016f,v+.14f,v+.315f,.037f,
+                            mix(wash,chalk,.44f+.09f*k),.016f);
+                    }
+                };
+                cast(a,d,e);cast(a,e,b);
+            }
+        }
+    }
     const auto radioRut=[&](const auto& route,unsigned pathSeed,V mineral){
         for(size_t leg=1;leg<route.size();++leg){
             const V from=route[leg-1],to=route[leg];

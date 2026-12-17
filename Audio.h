@@ -1806,7 +1806,10 @@ struct ScoreFrame88 {
     float open122=0.f,hall122=0.f,shore122=0.f;
     float rope123=0.f,wash123=0.f,berth123=0.f;
     Crossing109 north109{};
+    unsigned refreshBanks124=0;
     int applyTo(MusicDeck& target)const{
+        // The owner may clear a stale open failure, never a running sample head.
+        target.station.retryUnmapped124(refreshBanks124);
         target.north109.set(north109);
         target.gangwayAir104.set(hull104,wind104);
         target.gangwayAir104.northAir120(ward120,watch120);

@@ -2498,11 +2498,31 @@ public:
         }
         return true;
     }
+    bool commitShoreRadio124(uint32_t event124){
+        if(s.chapter!=2)return false;
+        Save next124=s;
+        next124.side=normalizeShoreRadio(s.side|event124);
+        if((next124.side&event124)!=event124||next124.side==s.side)return false;
+        // Keep the last durable receipt and guide if a recording cannot be
+        // saved. No desk unlock, result scene, or completion sound on failure.
+        if(!preview&&!storeCheckpoint(next124))return false;
+        if(!preview)saveFailed=retryable105=false;
+        s.side=next124.side;
+        checkpoint=s;
+        engineClearPending=false;
+        return true;
+    }
+    void startShoreRadio124(){
+        if(s.chapter!=2||(s.side&ShoreRadioStarted))return;
+        if(commitShoreRadio124(ShoreRadioStarted))return;
+        popup(shoreRadioStops()[0].title,L"短波还能听见，但接收记录没写入存档。两座塔都没有录入。你可以重试，也可以先离开。",
+            L"重试接收",[this]{startShoreRadio124();},L"稍后再来");
+    }
     void interactShoreRadio(const Stop& p){
         if(!visible(p))return;
         if(p.index==0){
             if(!(s.side&ShoreRadioStarted)){
-                popup(p.title,p.lines,L"查找两座天线",[this]{s.side|=ShoreRadioStarted;remember();});
+                popup(p.title,p.lines,L"查找两座天线",[this]{startShoreRadio124();});
             }else if(s.side&ShoreRadioResult){
                 popup(p.title,s.side&ShoreRadioPublic?
                     L"西坡的回铃响过，公共频道里传来东岸的声音。\n「有人能借我一根伞骨吗？」":
@@ -2534,9 +2554,12 @@ public:
             L"留给夜间值班",[this]{finishShoreRadio(ShoreRadioWatch);});
     }
     void finishShoreRadio(uint32_t result){
-        if((s.side&ShoreRadioResult)||(s.side&ShoreRadioTones)!=ShoreRadioTones||
+        if(s.chapter!=2||!(s.side&ShoreRadioStarted)||(s.side&ShoreRadioResult)||
+            (s.side&ShoreRadioTones)!=ShoreRadioTones||
             (result!=ShoreRadioPublic&&result!=ShoreRadioWatch))return;
-        s.side|=result;remember();
+        if(commitShoreRadio124(result))return;
+        popup(shoreRadioStops()[3].title,L"两段已录下的呼号还在。频道选择没写进存档，值班台不会替你作决定。",
+            L"重试保存选择",[this,result]{finishShoreRadio(result);},L"稍后再来");
     }
     void shoreRadioFollowup(){
         if(!(s.side&ShoreRadioResult))return;
@@ -3884,7 +3907,11 @@ public:
             statusTimer=std::clamp(untilGold,.65f,1.8f);
             return true;
         }
-        s.side|=shoreRadioTone(post);remember();
+        if(!commitShoreRadio124(shoreRadioTone(post))){
+            message(post==0?L"听到了西坡回铃，但录音没写入存档 · 金灯亮时可重新收录":
+                L"听到了盐脊报时，但录音没写入存档 · 金灯亮时可重新收录");
+            return true;
+        }
         const V at=locate(shoreRadioStops()[post+1])+V{0,1.4f,0};
         burst(at,{.53f,.94f,.96f},25);
         for(int i=1;i<=9;i++)effects.push_back({mix(s.at+V{0,1.17f,0},at,i/9.f),

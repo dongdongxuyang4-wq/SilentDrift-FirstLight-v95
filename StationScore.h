@@ -46,6 +46,7 @@ class LetterScore {
     }
 public:
     LetterScore()=default;
+    void retryUnmapped124() noexcept {if(!samples)attempted=false;}
     LetterScore(const LetterScore&)=delete;
     LetterScore& operator=(const LetterScore&)=delete;
     ~LetterScore(){if(mapping)UnmapViewOfFile(mapping);}
@@ -75,6 +76,7 @@ class StationScore {
     bool attempted=false;
     float blend=0,reply=0,ensemble=0;
     float nearTarget=0,answerTarget=0,bowTarget=0;
+    unsigned mediaEpoch124=0;
     static float curve(float x){
         x=std::clamp(x,0.f,1.f);
         return x*x*(3.f-2.f*x);
@@ -111,6 +113,12 @@ public:
     StationChimes chimes;
     LetterScore letter;
     StationScore()=default;
+    void retryUnmapped124(unsigned epoch124) noexcept {
+        if(!epoch124||epoch124<=mediaEpoch124)return;
+        mediaEpoch124=epoch124;
+        if(!samples)attempted=false;
+        letter.retryUnmapped124();
+    }
     StationScore(const StationScore&)=delete;
     StationScore& operator=(const StationScore&)=delete;
     ~StationScore(){if(mapping)UnmapViewOfFile(mapping);}
