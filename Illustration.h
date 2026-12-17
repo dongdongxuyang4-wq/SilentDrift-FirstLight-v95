@@ -287,10 +287,9 @@ inline constexpr ArchiveDecoration archiveDecorations[]={
     {12.3f,66.3f,5.6f,1},{-13.9f,73.8f,5.3f,1},{14.9f,75.3f,4.7f,3},
     {-12.5f,82.1f,2.3f,2},{10.5f,84.7f,4.9f,1},{-7.2f,89.1f,3.1f,3}
 };
-inline void drawArchiveProp(Renderer& r,const ArchiveDecoration& prop,float x,float y,float size,float clock){
-    r.ellipse(x+size*.11f,y,size*.39f,size*.11f,rgb(27,25,60),.42f);
-    r.sprite(Picture::ArchiveProps,prop.cell,x,y,size,prop.x>0,
-             prop.cell==1?std::sin(clock*.74f+prop.z)*.52f:0);
+inline void drawArchiveProp(Renderer& r,const ArchiveDecoration& prop,float x,float y,float size,float){
+    const V anchor121{prop.x,archiveCastGround(prop.x,prop.z),prop.z};
+    r.archiveObject121(prop.cell,anchor121,x,y,size,prop.height,prop.x>0);
 }
 inline void renderFinishArena(Renderer& r,const Game& game,const ArchiveFinish& beat,float time){
     const V axis=finishAxis(beat),side{axis.z,0,-axis.x};
@@ -336,7 +335,7 @@ inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,boo
     for(size_t i=0;i<visible;i++){
         const auto& prop=*backdrop[i];
         float x=0,y=0;
-        const float size=heightAt({prop.x,floorAt(4,prop.x,prop.z),prop.z},x,y,prop.height);
+        const float size=heightAt({prop.x,archiveCastGround(prop.x,prop.z),prop.z},x,y,prop.height);
         if(size>0)drawArchiveProp(r,prop,x,y,size,time);
     }
     float ax=0,ay=0,bx=0,by=0;
@@ -1542,10 +1541,9 @@ inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,floa
             (closing118>0.f?smooth((mailBeat118-.116f)/.143f):1.f):0.f;
         const float brush118=closing118>0.f?smooth((mailBeat118+.08f)/.24f):1.f;
         const V gold118=rgb(205,155,82);
-        r.ellipse(x-pix*.27f,y+pix*.04f,rise118*.49f,rise118*.107f,ink,.21f);
-        r.ellipse(x,y-pix*.07f,rise118*.36f,rise118*.06f,ink,.39f);
-        r.ellipse(x-pix*.135f,y-pix*.21f,rise118*.56f,rise118*.22f,gold118,.081f);
-        r.sprite(Picture::ArchiveProps,0,x,y,rise118);
+        const auto& post121=archiveLetterStops()[0];
+        const V desk121{post121.x,archiveCastGround(post121.x,post121.z),post121.z};
+        r.archiveObject121(0,desk121,x,y,rise118,3.54f);
         for(float side118:{-1.f,1.f}){
             const float sx118=x+rise118*side118*.32f;
             const float sy118=y-rise118*(side118<0.f?.52f:.60f);
@@ -2011,7 +2009,7 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
         });
     }else if(g.s.chapter==4){
         for(const auto& prop:archiveDecorations){
-            append({prop.x,floorAt(4,prop.x,prop.z),prop.z},[&,item=&prop](float x,float y,float pix){
+            append({prop.x,archiveCastGround(prop.x,prop.z),prop.z},[&,item=&prop](float x,float y,float pix){
                 drawArchiveProp(r,*item,x,y,pix*item->height,clock);
             });
         }
@@ -2024,6 +2022,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
     g.forStops([&](const Stop& p){
         if(!g.visible(p))return;
         V at=g.locate(p);
+        if(g.s.chapter==4&&(p.kind==Kind::ArchiveEpilogue||p.kind==Kind::ReturnLetters||
+            p.kind==Kind::ArchiveWitness))at.y=archiveCastGround(at.x,at.z);
         append(at,[&,item=&p,at](float x,float y,float pix) {
             if(r.groundOccludes(at,4.9f))return;
             if(item->kind==Kind::Beacon){
@@ -2244,9 +2244,9 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 }
                 const bool kiosk=lobby||item->kind==Kind::ArchiveWitness||item->kind==Kind::ReturnLetters;
                 const float tall=pix*(mast?7.4f:core?3.4f:kiosk?5.2f:3.6f);
-                r.ellipse(x,y,tall*.37f,tall*.061f,rgb(29,30,61),.39f);
-                r.sprite(Picture::ArchiveProps,kiosk?0:item->kind==Kind::ArchiveEpilogue?2:3,x,y,tall);
-                r.ellipse(x,y-tall*.69f,pix*.48f,pix*.44f,item->color,g.visited(*item)?.28f:.13f);
+                const bool bench121=item->kind==Kind::ArchiveEpilogue;
+                r.archiveObject121(kiosk?0:bench121?2:3,at,x,y,tall,mast?7.4f:core?3.4f:kiosk?5.2f:3.6f);
+                if(!bench121)r.ellipse(x,y-tall*.69f,pix*.48f,pix*.44f,item->color,g.visited(*item)?.28f:.13f);
                 if(lobby||lift){
                     const auto& docket=archiveDocket(g.s.dawnChoice);
                     const float beacon=y-tall*.38f,beat=.77f+.13f*std::sin(clock*2.8f);

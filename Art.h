@@ -1258,138 +1258,230 @@ inline Mesh makePlants(){
     return m;
 }
 inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch);
+namespace ArchiveGallery121{
+struct Masonry{
+    Mesh& m;
+    void box(float x0,float x1,float y0,float y1,float z0,float z1,V c,float mat=0.f)const{
+        if(x1<x0)std::swap(x0,x1);
+        if(z1<z0)std::swap(z0,z1);
+        const V a{x0,y0,z0},b{x1,y0,z0},d{x0,y0,z1},e{x1,y0,z1},rise{0,y1-y0,0};
+        m.quad(a,a+rise,b+rise,b,c,mat);
+        m.quad(d,e,e+rise,d+rise,c*.83f,mat);
+        m.quad(a,d,d+rise,a+rise,c*.94f,mat);
+        m.quad(b,b+rise,e+rise,e,c*.87f,mat);
+        m.quad(a+rise,d+rise,e+rise,b+rise,c*1.13f,mat);
+        m.quad(a,b,e,d,c*.66f,mat);
+    }
+    void front(float x0,float x1,float y0,float y1,float z,V c,float mat=0.f)const{
+        if(x1<x0)std::swap(x0,x1);
+        m.quad({x0,y0,z},{x0,y1,z},{x1,y1,z},{x1,y0,z},c,mat);
+    }
+};
+}
 inline void appendStacks118(Mesh& m){
-    const V beam=rgb(65,68,95),front=rgb(92,98,120),edge=rgb(112,116,132),
-        box=rgb(59,79,99),box2=rgb(71,89,109),copper=rgb(142,114,100),
-        glass=rgb(113,126,150),milk=rgb(195,176,147),back=rgb(43,52,79);
+    // Keep the existing stepped silhouette; replace the billboard faces
+    // with bonded piers, recessed reading bays and divided sea glass.
+    const ArchiveGallery121::Masonry stone{m};
+    const V basalt=rgb(53,61,80),dusk=rgb(82,91,115),deep=rgb(51,62,82),
+            slate=rgb(106,114,136),plaster=rgb(135,142,153),
+            pewter=rgb(132,145,149),bronze=rgb(128,104,87),
+            wax=rgb(204,155,104),vellum=rgb(160,161,143),rift=rgb(96,104,130);
     struct Bay{float a,b,top;};
     constexpr Bay bays[]={{73.6f,77.3f,21.1f},{77.6f,81.3f,22.2f},{81.6f,85.3f,23.4f},
-        {85.6f,89.4f,22.4f},{92.7f,95.0f,21.8f},{95.3f,98.0f,21.0f}};
-    for(float side:{-1.f,1.f})for(const auto& bay:bays){
-        const float bound=std::max(archiveWidth(bay.a),archiveWidth(bay.b));
-        const float x=side*(bound+2.76f), z0=bay.a,z1=bay.b, dy=bay.top;
-        auto skin=[&](float d,float a,float b,float lo,float hi,V c,float mat=18.f){
+        {85.6f,89.4f,22.4f},{92.7f,95.f,21.8f},{95.3f,98.f,21.f}};
+    for(float side:{-1.f,1.f})for(int bay=0;bay<6;++bay){
+        const auto spec=bays[bay];
+        const float bound=std::max(archiveWidth(spec.a),archiveWidth(spec.b));
+        const float x=side*(bound+2.76f),z0=spec.a,z1=spec.b,top=spec.top;
+        const auto block=[&](float inner121,float outer121,float a,float b,float lo,float hi,V c,float mat=0.f){
+            stone.box(x+side*inner121,x+side*outer121,lo,hi,a,b,c,mat);
+        };
+        const auto face=[&](float d,float a,float b,float lo,float hi,V c,float mat=0.f){
             const float plane=x+side*d;
             const V p{plane,lo,a},q{plane,lo,b},r{plane,hi,b},s{plane,hi,a};
-            if(side>0.f)m.quad(p,q,r,s,c,mat);else m.quad(q,p,s,r,c,mat);
+            if(side>0)m.quad(p,q,r,s,c,mat);else m.quad(q,p,s,r,c,mat);
         };
-        auto ledge=[&](float a,float b,float lo,float hi,V c){
-            skin(-.16f,a,b,lo,hi,c);
-            const V p{x-side*.16f,hi,a},q{x-side*.16f,hi,b},r{x+side*.36f,hi,b},s{x+side*.36f,hi,a};
-            if(side>0.f)m.quad(p,q,r,s,edge,18.f);else m.quad(q,p,s,r,edge,18.f);
+        const float lo=z0+.39f,hi=z1-.39f,mid=(lo+hi)*.5f;
+        const float spring=17.10f+.31f*(top-21.0f);
+        const float rise=.74f+.14f*(top-21.0f);
+        const auto crown=[&](float z){
+            const float u=(z-mid)/((hi-lo)*.5f);
+            return spring+rise*std::sqrt(std::max(0.f,1.f-u*u));
         };
-        const float gap=(z1-z0)*.17f;
-        skin(.35f,z0,z1,7.f,15.95f,back);
-        skin(0.f,z0,z1,7.f,10.3f,beam);
-        ledge(z0,z1,10.25f,10.45f,copper);
-        for(float at:{z0,z1-.18f}){skin(0.f,at,at+.18f,7.1f,dy-.19f,front);ledge(at-.02f,at+.20f,15.91f,16.02f,edge);}
-        for(int level=0;level<4;++level){
-            const float y=10.57f+1.26f*level;
-            ledge(z0+.15f,z1-.15f,y,y+.105f,beam);
-            for(int slot=0;slot<7;++slot){
-                if((slot+2*level+int(z0))%6==2)continue;
-                const float w=(z1-z0-.39f)/7.f,a=z0+.19f+slot*w+.028f,b=a+w-.052f;
-                const float cap=y+.78f+.068f*((slot+level)%3);
-                skin(-.038f,a,b,y+.12f,cap,slot%2?box:box2);
-                skin(-.045f,a+.03f,b-.025f,cap-.182f,cap-.145f,copper);
+        // Sea masonry extends below the original water. Deep reveals and a
+        // lead drip run are part of the wall, not unconnected floating stripes.
+        block(-.35f,.88f,z0-.144f,z1+.144f,WATER-.44f,10.32f,basalt,18.f);
+        block(-.47f,.91f,z0-.11f,z1+.11f,9.82f,10.05f,slate);
+        block(-.38f,.83f,z0-.06f,z1+.06f,10.24f,10.46f,pewter);
+        block(.55f,1.03f,z0,z1,10.32f,top-.20f,deep,18.f);
+        for(float z:{z0,z1-.37f}){
+            const float topPier=top-.15f;
+            block(-.23f,.59f,z,z+.37f,10.32f,topPier,dusk);
+            for(float y:{10.46f,12.13f,13.97f,15.76f,17.59f})
+                block(-.285f,.62f,z-.032f,z+.40f,y,y+.104f,slate);
+            block(-.32f,.22f,z+.093f,z+.29f,10.68f,15.69f,plaster);
+            block(-.35f,.64f,z-.086f,z+.454f,15.72f,15.96f,bronze);
+            block(-.30f,.12f,z+.125f,z+.26f,16.14f,top-.45f,pewter);
+        }
+        for(int level=0;level<3;++level){
+            const float y=10.50f+1.44f*float(level),cell=(hi-lo)/7.f;
+            block(-.11f,.53f,lo,hi,y-.092f,y+.037f,slate);
+            face(-.125f,lo+.014f,hi-.014f,y-.064f,y-.037f,bronze,6.f);
+            for(int k=0;k<7;++k){
+                const int code=(k*11+level*7+bay*13+(side<0?2:0))%9;
+                if(code==4||code==8)continue;
+                const float start=lo+cell*float(k)+.027f,end=start+cell-.054f;
+                const float h=y+.74f+.039f*float(code);
+                block(.078f,.52f,start,end,y+.040f,h,code<3?rift:code>5?dusk:rgb(93,80,84));
+                face(.073f,start+.051f,end-.047f,h-.189f,h-.111f,code%2?vellum:bronze,6.f);
             }
         }
-        skin(.32f,z0+gap,z1-gap,16.09f,dy-.33f,glass);
-        skin(0.f,z0+.16f,z0+gap,15.83f,dy-.19f,front);
-        skin(0.f,z1-gap,z1-.16f,15.83f,dy-.19f,front);
-        for(float pos:{.33f,.66f}){const float g=mix(z0,z1,pos);skin(-.018f,g-.046f,g+.046f,16.01f,dy-.21f,beam);}
-        ledge(z0,z1,15.84f,16.09f,copper);ledge(z0,z1,dy-.30f,dy-.10f,front);
-        const float mid=(z0+z1)*.5f;
-        skin(-.175f,mid-.13f,mid+.13f,15.66f,15.85f,copper);
-        skin(-.181f,mid-.082f,mid+.082f,15.70f,15.80f,milk,2.f);
+        block(-.30f,.57f,z0-.02f,z1+.02f,14.82f,15.08f,slate);
+        block(-.35f,.64f,z0-.025f,z1+.025f,15.07f,15.16f,bronze);
+        // Four narrow individual panes under a restrained porcelain arch.
+        block(.25f,.53f,lo,hi,15.13f,spring,rift);
+        for(int n=0;n<4;++n){
+            const float a=mix(lo,hi,n*.25f)+.037f,b=mix(lo,hi,(n+1)*.25f)-.037f;
+            face(.221f,a,b,15.18f,16.31f,n%2?rgb(112,137,150):rgb(95,119,140),6.f);
+            face(.220f,a,b,16.35f,spring,n%2?rgb(132,151,157):rgb(119,138,152),6.f);
+            const V p{x+side*.22f,spring-.005f,a},q{x+side*.22f,spring-.005f,b};
+            const V r{x+side*.22f,crown(b),b},s{x+side*.22f,crown(a),a};
+            if(side>0)m.quad(p,q,r,s,rgb(147,161,170),6.f);
+            else m.quad(q,p,s,r,rgb(147,161,170),6.f);
+            face(.207f,a+.031f,a+.071f,16.40f,std::max(16.45f,crown(a)-.145f),rgb(169,175,171),6.f);
+        }
+        for(int n=0;n<=4;++n){
+            const float z=mix(lo,hi,n*.25f);
+            block(.122f,.38f,z-.036f,z+.036f,15.14f,crown(z)+.023f,pewter);
+        }
+        block(.116f,.33f,lo,hi,16.27f,16.351f,bronze);
+        for(int n=0;n<12;++n){
+            const float a=mix(lo,hi,float(n)/12.f),b=mix(lo,hi,float(n+1)/12.f);
+            const V a0{x+side*.106f,crown(a),a},b0{x+side*.106f,crown(b),b};
+            const V a1=a0+V{0,.17f,0},b1=b0+V{0,.17f,0},inner121{side*.14f,0,0};
+            if(side>0){
+                m.quad(a0,b0,b1,a1,plaster);m.quad(a0+inner121,b0+inner121,b0,a0,bronze);
+            }else{
+                m.quad(b0,a0,a1,b1,plaster);m.quad(b0+inner121,a0+inner121,a0,b0,bronze);
+            }
+        }
+        // Divided masonry above the arch and the small sill shadow below it.
+        for(int n=0;n<12;++n){
+            const float a=mix(lo,hi,float(n)/12.f),b=mix(lo,hi,float(n+1)/12.f);
+            const V p{x+side*.18f,crown(a)+.163f,a},q{x+side*.18f,crown(b)+.163f,b};
+            const V r{x+side*.18f,top-.34f,b},s{x+side*.18f,top-.34f,a};
+            if(side>0)m.quad(p,q,r,s,n<6?dusk:dusk*.96f);
+            else m.quad(q,p,s,r,n<6?dusk:dusk*.96f);
+        }
+        block(-.24f,.82f,z0-.065f,z1+.065f,top-.41f,top-.29f,bronze);
+        block(-.31f,.87f,z0-.098f,z1+.098f,top-.29f,top-.11f,pewter);
+        if((bay+(side<0.f?1:0))%2==0){
+            const float at=z0+.20f;
+            block(-.46f,-.19f,at-.14f,at+.14f,14.99f,15.51f,bronze);
+            block(-.54f,-.26f,at-.191f,at+.191f,15.51f,15.60f,pewter);
+            face(-.467f,at-.085f,at+.085f,15.085f,15.416f,wax,2.f);
+            face(-.479f,at-.105f,at+.105f,15.16f,15.200f,bronze,6.f);
+        }
     }
 }
 
-inline void appendSeaGallery118(Mesh& mesh118){
-    // The walk ends at z=94. All uprights are beyond that line. The central
-    // span remains open to the sea rather than replacing it with a flat sky card.
-    const V blue118=rgb(71,78,103),ink118=rgb(43,49,73),tile118=rgb(154,153,168),
-        gilt118=rgb(174,133,91),rim118=rgb(207,177,132),sea118=rgb(107,127,154),
-        lamp118=rgb(239,195,139),veil118=rgb(148,145,163);
-    auto wall118=[&](float x0,float x1,float lo,float hi,float z,V c,float mat=18.f){
-        if(x1<x0)std::swap(x0,x1);
-        mesh118.quad({x0,hi,z},{x1,hi,z},{x1,lo,z},{x0,lo,z},c,mat);
+inline void appendSeaGallery118(Mesh& m){
+    // Secondary architecture sits beyond the walk limit at z=94. Neither
+    // the sea opening nor the two foreground interaction stands is filled.
+    const ArchiveGallery121::Masonry stone{m};
+    const V heel=rgb(48,59,80),ash=rgb(77,86,108),cap=rgb(145,153,156),
+            ink=rgb(52,68,84),brass=rgb(149,121,94),verdigris=rgb(102,123,121),
+            lamp=rgb(215,164,103),sea=rgb(89,108,133),broken=rgb(105,121,143);
+    // The existing wave plane ends at z=118. Continue the same material at
+    // the same level, so the centre resolves into real water under the sky.
+    m.quad({-81.f,WATER,118.f},{-398.f,WATER,720.f},{398.f,WATER,720.f},
+           {81.f,WATER,118.f},rgb(45,54,99),12.f);
+    const auto front=[&](float side,float a,float b,float lo,float hi,float z,V c,float mat=0.f){
+        stone.front(side*a,side*b,lo,hi,z,c,mat);
     };
-    auto rail118=[&](float x0,float x1,float y,float z,float dz,V c){
-        mesh118.quad({x0,y,z},{x0,y,z+dz},{x1,y,z+dz},{x1,y,z},c,6.f);
-    };
-    // Three receding soffits. Slim counterweight ribs cast a second line of
-    // perspective through the existing arch, behind—not on—the playing floor.
-    for(float side118:{-1.f,1.f}){
-        for(int rank118=0;rank118<3;++rank118){
-            const float z118=95.2f+4.67f*float(rank118);
-            const float half118=4.24f+.55f*float(rank118),s118=side118;
-            const float cap118=19.41f+.52f*float(rank118);
-            wall118(s118*half118,s118*14.1f,cap118+.38f,cap118+1.12f,z118,blue118);
-            wall118(s118*half118,s118*14.1f,cap118+.22f,cap118+.39f,z118-.04f,gilt118,6.f);
-            for(int bay118=0;bay118<3;++bay118){
-                const float x118=half118+float(bay118)*3.14f;
-                const float lo118=s118*x118,hi118=s118*(x118+.40f);
-                wall118(lo118,hi118,5.5f,cap118+.29f,z118,blue118);
-                const V depth118{0,0,4.67f};
-                const V a118{lo118,10.8f,z118},b118{lo118,cap118+.20f,z118};
-                mesh118.quad(a118,b118,b118+depth118,a118+depth118,ink118,18.f);
-                wall118(s118*(x118+.065f),s118*(x118+.13f),12.84f,cap118-.30f,z118-.018f,tile118,6.f);
-                for(float lvl118:{12.14f,12.48f,cap118-.38f,cap118-.18f})
-                    wall118(s118*(x118-.09f),s118*(x118+.48f),lvl118,lvl118+.09f,z118-.032f,gilt118,6.f);
-                if(rank118>0)continue;
-                // The near arcade alternates naturally lit and shuttered bays.
-                const float xA118=s118*(x118+.42f),xB118=s118*(x118+3.11f);
-                wall118(xA118,xB118,5.5f,14.01f,z118+.67f,ink118);
-                wall118(xA118,xB118,14.10f,cap118-.13f,z118+1.17f,
-                    bay118==1?veil118:sea118,6.f);
-                for(int shelf118=0;shelf118<3;++shelf118){
-                    const float h118=12.06f+.615f*float(shelf118);
-                    wall118(xA118,xB118,h118-.12f,h118,z118+.26f,blue118);
-                    for(int book118=0;book118<9;++book118){
-                        const float pos118=x118+.45f+.292f*float(book118);
-                        const int code118=(book118*31+bay118*7+shelf118*3+(s118<0?2:0))%13;
-                        if(!code118)continue;
-                        const float y118=h118+.35f+.008f*float(code118);
-                        wall118(s118*pos118,s118*(pos118+.245f),h118,y118,z118+.38f,
-                           code118%2?blue118:rgb(104,88,94),6.f);
-                        if(code118>4)wall118(s118*(pos118+.024f),s118*(pos118+.19f),
-                            y118-.134f,y118-.075f,z118+.36f,code118%3?gilt118:tile118,6.f);
+    for(float s:{-1.f,1.f}){
+        for(int depth=0;depth<3;++depth){
+            const float z=95.15f+4.67f*float(depth),clearWidth121=4.30f+.53f*float(depth);
+            const float top=19.32f+.44f*float(depth),end=14.13f;
+            const auto join=[&](float a,float b,float lo,float hi,float u,float v,V c,float mat=0.f){
+                stone.box(s*a,s*b,lo,hi,z+u,z+v,c,mat);
+            };
+            const float zUnder=depth==2?.82f:4.67f;
+            join(clearWidth121,end,11.44f,11.68f,-.18f,zUnder,heel);
+            join(clearWidth121,end,top-.11f,top+.66f,-.10f,zUnder,ash);
+            join(clearWidth121-.15f,end+.14f,top-.23f,top-.102f,-.19f,.70f,cap);
+            join(clearWidth121-.105f,end+.09f,top+.62f,top+.78f,-.164f,.52f,verdigris);
+            for(int n=0;n<3;++n){
+                const float x=clearWidth121+3.12f*float(n),reach=depth==0?.57f:.43f;
+                join(x-.12f,x+reach+.12f,WATER-.60f,11.56f,-.212f,1.21f,heel,18.f);
+                join(x,x+reach,11.43f,top+.12f,-.08f,.72f,ash);
+                join(x-.09f,x+reach+.09f,11.45f,11.81f,-.172f,.85f,cap);
+                join(x-.035f,x+reach+.04f,12.06f,12.15f,-.146f,.745f,verdigris);
+                join(x-.061f,x+reach+.06f,top-.52f,top-.36f,-.154f,.74f,cap);
+                front(s,x+.065f,x+.17f,12.35f,top-.56f,z-.088f,cap);
+                if(depth==0&&n<2){
+                    const float a=x+reach+.04f,b=x+3.12f-.044f;
+                    // Real-depth sill, the shutters stop at mid-height. Each
+                    // bay is framed separately and none crosses the opening.
+                    if(n==1)join(a,b,11.6f,14.16f,.24f,.94f,ink);
+                    else{
+                        join(a,b,12.16f,12.32f,.28f,.86f,verdigris);
+                        join(a,b,13.05f,13.173f,.28f,.86f,cap);
+                        for(int l=0;l<5;++l){
+                            const float k=mix(a,b,.085f+.189f*float(l));
+                            join(k-.023f,k+.023f,12.31f,13.08f,.36f,.46f,brass);
+                        }
                     }
+                    join(a,b,14.13f,14.29f,.35f,1.03f,cap);
+                    for(int pane=0;pane<3;++pane){
+                        const float l=mix(a,b,float(pane)/3.f)+.019f;
+                        const float r=mix(a,b,float(pane+1)/3.f)-.019f;
+                        // A narrow open clerestory above the three glazed lights.
+                        front(s,l,r,14.29f,17.25f,z+.47f,pane==1?broken:sea,6.f);
+                        front(s,l+.083f,l+.141f,14.42f,16.71f,z+.466f,broken,6.f);
+                        join(l-.019f,l+.037f,14.222f,17.92f,.306f,.59f,verdigris);
+                    }
+                    join(b-.055f,b+.016f,14.222f,17.92f,.306f,.62f,verdigris);
+                    join(a,b,17.19f,17.31f,.29f,.80f,brass);
+                    join(a,b,17.82f,18.005f,.28f,.91f,cap);
                 }
-                for(int pane118=0;pane118<4;++pane118){
-                    const float p118=x118+.48f+.865f*float(pane118);
-                    wall118(s118*p118,s118*(p118+.075f),14.f,cap118-.12f,z118+.10f,blue118);
+                if((depth==0&&n!=1)||(depth==1&&n==1)){
+                    const float k=x+reach*.49f,y=15.28f;
+                    join(k-.13f,k+.13f,y-.28f,y+.24f,-.236f,.023f,ink);
+                    join(k-.21f,k+.21f,y+.238f,y+.349f,-.323f,.02f,verdigris);
+                    join(k-.16f,k+.16f,y-.285f,y-.212f,-.287f,.016f,brass);
+                    front(s,k-.085f,k+.085f,y-.197f,y+.204f,z-.244f,lamp,2.f);
+                    front(s,k-.117f,k+.117f,y-.048f,y-.017f,z-.25f,brass,6.f);
                 }
-                for(float band118:{14.00f,16.53f,18.68f}){
-                    wall118(xA118,xB118,band118,band118+.125f,z118+.075f,blue118);
-                    wall118(xA118,xB118,band118+.12f,band118+.158f,z118+.05f,gilt118,6.f);
-                }
-                wall118(lo118,hi118,14.86f,15.82f,z118-.085f,ink118,6.f);
-                wall118(s118*(x118+.091f),s118*(x118+.31f),15.01f,15.71f,z118-.105f,lamp118,2.f);
-                for(float edge118:{14.97f,15.36f,15.69f})
-                    wall118(lo118,hi118,edge118,edge118+.061f,z118-.11f,gilt118,6.f);
             }
         }
-        // Glimpses of the remote harbour through the open centre.
-        for(int rib118=0;rib118<7;++rib118){
-            const float t118=float(rib118);
-            const float x118=side118*(.78f+t118*1.76f),z118=123.f+8.f*t118;
-            const float mast118=11.95f+4.1f*std::sin(t118*.92f+side118*.56f);
-            wall118(x118,x118+.26f,0.f,mast118,z118,blue118,6.f);
-            wall118(x118-.56f,x118+.79f,mast118-.38f,mast118-.24f,z118,sea118,6.f);
-            wall118(x118+.01f,x118+.21f,mast118,mast118+.19f,z118,rim118,2.f);
+        // The two low quay silhouettes recede toward the vanishing point,
+        // but end below the principal actor composition.
+        for(int n=0;n<2;++n){
+            const float x=s*(10.8f+6.9f*float(n)),z=148.f+26.f*float(n)+s*7.f;
+            const float h=9.18f+float(n)*2.31f;
+            stone.box(x-2.2f,x+2.2f,WATER-.33f,4.71f,z,z+7.3f,heel);
+            stone.box(x-.48f,x+.48f,4.7f,h,z+1.6f,z+2.34f,ash);
+            stone.box(x-1.18f,x+1.18f,h-.04f,h+.40f,z+1.33f,z+2.71f,verdigris);
+            stone.front(x-.116f,x+.116f,h+.08f,h+.236f,z+1.32f,lamp*.72f,6.f);
         }
     }
-    wall118(-11.5f,11.5f,7.f,12.30f,94.66f,ink118);
-    rail118(-11.5f,11.5f,12.30f,94.47f,.64f,tile118);
-    for(int k118=-14;k118<=14;++k118){
-        const float x118=k118*.81f;
-        wall118(x118-.038f,x118+.038f,12.28f,13.10f,94.51f,blue118,6.f);
-        if(k118%4==0)wall118(x118-.061f,x118+.061f,12.28f,13.10f,94.48f,gilt118,6.f);
+    // A straight old stone coping supports a light two-rail iron balustrade.
+    // Its footing meets the terrace and its entire front stays beyond z=94.
+    const float edge=archiveTerrain(0.f,94.5f)-.22f;
+    stone.box(-11.53f,11.53f,WATER-.31f,edge-.055f,94.54f,95.20f,heel,18.f);
+    stone.box(-11.55f,11.55f,edge-.071f,edge+.069f,94.43f,95.21f,cap);
+    stone.box(-11.45f,11.45f,edge+.07f,edge+.117f,94.50f,94.63f,verdigris);
+    for(int n=-10;n<=10;++n){
+        const float x=float(n)*1.13f;
+        const bool spine=n%3==0;
+        const float w=spine?.053f:.023f;
+        stone.box(x-w,x+w,edge+.081f,edge+.84f,94.51f,94.62f,spine?brass:ink);
+        if(spine)stone.box(x-.077f,x+.077f,edge+.064f,edge+.21f,94.475f,94.665f,verdigris);
     }
-    wall118(-11.5f,11.5f,13.03f,13.12f,94.46f,blue118,6.f);
-    rail118(-11.5f,11.5f,13.12f,94.44f,.16f,rim118);
+    stone.box(-11.5f,11.5f,edge+.28f,edge+.323f,94.526f,94.62f,ink);
+    stone.box(-11.56f,11.56f,edge+.82f,edge+.885f,94.478f,94.667f,brass);
+    stone.box(-11.53f,11.53f,edge+.885f,edge+.911f,94.498f,94.65f,cap);
 }
 inline Mesh makeArchive(){
     Mesh m;

@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v120";
+        base/=L"SilentDrift-FirstLight-v121";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v120\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v121\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v120\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v121\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -6933,6 +6933,93 @@ public:
         auto bounds=D2D1::RectF(x-spriteWidth*.5f,foot-spriteHeight,x+spriteWidth*.5f,foot);
         overlay->DrawBitmap(prepare(sheet,worldArtChapter),bounds,opacity,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&source);
         resetTransform();
+    }
+    // Archive furniture is a hand-painted three-quarter view. Its plinths are at
+    // different depths: sample only each load-bearing foot, not the empty span.
+    struct JointPrint121 {
+        std::array<float,80> heel{};
+        float inset=0.f;
+        bool known=false;
+    };
+    std::array<JointPrint121,4> jointPrints121{};
+    void archiveObject121(int cell121,V anchor121,float x121,float y121,float h121,float rise121,bool flip121=false){
+        if(h121<=0.f)return;
+        auto& atlas121=loadPicture(Picture::ArchiveProps);
+        const auto rect121=atlas121.cells.at(cell121);
+        const float ch121=std::max(1.f,rect121.bottom-rect121.top);
+        const float cw121=std::max(1.f,rect121.right-rect121.left),w121=h121*cw121/ch121;
+        if(x121+w121*.92f<0.f||x121-w121*.92f>float(width)||y121+h121*.28f<0.f||y121-h121*1.29f>float(height))return;
+        auto& print121=jointPrints121.at(cell121);
+        const int count121=static_cast<int>(print121.heel.size());
+        if(!print121.known&&!atlas121.pixels.empty()){
+            print121.heel.fill(-1.f);
+            float inset121=1.f;
+            const int low121=int(rect121.bottom)-1;
+            const float band121=cell121==2?.275f:cell121==1?.123f:cell121==0?.237f:.109f;
+            for(int i121=0;i121<count121;++i121){
+                const float u121=(float(i121)+.5f)/float(count121);
+                // Bench: the two rails have open air between them. Maple: three
+                // porcelain shoes carry the bowl; do not stamp the round belly.
+                if(cell121==2&&!(u121<.09f||(u121>.12f&&u121<.20f)||
+                    (u121>.213f&&u121<.316f)||(u121>.783f&&u121<.904f)))continue;
+                if(cell121==1&&!((u121>.327f&&u121<.423f)||(u121>.577f&&u121<.668f)||
+                    (u121>.67f&&u121<.737f)))continue;
+                const int a121=int(rect121.left+cw121*float(i121)/float(count121));
+                const int b121=int(rect121.left+cw121*float(i121+1)/float(count121));
+                const int high121=std::max(int(rect121.top),low121-int(ch121*band121));
+                bool found121=false;
+                for(int v121=low121;v121>=high121&&!found121;--v121)for(int j121=a121;j121<b121;++j121){
+                    const size_t slot121=(size_t(v121)*atlas121.width+size_t(j121))*4u+3u;
+                    if(slot121>=atlas121.pixels.size()||atlas121.pixels[slot121]<188)continue;
+                    const float dist121=float(low121-v121)/ch121;
+                    if(cell121==2&&u121>.213f&&u121<.316f&&dist121>.072f)break;
+                    if(cell121==1&&u121<.668f&&dist121>.069f)break;
+                    print121.heel[i121]=dist121;
+                    inset121=std::min(inset121,dist121);
+                    found121=true;break;
+                }
+            }
+            print121.inset=inset121<.04f?inset121:0.f;
+            print121.known=true;
+        }
+        const float base121=y121+print121.inset*h121;
+        if(print121.known&&h121>=12.f){
+            // The reading aisle's port-side light is fixed in the world. Its
+            // cast turns on the actual triangle floor when the camera swings.
+            V toe121=anchor121+V{.255f,0,.498f}*rise121;
+            toe121.y=archiveCastGround(toe121.x,toe121.z);
+            float sx121,sy121,dx121=0.f,dy121=0.f;
+            if(project(toe121,sx121,sy121)){
+                const float factor121=std::min(1.f,.41f*h121/std::max(1.f,std::hypot(sx121-x121,sy121-y121)));
+                dx121=(sx121-x121)*factor121;dy121=(sy121-y121)*factor121;
+            }
+            const float step121=w121/float(count121);
+            const float side121=flip121?-1.f:1.f;
+            const V ink121=rgb(38,31,55),shade121=rgb(47,38,65);
+            const float penumbra121=std::clamp(.014f*h121,1.35f,8.f);
+            const int stride121=w121<60.f?4:w121<132.f?2:1;
+            for(int i121=0;i121<count121;i121+=stride121){
+                float d121=print121.heel[i121];
+                for(int q121=i121+1;q121<i121+stride121;++q121)d121=std::max(d121,print121.heel[q121]);
+                if(d121<0)continue;
+                const float radius121=step121*float(stride121)*.53f;
+                const float center121=x121+side121*((float(i121)+.5f*float(stride121))*step121-w121*.5f);
+                const float contact121=base121-d121*h121;
+                if(h121>72.f){
+                    const float throw121=cell121==2?.68f:cell121==1?.84f:.97f;
+                    const float penX121=dx121*throw121,penY121=dy121*throw121;
+                    const float slope121=std::abs(penY121)/std::max(1.f,std::hypot(penX121,penY121));
+                    const float opacity121=.018f+.064f*slope121;
+                    line(center121,contact121,center121+penX121,contact121+penY121,shade121,opacity121,
+                        std::max(1.f,radius121*2.4f));
+                    line(center121,contact121,center121+penX121*.53f,contact121+penY121*.53f,
+                        shade121,opacity121*1.27f,std::max(1.f,radius121*2.18f));
+                }
+                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.26f,penumbra121*1.94f);
+                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.62f,penumbra121*.75f);
+            }
+        }
+        sprite(Picture::ArchiveProps,cell121,x121,base121,h121,flip121);
     }
     bool uprightSprite(Picture key,V foot,float halfWidth,float rise,float opacity){
         float lx,ly,rx,ry,cx,cy,tx,ty;
