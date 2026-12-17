@@ -1032,11 +1032,19 @@ struct Crossing109 {
         return 1.34f+float(slot)*dawn+(slot==2?.25f:0.f);
     }
     static constexpr float seal=8.61f;
+    // The same small ensemble is idle when the player leaves the northern
+    // ward. Its descending answer returns at the gate in a different mode.
+    static constexpr int towers113=4,crystal113=5,sign113=6,ferry113=7;
+    static constexpr float tomorrow113=60.f/72.f,horn113=60.f/75.f;
+    static constexpr float approach113=ArchiveConfluenceGate+.47f;
+    static constexpr float reply113=ArchiveFarewellHorn+1.76f;
+    bool shared113=false;
+    FinishSource strike113=FinishSource::Blade;
 };
 class NightRound109 {
     struct Voice109{
         uint32_t phase=0,step=0,edge=0,rimStep=0;
-        float level=0.f,damp=0.f,attack=0.f,bright=0.f,pan=0.f;
+        float level=0.f,damp=0.f,attack=0.f,bright=0.f,pan=0.f,edgeAttack113=.005f;
     };
     std::array<Voice109,6> voices109{};
     int scene109=0;
@@ -1058,6 +1066,14 @@ class NightRound109 {
         v109.rimStep=step109(pitch109*(felt109?2.011:2.717));
         v109.pan=pan109;v109.level=level109;v109.bright=felt109?.21f:.33f;
         v109.damp=felt109?.999927f:.999836f;alive109=true;
+        if(scene109>=Crossing109::towers113){
+            // Softer knee than the ward bell. Crisp brass only on the
+            // answering voice; the sustained one has a quiet moving fifth.
+            v109.edgeAttack113=felt109?.00047f:.0022f;
+            v109.damp=felt109?.999936f:.999865f;
+            v109.bright=felt109?.19f:.24f;
+            v109.rimStep=step109(pitch109*(felt109?1.5007:2.004));
+        }
     }
 public:
     void set(const Crossing109& line109)noexcept{
@@ -1105,6 +1121,79 @@ public:
             note109(Crossing109::seal,eb109*.5,1800.f,-.07f,true);
             note109(Crossing109::seal+.106f,bb109*.5,1470.f,.24f,true);
             note109(Crossing109::seal+slow109,eb109*2.,1020.f,-.21f,true);
+        }else{
+            // "The name left open": D A C [rest] D. Dispatch only a
+            // crossed note, never play through a skipped passage.
+            constexpr double d113=293.664768,a113=440.,c113=523.25113,f113=349.228231;
+            constexpr float beat113=Crossing109::tomorrow113;
+            const float side113=line109.west?-.37f:.37f;
+            const bool shared113=line109.shared113;
+            if(scene109==Crossing109::towers113){
+                // The last station takes the first phrase. The other end
+                // completes it from across the stereo field before unlock.
+                const float at113=Crossing109::approach113;
+                note109(1.07f,d113,1280.f,side113,true);
+                note109(1.07f+beat113,a113,980.f,side113,false);
+                note109(1.07f+beat113*1.5f,c113,1020.f,side113,true);
+                note109(1.07f+beat113*3.f,a113*.5,1140.f,-side113,true);
+                note109(at113,d113*.5,1520.f,-side113,true);
+                note109(at113+beat113*.5f,f113,980.f,-side113,false);
+                note109(at113+beat113,a113,1120.f,side113,true);
+                note109(ArchiveConfluenceOpen+.55f,d113,1180.f,0.f,true);
+                note109(ArchiveConfluenceOpen+.62f,a113*.5,800.f,-side113,true);
+            }else if(scene109==Crossing109::crystal113){
+                const float at113=ArchiveFinishPortrait+.26f;
+                // A single memory of the last move, not a second impact.
+                switch(line109.strike113){
+                case FinishSource::Blade:note109(at113,a113,980.f,-.19f,false);break;
+                case FinishSource::Parry:
+                    note109(at113,d113*.5,1200.f,-.32f,true);
+                    note109(at113+.19f,a113,940.f,.32f,false);break;
+                case FinishSource::Pulse:
+                    note109(at113,d113,990.f,0.f,true);
+                    note109(at113+.38f,d113*2.,680.f,-.20f,true);break;
+                case FinishSource::Spell:
+                    note109(at113,f113,940.f,.27f,true);
+                    note109(at113+.21f,c113,870.f,-.27f,true);break;
+                case FinishSource::Echo:
+                    note109(at113,c113,980.f,-.26f,false);
+                    note109(at113+beat113*.5f,c113,530.f,.26f,true);break;
+                }
+                note109(ArchiveKeyOffer-.36f,d113*.5,1210.f,-.20f,true);
+                note109(ArchiveKeyOffer+1.02f,a113*.5,1230.f,-.19f,true);
+                note109(ArchiveKeyOffer+1.02f+beat113*.5f,d113,860.f,.24f,true);
+            }else if(scene109==Crossing109::sign113){
+                note109(.87f,d113,1120.f,0.f,true);
+                note109(.87f+beat113,a113,1080.f,-.15f,true);
+                note109(.87f+beat113*1.5f,c113,880.f,.15f,false);
+                const float at113=ArchiveEndingResolve+.59f;
+                if(shared113){
+                    note109(at113,d113,1100.f,-.33f,true);
+                    note109(at113+beat113*.5f,f113,960.f,.33f,true);
+                    note109(at113+beat113,a113,1000.f,-.33f,true);
+                    note109(at113+beat113*1.5f,c113,820.f,.33f,false);
+                    note109(at113+beat113*2.5f,d113*2.,720.f,0.f,true);
+                }else{
+                    note109(at113,c113*.5,960.f,.08f,true);
+                    note109(at113+beat113,a113*.5,1140.f,.04f,true);
+                    note109(at113+beat113*2.f,d113*.5,1260.f,0.f,true);
+                }
+            }else if(scene109==Crossing109::ferry113){
+                constexpr float pace113=Crossing109::horn113;
+                const float at113=Crossing109::reply113;
+                note109(.68f,d113,1180.f,-.21f,true);
+                note109(.68f+pace113,a113,920.f,-.16f,false);
+                note109(.68f+pace113*1.5f,c113,870.f,-.09f,true);
+                note109(3.02f,shared113?f113:a113*.5,1060.f,-.18f,true);
+                // Keep both banks clear around the real horn, even if it
+                // has been muted. No later phrase is queued on the device.
+                if(last109<4.78f&&now109>=4.78f)
+                    for(auto& v113:voices109)v113.damp=std::min(v113.damp,.9992f);
+                note109(at113,d113*.5,1210.f,.28f,true);
+                note109(at113+pace113*.5f,shared113?f113:a113*.5,940.f,shared113?-.28f:.16f,true);
+                note109(at113+pace113,shared113?a113:d113,810.f,shared113?.23f:.04f,true);
+                note109(at113+pace113*1.75f,shared113?d113*2.:d113*.5,730.f,0.f,true);
+            }
         }
         last109=now109;
     }
@@ -1115,7 +1204,7 @@ public:
             if(v109.level<.035f)continue;
             alive109=true;
             v109.phase+=v109.step;v109.edge+=v109.rimStep;
-            v109.attack+=.005f*(1.f-v109.attack);
+            v109.attack+=v109.edgeAttack113*(1.f-v109.attack);
             const float fundamental109=reed109(v109.phase);
             const float rim109=v109.bright*reed109(v109.edge);
             const float octave109=.116f*reed109(v109.phase*2u+0x0d000000u);
