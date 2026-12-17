@@ -63,8 +63,20 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
     unsigned bFrame=0,bRevision=0;
     double bSim=0;
     const auto bRequire=[](bool bOk,const char* bReason){if(!bOk)throw std::runtime_error(bReason);};
+    // Optional additive evidence for one offscreen round trip; never active in foreground play.
+    wchar_t archiveDefenseOpt[2]={};
+    const bool archiveDefense=roundTrip100&&
+        GetEnvironmentVariableW(L"SILENTDRIFT_ARCHIVE_DEFENSE_HANDOFF",archiveDefenseOpt,2u)==1u&&
+        archiveDefenseOpt[0]==L'1';
+    std::ofstream defenseArchive;
+    if(archiveDefense){
+        defenseArchive.open(bProof/L"defense-handoff.csv");
+        if(!defenseArchive)throw std::runtime_error("Cannot open defense-composite evidence log");
+        defenseArchive<<"frame,pid,screen,film,stage,normal_body,action_body,composite_png,status\n";
+    }
     wchar_t frameOpt125[2]={};
-    const bool focus125=roundTrip100&&GetEnvironmentVariableW(L"SILENTDRIFT_FOCUS_RETURN",frameOpt125,2u)==1u&&
+    const bool focus125=!archiveDefense&&roundTrip100&&
+        GetEnvironmentVariableW(L"SILENTDRIFT_FOCUS_RETURN",frameOpt125,2u)==1u&&
         frameOpt125[0]==L'1';
     const auto bShot=[&](const std::string& bTag){
         if(focus125&&bTag!="defense-layer"&&bTag!="landing"&&bTag!="lookout-receipt-101"&&
@@ -100,6 +112,22 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
         if(roundTrip100){v80Fov=0.f;r.heroActionPaint101=0;} // Invalidate diagnostics only, never move the camera.
         frame(bDt);++bFrame;bSim+=bDt;
         if(roundTrip100){
+            if(archiveDefense&&bFrame>=808u&&bFrame<=824u){
+                const auto png=std::to_string(bFrame)+"-defense-handoff.png";
+                bool archived=false;
+                try{
+                    bShot("defense-handoff"); // after the complete composed frame
+                    archived=true;
+                }catch(const std::exception&){
+                    // Keep checkpoint/route evidence. This sidecar is not a pass if any original is absent.
+                }
+                defenseArchive<<bFrame<<','<<bPid<<','<<int(screen)<<','<<int(cinema)<<','<<bStage
+                              <<','<<r.drewPlayerInWorld()<<','<<r.heroActionPaint101
+                              <<','<<png<<','<<(archived?"saved":"missing")<<'\n';
+                defenseArchive.flush();
+                if(!defenseArchive)
+                    throw std::runtime_error("Cannot record defense-composite evidence receipt");
+            }
             // Record composited frames on both sides of the observed handoff, including any nearby shifted action.
             if(focus125&&((bFrame>=813u&&bFrame<=824u)||
                 (bFrame>=781u&&bFrame<=856u&&r.heroActionPaint101&&!r.drewPlayerInWorld())))bShot("defense-layer");
