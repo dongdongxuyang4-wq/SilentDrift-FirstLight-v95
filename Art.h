@@ -1756,21 +1756,21 @@ inline void appendArchiveEntry126(Mesh& m){
     }
 }
 inline void appendArchiveWater126(Mesh& m){
-    // Keep original water beyond the landing. At all four sides of the local
-    // surface, the transition weight is exactly zero, matching the old shade.
+    // The grid only carries near-shore depth. The rest of the inlet
+    // shares its wave phase, with a single handoff to the northern gallery.
     const V old=rgb(45,54,99),still=rgb(72,110,131),up{0,1,0};
     constexpr float l=-38.f,r=38.f,a=-44.f,b=5.f;
     const auto outer=[&](float x0,float x1,float z0,float z1){
-        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},old,12.f);
+        const bool inlet127=z0<b;
+        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},old,inlet127?134.f:12.f);
+        if(inlet127)for(size_t k=m.vertices.size()-6;k<m.vertices.size();++k)m.vertices[k].u=2.8f;
     };
     outer(-81.f,81.f,-59.f,a);outer(-81.f,81.f,b,118.f);
     outer(-81.f,l,a,b);outer(r,81.f,a,b);
     const auto sample=[&](float x,float z){
-        const float taper=smooth((z-a)/7.1f)*smooth((b-z)/13.f)*
-                       smooth((x-l)/10.f)*smooth((r-x)/10.f);
         const float localDepth=std::clamp(.40f*(std::abs(x)-archiveWidth(z)-.90f)
                               +.13f*std::max(0.f,WATER-archiveTerrain(x,z)),0.f,2.8f);
-        return Vertex{{x,WATER,z},up,still,134.f,0.f,localDepth,taper};
+        return Vertex{{x,WATER,z},up,still,134.f,0.f,localDepth,0.f};
     };
     constexpr int cols=44,rows=27;
     for(int j=0;j<rows;++j)for(int i=0;i<cols;++i){
@@ -1781,6 +1781,106 @@ inline void appendArchiveWater126(Mesh& m){
     }
 }
 
+// Only draw this seaward extension from inside the archive ring. The
+// moving lift must keep its view down into the actual lower district.
+inline void appendArchiveSouth127(Mesh& m){
+    const auto sea127=[&](float x0,float x1,float z0,float z1){
+        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},rgb(72,110,131),134.f);
+        for(size_t k=m.vertices.size()-6;k<m.vertices.size();++k)m.vertices[k].u=2.8f;
+    };
+    sea127(-415.f,415.f,-422.f,-59.f);
+    sea127(-415.f,-81.f,-59.f,5.f);
+    sea127(81.f,415.f,-59.f,5.f);
+    const ArchiveGallery121::Masonry a127{m};
+    const V ink=rgb(47,55,73),grey=rgb(88,104,123),cap=rgb(142,148,148),
+        brass=rgb(172,127,78),lamp=rgb(252,193,105),oxide=rgb(86,124,132);
+    // End of the old platform, entirely past the southern traversal limit.
+    // Let the eye see the lower quays through separated open bronze rails.
+    for(int k=-5;k<=5;++k){
+        const float x=1.88f*k,z=-31.53f;
+        const float top=archiveCastGround(x,z);
+        a127.box(x-.941f,x+.941f,WATER-.31f,top+.062f,z-.43f,z+.08f,grey);
+        a127.box(x-.942f,x+.942f,top+.03f,top+.131f,z-.47f,z+.11f,cap);
+        a127.box(x-.084f,x+.084f,top+.072f,top+.92f,z-.133f,z+.043f,ink);
+        a127.box(x-.10f,x+.10f,top+.80f,top+.91f,z-.15f,z+.06f,brass);
+        if(k<5){
+            const float next=archiveCastGround(x+1.88f,z);
+            for(float v:{.38f,.85f}){
+                const V u{x,top+v,z-.06f},w{x+1.88f,next+v,z-.06f},rise{0,.048f,0};
+                m.quad(u,w,w+rise,u+rise,v>.6f?brass:oxide);
+                m.quad(u+rise,w+rise,w+rise+V{0,0,.060f},u+rise+V{0,0,.060f},cap);
+            }
+        }
+    }
+    // A working tidal aqueduct, receding behind the lift rather than a
+    // second skyline pasted into the lens. Every support sinks below water.
+    for(int k=-2;k<=7;++k){
+        const float x=float(k)*7.7f+11.f,z=-55.9f;
+        const float span=k<1?3.43f:k<5?4.31f:5.24f;
+        if(k!=3){
+            a127.box(x-3.86f,x+3.86f,span-.53f,span+.18f,z-1.35f,z+.56f,ink);
+            a127.box(x-3.85f,x+3.85f,span+.08f,span+.29f,z-.63f,z+.65f,grey);
+            a127.box(x-3.83f,x+3.83f,span+.21f,span+.25f,z+.64f,z+.67f,brass);
+        }
+        const float p=x-3.85f;
+        const float crest=span+(k==3||k==4?2.38f:.60f);
+        a127.box(p-.65f,p+.65f,WATER-.8f,crest,z-1.15f,z+.51f,grey);
+        a127.box(p-.86f,p+.86f,WATER-.35f,WATER+.86f,z-1.39f,z+.68f,ink);
+        a127.box(p-.79f,p+.79f,crest-.10f,crest+.14f,z-1.23f,z+.64f,oxide);
+        if(k==3||k==4||k==0){
+            a127.box(p-.29f,p+.29f,crest+.12f,crest+.89f,z-.46f,z+.29f,lamp,2.f);
+            a127.box(p-.56f,p+.56f,crest+.89f,crest+1.10f,z-.64f,z+.47f,ink);
+        }
+    }
+    // Two dark headlands leave a distant channel deliberately open in
+    // between. A salt shelf and its weathered crown share the same contour.
+    for(int n=0;n<2;++n){
+        const float west=n==0?-115.f:81.f,east=n==0?58.f:232.f;
+        const auto crest127=[&](int i,float h){
+            const float t=float(i)/17.f;
+            const float height=(n==0?14.9f:18.2f)*std::sin(PI*t)*
+                (.47f+.32f*rand01(381u+uint32_t(7*i+n))+.18f*std::cos(t*17.f));
+            const float z=-112.f+12.f*std::sin(t*6.f+1.7f*n)+5.f*(1.f-h);
+            return V{mix(west,east,t),WATER-.52f+height*h,z};
+        };
+        for(int i=0;i<17;++i){
+            m.quad(crest127(i,.0f),crest127(i+1,0.f),crest127(i+1,.82f),crest127(i,.82f),rgb(57,65,90));
+            m.quad(crest127(i,.82f),crest127(i+1,.82f),crest127(i+1,1.f),crest127(i,1.f),rgb(92,92,117));
+        }
+    }
+}
+// Give the split relay its own grounded pedestal and paired receiver
+// wheels. Its two headings carry the same counterweight as the hall rack.
+inline void appendArchiveReceiver127(Mesh& m){
+    const auto& stop127=relayStops()[1];
+    const float x=stop127.x,z=stop127.z,y=archiveCastGround(x,z);
+    const ArchiveGallery121::Masonry arch127{m};
+    const V dark=rgb(52,59,76),tide=rgb(72,112,123),leaf=rgb(166,149,125),edge=rgb(200,149,83);
+    const auto box=[&](float dx,float w,float bottom,float top,float depth,V color){
+        arch127.box(x+dx-w,x+dx+w,y+bottom,y+top,z-depth,z+depth,color);
+    };
+    box(0,1.42f,-.38f,.12f,.72f,dark);
+    box(0,1.36f,.084f,.24f,.67f,leaf);
+    box(0,1.21f,.22f,1.23f,.51f,tide);
+    box(0,1.31f,1.20f,1.33f,.60f,edge);
+    for(float side:{-1.f,1.f}){
+        const float dx=.61f*side;
+        box(dx,.33f,1.29f,2.25f,.17f,dark);
+        box(dx,.086f,1.45f,2.14f,.34f,edge);
+        box(side*1.137f,.046f,.25f,1.25f,.546f,leaf);
+        const auto rim=[&](int i,float r,float offset){
+            const float a=static_cast<float>(i)*PI/12.f;
+            return V{x+dx+r*std::cos(a),y+1.94f+r*std::sin(a),z+offset};
+        };
+        for(int i=0;i<24;++i){
+            m.quad(rim(i,.53f,-.26f),rim(i+1,.53f,-.26f),rim(i+1,.53f,.27f),rim(i,.53f,.27f),tide);
+            for(float front:{-.26f,.27f}){
+                m.quad(rim(i,.54f,front),rim(i+1,.54f,front),rim(i+1,.39f,front),rim(i,.39f,front),i%3?edge:leaf);
+                if(i%6==0)m.quad(rim(i,.4f,front),rim(i+1,.4f,front),rim(i+1,.06f,front),rim(i,.06f,front),leaf);
+            }
+        }
+    }
+}
 inline Mesh makeArchive(){
     Mesh m;
     constexpr float left=-60.f,front=-38.f,step=1.25f;
@@ -1797,6 +1897,7 @@ inline Mesh makeArchive(){
     appendStacks118(m);
     appendSeaGallery118(m);
     appendArchiveEntry126(m);
+    appendArchiveReceiver127(m);
     appendArchiveWater126(m);
     for(float z:{-10.5f,43.f,62.f,91.f}){
         const float center=archiveTerrain(0,z);

@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v126";
+        base/=L"SilentDrift-FirstLight-v127";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v126\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v127\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v126\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v127\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -1762,8 +1762,7 @@ float4 shadeWorldMesh(Pixel i,bool face){
         lit=lerp(float3(.074,.147,.265),float3(.31,.204,.325),ochre*.57);
         lit+=shine*float3(.081,.21,.38)*(.41+.40*sin(q.x*.33+eyeTime.w*.23));
     }
-    // Archive entrance only. All other mat12 surfaces and the open north
-    // gallery keep their original path. uv.y is zero at this patch's edge.
+    // The entire southern basin shares one horizon, fading into the old north water.
     [branch] if(i.material==134){
         const float2 q=i.world.xz;
         const float wave12=sin(q.y*2.8+q.x*.21+eyeTime.w*.95+.22*sin(q.x*.65));
@@ -1781,7 +1780,9 @@ float4 shadeWorldMesh(Pixel i,bool face){
         float3 wash=lerp(face,float3(.160,.223,.246),low*.58);
         wash+=sheen*float3(.075,.087,.101)*(.47+.53*grazing);
         wash+=low*(.29+.71*smoothstep(.02,.80,fillet))*float3(.025,.041,.046);
-        lit=lerp(old12,wash,saturate(i.uv.y));
+        const float reach127=smoothstep(45.,219.,distance);
+        wash=lerp(wash,float3(.315,.285,.374),reach127*.78);
+        lit=lerp(old12,wash,1.-smoothstep(-8.,5.,q.y));
     }
     if(i.material==1||i.material==16){
         float wave=sin(i.world.x*.79+i.world.z*.54+eyeTime.w*1.6)+.7*cos(i.world.z*1.24-i.world.x*.33+eyeTime.w*1.34);
@@ -5987,7 +5988,10 @@ public:
         }
         dawnFerryTerrain=staticBuffer(dawnLocal,dawnFerryTerrainSize);
         Mesh archiveLocal=makeArchive();
+        const auto liftExtent127=archiveLocal.vertices.size();
+        appendArchiveSouth127(archiveLocal);
         archive=staticBuffer(tileMesh(archiveLocal,archiveTiles),archiveSize);
+        archiveLocal.vertices.resize(liftExtent127);
         for(auto& vertex:archiveLocal.vertices)vertex.pos+=ArchiveWorldOrigin;
         archiveLiftTerrain=staticBuffer(archiveLocal,archiveLiftTerrainSize);
         liftShaft=staticBuffer(makeArchiveLiftShaft(),liftShaftSize);

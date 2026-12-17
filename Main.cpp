@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -1018,14 +1018,17 @@ public:
                     const float caption122=level122*smooth(cineTime/.75f)*(.52f+.48f*return122);
                     state88.open122=caption122*.72f*(1.f-.94f*door122);
                     state88.hall122=caption122*door122;
-                }else if(cinema==Cutscene::None&&cue!=MusicCue::Key){
+                }else if((cinema==Cutscene::None&&cue!=MusicCue::Key)||cinema==Cutscene::ArchiveSignature){
                     const auto& door122=archiveStops()[1];
                     const auto& sea122=archiveStops()[7];
                     const float dx122=g.s.at.x-door122.x,dz122=g.s.at.z-door122.z;
                     const float inside122=smooth((7.80f-std::sqrt(dx122*dx122+dz122*dz122))*.20f);
                     const float coast122=smooth((g.s.at.z-sea122.z+20.f)/18.f)*
                         smooth((42.f-std::abs(g.s.at.x-sea122.x))/25.f);
-                    const float dialogue122=level122*(g.talk.title.empty()?1.f:.36f);
+                    const float live127=g.talk.title.empty()?1.f:.36f;
+                    const float room127=cinema==Cutscene::ArchiveSignature?
+                        mix(live127,.36f-.16f*signatureDetail127(),signatureWindow127()):live127;
+                    const float dialogue122=level122*room127;
                     state88.open122=dialogue122*.72f*(1.f-.94f*inside122)*(1.f-.78f*coast122);
                     state88.hall122=dialogue122*inside122;
                     state88.shore122=dialogue122*.90f*coast122;
@@ -14568,9 +14571,28 @@ private:
         r.warmPicture(Picture::BridgeGuard);r.warmPicture(Picture::BridgeStrike);r.warmPicture(Picture::BridgeFracture);
         r.prepareBridgeCombatArt();
     }
+    // The three caption beats share one floor. Short extra space for the
+    // wax tear and the existing memory motif scales with the effects slider.
+    float signatureWindow127() const{
+        return smooth(cineTime/.31f)*(1.f-smooth((cineTime-ArchiveSignatureReturn)/
+            (ArchiveSignatureDuration-ArchiveSignatureReturn)));
+    }
+    float signatureDetail127() const{
+        const auto pulse127=[this](float beat,float hold,float tail){
+            const float rel=cineTime-beat;
+            return smooth((rel+.19f)/.17f)*(1.f-smooth((rel-hold)/tail));
+        };
+        return std::max(pulse127(ArchiveOpenSheet,.43f,.46f),
+                        pulse127(ArchiveReadSignature,.71f,.81f));
+    }
     int musicVolumeDuringScene() const{
         if(!active)return 35;
         if(screen==Screen::Pause)return 54;
+        if(cinema==Cutscene::ArchiveSignature&&screen==Screen::Play){
+            const float effects127=audio.audible()?.01f*static_cast<float>(audio.volume()):0.f;
+            const float bed127=100.f-signatureWindow127()*(16.f+15.f*effects127*signatureDetail127());
+            return std::min(g.talk.title.empty()?100:75,static_cast<int>(std::lround(bed127)));
+        }
         if(cinema==Cutscene::ArchiveClimax&&audio.audible()){
             // Two independent releases. The melody keeps playing between
             // transients; SFX off leaves an unbroken, full-level score.
@@ -15067,9 +15089,11 @@ private:
             }
             if(cinema==Cutscene::ArchiveLiftRide&&win&&interactive&&before<ArchiveLiftDuration-.72f&&
                 cineTime>=ArchiveLiftDuration-.72f)audio.play(SoundDeck::Ring);
-            if(cinema==Cutscene::ArchiveSignature&&win&&interactive){
-                if(before<ArchiveOpenSheet&&cineTime>=ArchiveOpenSheet)audio.play(SoundDeck::WitnessRecord);
-                if(before<ArchiveReadSignature&&cineTime>=ArchiveReadSignature)audio.play(SoundDeck::RecallMotif);
+            if(cinema==Cutscene::ArchiveSignature&&win&&interactive&&!skipCutA03&&cineTime<ArchiveSignatureReturn){
+                if(before<ArchiveReadSignature&&cineTime>=ArchiveReadSignature)
+                    audio.play(SoundDeck::RecallMotif);
+                else if(before<ArchiveOpenSheet&&cineTime>=ArchiveOpenSheet)
+                    audio.play(SoundDeck::ArchiveWax127);
             }
             if(cinema==Cutscene::ArchiveConfluence&&win&&interactive&&cineTime<ArchiveConfluenceReturn&&
                !(edge[VK_RETURN]||edge[VK_ESCAPE]||edge[VK_SPACE]||pad.hit(PadButton::A|PadButton::B))){
@@ -15090,7 +15114,12 @@ private:
                 if(before<5.85f&&cineTime>=5.85f)audio.play(SoundDeck::Ring);
             }
             if(skipCutA03||cineTime>=duration()){
-                if(cinema==Cutscene::ReturnBoatVoyage)blockPauseCarryover();
+                if(cinema==Cutscene::ArchiveSignature&&win&&interactive){
+                    if(before>=ArchiveOpenSheet)audio.stopEffect(SoundDeck::ArchiveWax127);
+                    if(before>=ArchiveReadSignature)audio.stopEffect(SoundDeck::RecallMotif);
+                }
+                if(cinema==Cutscene::ReturnBoatVoyage||
+                   (cinema==Cutscene::ArchiveSignature&&skipCutA03))blockPauseCarryover();
                 if(cinema==Cutscene::ArchiveLetters){
                     if(win&&interactive)audio.stopEffect(SoundDeck::ArchiveFolio118);
                     // A held skip/confirm must not reopen the drawer or spend a dash on return.
@@ -21441,65 +21470,123 @@ private:
         const V night=rgb(16,21,39),sand=rgb(239,221,183),graphite=rgb(55,48,61);
         const V hall=g.locate(archiveStops()[1]);
         const float drift=smooth(t/ArchiveSignatureReturn);
-        const V companion=hall+V{2.05f,floorAt(4,hall.x+2.05f,hall.z-1.2f)-hall.y,-1.2f};
+        // The actor marks derive from this playthrough. Keep the reading
+        // side clear whether the drawer was reached from the east or west.
+        const bool together127=bit(g.s.crew,0);
+        const float side127=g.s.at.x>=hall.x?-1.f:1.f;
+        const float mark127=hall.x+side127*2.20f;
+        const float aisle127=hall.z-1.30f;
+        const V companion{mark127,archiveCastGround(mark127,aisle127),aisle127};
         if(returning)renderPlayWorld(dt);
         else{
-            const V cam=hall+V{mix(7.65f,6.72f,drift),mix(4.62f,3.96f,drift),-7.93f};
-            r.render(g,cam,hall+V{2.21f,2.03f,-.52f},clock,false,false,true,Renderer::CinemaSky::World);
+            const V hero127{g.s.at.x,archiveCastGround(g.s.at.x,g.s.at.z),g.s.at.z};
+            const V pair127=together127?mix(hero127,companion,.5f):mix(hero127,hall,.24f);
+            const float width127=together127?std::abs(companion.x-hero127.x):1.3f;
+            const float depth127=together127?std::abs(companion.z-hero127.z):0.f;
+            const float aspect127=w/std::max(1.f,h);
+            const float arm127=std::max(mix(11.54f,10.76f,drift),
+                (width127+1.68f)/(.424f*aspect127*.685f))+.5f*depth127;
+            const float len127=std::sqrt(arm127*arm127+3.3f*3.3f);
+            // Reserve the right-hand side for the original letter. No moves to
+            // hero position, archive flags or the gameplay camera are needed.
+            const float low127=together127?std::min(hero127.y,companion.y):hero127.y;
+            const V look127{pair127.x+.225f*aspect127*.685f*len127,low127+1.04f,pair127.z};
+            const V cam127=look127+V{0,3.30f,-arm127};
+            r.render(g,cam127,look127,clock,false,false,true,Renderer::CinemaSky::World);
         }
         r.beginUI();buttons.clear();
         WorldDressing dressing;
-        if(!returning)dressing.archiveCompanion=&companion;
+        if(!returning){
+            dressing.reading127=true;
+            if(together127)dressing.archiveCompanion=&companion;
+        }
         drawLayeredWorld(r,g,clock,false,fullFx,dressing);
         if(returning){
             r.panel(0,0,w,h,night,1-smooth((t-ArchiveSignatureReturn)/(ArchiveSignatureDuration-ArchiveSignatureReturn)));
             r.endUI();return;
         }
-        const float unfold=smooth((t-ArchiveOpenSheet)/.84f);
+        // Pick the letter up at the rack, then read it beside the cast. Timing is
+        // still driven by ArchiveWax127 / RecallMotif, not by animation frames.
+        const float show127=smooth((t-.43f)/.22f),pull127=smooth((t-.43f)/.87f);
+        const float flap127=smooth((t-ArchiveOpenSheet)/.46f);
+        const float unfold=smooth((t-ArchiveOpenSheet-.20f)/.84f);
         const float reveal=smooth((t-ArchiveReadSignature)/.57f);
-        const float show=smooth((t-.43f)/.62f);
-        const float x=w*.716f,y=h*mix(.448f,.390f,unfold);
-        r.fade(w*.31f,0,w*.69f,h,night,0,.73f*show,true);
-        {
-            Cutout sheet(r,x,y,ui(2.07f));
-            sheet.e(4,57,111,12,night,.43f*show);
-            sheet.p("M -98 -10 L 100 -10 L 100 58 L -98 58 Z",rgb(202,173,126),1.8f,graphite,show);
-            if(unfold>0){
-                const float pageScale=ui(2.07f)*(.70f+unfold*.30f);
-                r.transform(D2D1::Matrix3x2F::Scale(pageScale,pageScale)*
-                    D2D1::Matrix3x2F::Translation(x,y+ui(59*(1-unfold))));
-                sheet.p("M -92 -66 L -80 -75 L 78 -76 L 94 -63 L 93 59 L -89 59 Z",sand,2.2f,graphite,unfold);
-                sheet.p("M -82 -64 L 84 -65 L 85 49 L -80 49 Z",clear,.92f,rgb(148,126,102),unfold*.76f);
-                sheet.p("M 78 -76 L 77 -63 L 94 -63 Z",rgb(218,190,154),.85f,graphite,unfold);
-                sheet.p("M -70 -33 L 73 -33 M -68 44 L -16 44 M -15 44 L 25 44",clear,.82f,rgb(155,127,100),unfold);
-                sheet.p("M -61 42 Q -54 37 -45 32 Q -57 42 -53 41 Q -28 33 -27 36 Q -39 43 -21 37 L -11 34",
-                    clear,1.24f,rgb(106,77,79),unfold*reveal);
-                sheet.p("M -3 39 L 5 34 Q 3 43 11 37 Q 20 29 22 33 L 19 40 L 29 36",
-                    clear,1.02f,rgb(106,77,79),unfold*reveal);
-                sheet.base();
-            }
-            const float cover=show*(1-unfold);
-            if(cover>.001f){
-                sheet.p("M -98 -10 L -2 33 L 100 -10 L 100 58 L -98 58 Z",rgb(196,161,113),1.6f,graphite,cover);
-                sheet.p("M -98 -10 L -2 37 L 100 -10 Z",rgb(229,194,138),1.4f,graphite,cover);
-                sheet.e(-2,30,10,8,rgb(118,58,63),cover);
-                sheet.e(-2,29,5,4,rgb(158,79,79),cover);
-                sheet.p("M -5 30 L -1 26 L 4 30 L -1 34 Z",clear,1.2f,sand,cover);
-            }
+        const float fit127=std::min(w*.435f/426.f,h*.575f/304.f);
+        const auto& rack127=archiveStops()[1];
+        const V tray127{rack127.x-.96f,archiveCastGround(rack127.x,rack127.z)+.94f,rack127.z+1.46f};
+        float sx127=0,sy127=0;
+        if(!r.project(tray127+V{.63f,.663f,-.427f},sx127,sy127)||sx127<0||sx127>w||sy127<0||sy127>h){
+            sx127=w*.566f;sy127=h*.435f;
         }
-        if(unfold>.02f){
-            const float left=x-ui(147),top=y-ui(124)+ui(59)*(1-unfold);
-            r.write(L"零号档案  /  自愿交存",left,top,ui(294),ui(35),ui(21),graphite,true,true,unfold);
-            r.write(L"我同意交出重置钥匙。",left,top+ui(73),ui(294),ui(26),ui(16),graphite,true,true,reveal);
-            r.write(L"也同意忘记它放在哪里。",left,top+ui(103),ui(294),ui(28),ui(16),graphite,true,true,reveal);
-            r.write(L"交存人",x-ui(132),top+ui(152),ui(95),ui(24),ui(13),graphite,false,false,reveal);
-            r.write(L"见证人 林照夜",x-ui(26),top+ui(152),ui(119),ui(24),ui(13),graphite,false,false,reveal);
-            if(reveal>.001f){
-                const float sx=x+ui(90),sy=y+ui(48);
-                r.circle(sx,sy,ui(19),rgb(143,68,71),reveal*.29f);
-                r.circle(sx,sy,ui(16),rgb(143,68,71),reveal*.79f,false);
-                r.write(L"已交",sx-ui(18),sy-ui(7),ui(36),ui(22),ui(11),rgb(143,68,71),true,true,reveal);
+        const float size127=fit127*mix(.14f,1.f,pull127*pull127);
+        const float cx127=mix(sx127,w*.752f,pull127);
+        const float cy127=mix(sy127-13.f*size127,h*.397f,pull127);
+        r.fade(w*.43f,0,w*.57f,h,night,0,.68f*pull127,true);
+        if(show127>.001f){
+            using Mat127=D2D1::Matrix3x2F;
+            Cutout leaf127(r,cx127,cy127,size127);
+            leaf127.root=Mat127::Rotation(-4.f*(1.f-pull127))*leaf127.root;
+            leaf127.base();
+            const V trim127=rgb(149,106,65),light127=rgb(255,246,216);
+            const V wax127=rgb(144,47,45),wine127=rgb(89,39,48);
+            // The two edges of the broken seal share the same cut, one on
+            // the hinged flap, the other on the collapsing front pocket.
+            leaf127.e(4,111+29*unfold,201,10,night,.39f*show127);
+            leaf127.p("M -196 -65 L 196 -65 L 196 103 L 191 107 L -193 107 L -196 104 Z",rgb(126,84,59),2.5f,graphite,show127);
+            leaf127.p("M -191 -60 L 191 -60 L 191 97 L -191 97 Z",rgb(78,55,53),1.f,trim127,show127);
+            const float hinge127=1.f-1.76f*flap127;
+            if(std::abs(hinge127)>.015f){
+                r.transform(Mat127::Scale(1.f,hinge127)*Mat127::Translation(0,-65)*leaf127.root);
+                leaf127.p("M -196 0 L 196 0 L 0 84 Z",rgb(233,199,146),1.8f,graphite,show127);
+                leaf127.p("M -169 6 L 169 6 L 0 77 Z M -143 11 L 143 11 L 0 70 Z",clear,1.05f,trim127,show127);
+                leaf127.p("M -15 43 Q -4 43 0 28 Q 4 43 15 43 Q 5 43 0 56 Q -5 43 -15 43 Z",trim127,1.f,light127,show127);
+                leaf127.p("M -19 78 C -21 51 19 52 19 78 L 8 75 L 2 81 L -6 76 Z",wax127,2.f,wine127,show127);
+                leaf127.p("M -14 76 Q -2 52 14 74 M -7 75 L 0 68 L 6 75",clear,1.6f,sand,show127);
             }
+            if(unfold>.001f){
+                // Graphics, handwriting and type travel in the same paper
+                // space, including the interval when the pocket hides them.
+                const auto page127=Mat127::Scale(.96f+.04f*unfold,.52f+.48f*unfold)*
+                    Mat127::Translation(0,18.f*(1-unfold))*leaf127.root;
+                r.transform(page127);
+                const float paper127=smooth(unfold*3.f);
+                leaf127.p("M -181 -127 L 160 -130 L 185 -104 L 185 128 L -179 131 Z",graphite,0,clear,.58f*paper127);
+                leaf127.p("M -184 -129 L -170 -134 L 158 -134 L 182 -110 L 182 125 L 162 128 L -182 126 Z",sand,2.f,graphite,paper127);
+                leaf127.p("M -178 -125 L 152 -128 L 174 -108 L 174 115 L -175 116 Z",rgb(249,236,206),1.2f,trim127,paper127);
+                leaf127.p("M -166 -116 L -166 108 L 166 108 L 166 -102 L 151 -119 L -159 -119 Z",clear,1.f,trim127,.78f*paper127);
+                leaf127.p("M 154 -131 L 150 -104 L 180 -108 Z",trim127,0,clear,.42f*paper127);
+                leaf127.p("M 158 -134 L 156 -111 L 182 -110 Z",light127,1.f,trim127,paper127);
+                leaf127.p("M -181 3 L 0 0 L 181 2 L 181 9 L 0 3 L -181 6 Z",trim127,0,clear,.13f*paper127);
+                leaf127.p("M -161 -68 L -10 -68 M 10 -68 L 162 -68 M -157 43 L 157 43 M -151 99 L -16 99",clear,1.3f,trim127,paper127);
+                leaf127.p("M -6 -68 L 0 -73 L 6 -68 L 0 -63 Z",trim127,1.f,graphite,paper127);
+                r.writeCached(L"零号档案  /  自愿交存",-158,-111,316,37,23,graphite,true,true,paper127);
+                r.writeCached(L"我同意交出重置钥匙。",-160,-51,320,35,21,graphite,false,true,unfold);
+                r.writeCached(L"也同意忘记它放在哪里。",-160,4,320,35,21,graphite,false,true,unfold);
+                r.writeCached(L"交存人",-150,47,97,23,15,graphite,false,false,unfold);
+                r.writeCached(L"见证人 林照夜",-2,67,112,26,15,graphite,false,false,unfold);
+                leaf127.e(134,77,24,24,wax127,.10f*unfold);
+                r.circle(134,77,24,wax127,.88f*unfold,false);
+                r.circle(134,77,21,wax127,.65f*unfold,false);
+                r.writeCached(L"已交",113,65,42,24,15,wax127,true,true,unfold);
+                // A grazing reflection brings out the compressed ridge under
+                // the ink. The signature is old, not written by the player now.
+                constexpr auto pen127="M -149 93 Q -131 86 -117 72 Q -135 91 -127 92 Q -97 75 -93 81 Q -106 95 -82 86 L -72 81 M -66 89 L -54 78 Q -59 94 -43 84 Q -30 70 -28 76 L -33 89 L -15 81";
+                r.transform(Mat127::Translation(0,2.f)*page127);
+                leaf127.p(pen127,clear,4.8f,light127,unfold*(.18f+.82f*reveal));
+                r.transform(page127);
+                leaf127.p(pen127,clear,2.85f,wine127,unfold*(.31f+.69f*reveal));
+                if(reveal>0.f&&reveal<1.f){
+                    r.transform(Mat127::Translation(mix(-143.f,-28.f,reveal),0)*page127);
+                    leaf127.p("M -17 98 L -1 69 L 17 69 L 1 98 Z",light127,0,clear,1.42f*reveal*(1.f-reveal));
+                }
+            }
+            // Leave only a narrow brass-edged lip beneath the opened sheet.
+            r.transform(Mat127::Scale(1.f,1.f-.90f*unfold)*Mat127::Translation(0,105+34*unfold)*leaf127.root);
+            leaf127.p("M -196 -170 L 0 -86 L 196 -170 L 196 -5 L 190 0 L -190 0 L -196 -5 Z",rgb(205,164,112),2.f,graphite,show127);
+            leaf127.p("M -193 -2 L -65 -113 M 193 -2 L 65 -113 M -187 -12 L 187 -12",clear,1.5f,trim127,show127);
+            leaf127.p("M -185 -156 L 0 -78 L 185 -156",clear,1.6f,sand,show127);
+            leaf127.p("M -19 -92 L -6 -94 L 2 -89 L 8 -95 L 19 -92 C 20 -66 -20 -66 -19 -92 Z",wax127,2.f,wine127,show127);
+            leaf127.p("M -14 -89 Q 0 -68 14 -89 M -6 -89 L 0 -82 L 6 -89",clear,1.6f,sand,show127);
         }
         archiveThresholdCaption(L"空白候船厅  ·  遗失物招领",
             t<ArchiveOpenSheet?(bit(g.s.crew,0)?L"林照夜：我只签了见证栏。其余的，你自己看。":
@@ -25417,14 +25504,14 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v126"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v127"||
         actionV84==L"--verify-bluff-walk-v93"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v126";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v127";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
@@ -25441,7 +25528,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -25673,18 +25760,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v126"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v127"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v126"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v126"||
-           actionV89==L"--verify-stability-v126";
+           actionV89==L"--verify-shield-v127"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v127"||
+           actionV89==L"--verify-stability-v127";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v126";
+    const bool audioV89=actionV89==L"--verify-music-device-v127";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -25697,11 +25784,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v126";
+    const bool shieldV98=actionV89==L"--verify-shield-v127";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v126";
-    const bool timingV98=actionV89==L"--verify-stability-v126";
-    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v126-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v127";
+    const bool timingV98=actionV89==L"--verify-stability-v127";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v127-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -25709,22 +25796,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -26081,11 +26168,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v126";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v127";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v126/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v127/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}

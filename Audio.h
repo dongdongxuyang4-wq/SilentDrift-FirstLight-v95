@@ -89,7 +89,7 @@ public:
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
         MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
-        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,Count};
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,ArchiveWax127,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -448,13 +448,13 @@ private:
             .68f,.39f,.32f,.49f,.43f,
             .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
             WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
-            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f};
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f,.896f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f,0.f};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -463,7 +463,7 @@ private:
         const bool vaultMechanism=sample>=VaultWind&&sample<=VaultRelease;
         const bool beaconSound=sample>=BeaconShoreLights&&sample<=BeaconRadioAnswer;
         const bool incoming105=sample>=WatchShieldL105&&sample<=WatchWoundR105;
-        const int channels=(sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
+        const int channels=(sample==ArchiveWax127||sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
                             isPumpAction(sample)||isMastAction(sample))?2:1;
         const int frameBytes=channels*2;
         wave.reserve(WaveHeaderBytes+size_t(n)*size_t(frameBytes));
@@ -471,6 +471,55 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(sample==ArchiveWax127){
+            // A wax edge gives twice. One stiff leaf lifts, catches and relaxes.
+            // No chime, drawer or latch. Reflect the same sheet, not extra noise.
+            const auto stroke127=[](float t,float start,float attack,float length){
+                const float u=t-start;
+                if(u<=0.f||u>=length)return 0.f;
+                return smooth(u/attack)*smooth((length-u)/(length-attack));
+            };
+            uint32_t seed127=0x30bc128fu;
+            float silk127=0.f,leaf127=0.f,flap127=0.f,air127=0.f,wall127=0.f;
+            std::array<float,1024> echo127{};
+            for(int i127=0;i127<n;++i127){
+                const float t127=static_cast<float>(i127)/static_cast<float>(rate);
+                seed127^=seed127<<13;seed127^=seed127>>17;seed127^=seed127<<5;
+                const float raw127=float(seed127>>16)*(1.f/32768.f)-1.f;
+                silk127+=.65f*(raw127-silk127);
+                leaf127+=.26f*(silk127-leaf127);
+                flap127+=.105f*(leaf127-flap127);
+                air127+=.038f*(flap127-air127);
+                const float edge127=silk127-leaf127,grain127=leaf127-flap127;
+                const float body127=flap127-air127;
+                const float wax127=(.50f*edge127+.62f*grain127)*
+                    (stroke127(t127,0.f,.0008f,.015f)+.53f*stroke127(t127,.022f,.0015f,.009f))+
+                    .82f*body127*stroke127(t127,.004f,.0034f,.059f);
+                const float pull127=stroke127(t127,.043f,.071f,.293f);
+                const float turn127=stroke127(t127,.235f,.145f,.426f);
+                const float tip127=stroke127(t127,.629f,.043f,.209f);
+                const float fold127=.51f*stroke127(t127,.174f,.0024f,.023f)+
+                    .36f*stroke127(t127,.305f,.0031f,.035f)+
+                    .21f*stroke127(t127,.539f,.005f,.027f);
+                const float dry127=wax127+(.35f*grain127+.19f*edge127)*pull127+
+                    (.50f*body127+.23f*grain127)*turn127+(.21f*grain127+.35f*body127)*tip127+
+                    (.33f*edge127+.61f*grain127)*fold127;
+                const size_t cursor127=static_cast<size_t>(i127);
+                const auto tap127=[&](size_t frames){return echo127[(cursor127+1024u-frames)&1023u];};
+                wall127+=.39f*(dry127-wall127);
+                echo127[cursor127&1023u]=wall127;
+                const float pan127=.085f+.047f*pull127-.061f*turn127;
+                const float l127=(1.f-pan127)*dry127+.168f*tap127(269)+.072f*tap127(941);
+                const float r127=(1.f+pan127)*dry127+.135f*tap127(433)+.082f*tap127(757);
+                const float amp127=10400.f*gain*smooth((span-t127)/.026f);
+                const auto emit127=[&](float x){
+                    word(static_cast<uint16_t>(static_cast<int16_t>(
+                        std::clamp(x*amp127,-32767.f,32767.f))),2);
+                };
+                emit127(l127);emit127(r127);
+            }
+            return wave;
+        }
         if(sample==ArchiveFolio118){
             // Two fibers, a short brass catch, then the nearby wooden box.
             // Unpitched and dry: not a second mast or ship-horn voice.

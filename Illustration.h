@@ -281,11 +281,11 @@ struct ArchiveDecoration{float x,z,height;int cell;};
 inline constexpr ArchiveDecoration archiveDecorations[]={
     // A single sheltered maple marks the entrance. The hall's profile and
     // open water, not a string of identical pots, lead around the bend.
-    {-8.64f,-19.48f,4.31f,1},{9.1f,-18.3f,2.5f,2},{7.8f,-12.8f,4.4f,0},{-9.2f,-7.6f,2.7f,2},
+    {-8.64f,-19.48f,4.31f,1},{7.53f,-18.3f,2.4f,2},{-8.15f,-6.7f,2.4f,2},
     {16.8f,1.9f,2.7f,2},{-10.1f,6.8f,3.5f,3},
-    {-20.6f,15.4f,4.2f,0},{17.3f,16.2f,2.4f,2},{-37.8f,19.4f,5.8f,1},{38.6f,24.8f,5.8f,1},
+    {-20.6f,15.4f,4.2f,0},{17.3f,16.2f,2.4f,2},
     {21.7f,33.7f,4.4f,0},{-21.2f,32.9f,5.1f,1},{10.2f,36.5f,4.4f,3},{-13.2f,41.4f,3.4f,2},
-    {8.6f,46.6f,4.2f,0},{-7.8f,53.8f,4.7f,1},{8.9f,55.1f,4.7f,1},{-8.1f,64.6f,2.1f,2},
+    {8.6f,46.6f,4.2f,0},{-7.8f,53.8f,4.7f,1},{-8.1f,64.6f,2.1f,2},
     {12.3f,66.3f,5.6f,1},{-13.9f,73.8f,5.3f,1},{14.9f,75.3f,4.7f,3},
     {-12.5f,82.1f,2.3f,2},{10.5f,84.7f,4.9f,1},{-7.2f,89.1f,3.1f,3}
 };
@@ -1505,6 +1505,7 @@ struct WorldDressing {
     float mailBeat118=-99.f;
     bool castingOff123=false;
     int arrival126=0; // Only the dock and walk shots override the hero's view axis.
+    bool reading127=false;
 };
 
 // The two routes used to share the illustration of a tower-sized transit
@@ -2275,7 +2276,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
         if(g.s.chapter==3&&(p.kind==Kind::DawnFerry||p.kind==Kind::ReturnBoat))
             at.y=wardGround(at.x,at.z);
         if(g.s.chapter==4&&(p.kind==Kind::ArchiveEpilogue||p.kind==Kind::ReturnLetters||
-            p.kind==Kind::ArchiveWitness))at.y=archiveCastGround(at.x,at.z);
+            p.kind==Kind::ArchiveWitness||p.kind==Kind::DispatchDesk||p.kind==Kind::DispatchArena||
+            p.kind==Kind::RelayTerminal))at.y=archiveCastGround(at.x,at.z);
         append(at,[&,item=&p,at](float x,float y,float pix) {
             if(r.groundOccludes(at,4.9f))return;
             if(item->kind==Kind::Beacon){
@@ -2407,8 +2409,7 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             else if(item->kind==Kind::DispatchDesk||item->kind==Kind::DispatchArena){
                 const bool arena=item->kind==Kind::DispatchArena;
                 const float height=pix*(arena?5.1f:4.75f);
-                r.ellipse(x,y,height*.35f,height*.095f,rgb(27,23,54),.48f);
-                r.sprite(Picture::ArchiveProps,arena?3:0,x,y,height,item->index!=0);
+                r.archiveObject121(arena?3:0,at,x,y,height,arena?5.1f:4.75f,item->index!=0);
                 r.ellipse(x,y-height*.60f,pix*.60f,pix*.72f,item->color,.26f);
                 if(item->index&&g.s.dispatchChoice){
                     const V tint=g.s.dispatchChoice==1?rgb(255,218,142):rgb(146,234,221);
@@ -2442,6 +2443,18 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             }
             else if(item->kind==Kind::RelayTerminal||item->kind==Kind::RelayOutput){
                 const bool output=item->kind==Kind::RelayOutput;
+                if(!output&&g.s.chapter==4&&item->index==1){
+                    const bool lit127=g.visited(*item);
+                    const V tint127=lit127?rgb(161,232,210):rgb(243,197,118);
+                    for(float side127:{-1.f,1.f}){
+                        float ax127,ay127;
+                        if(r.project(at+V{side127*.61f,1.94f,0},ax127,ay127)){
+                            r.ellipse(ax127,ay127,pix*.25f,pix*.25f,tint127,lit127?.38f:.19f);
+                            r.circle(ax127,ay127,pix*.072f,tint127,.82f);
+                        }
+                    }
+                    return;
+                }
                 const float tall=pix*(output?4.4f:3.6f);
                 r.ellipse(x,y,tall*.31f,tall*.08f,rgb(32,38,67),.4f);
                 r.sprite(Picture::WellAssets,output?2:0,x,y,tall);
@@ -2771,7 +2784,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             append(at,[&,at](float px,float py,float pix){
                 if(r.groundOccludes(at,2.9f))return;
                 person2D(r,px,py,pix,1,clock,dressing.archiveCompanionGait,0,
-                    dressing.archiveCompanionGait!=0,dressing.arrival126==2,false,false);
+                    dressing.archiveCompanionGait!=0,dressing.reading127?at.x<g.s.at.x:
+                    dressing.arrival126==2,false,false);
             });
         }
         if(g.trace.state==TraceState::Playing){
@@ -2879,9 +2893,13 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             }
         });
         V onStage126=g.s.at;
-        if(dressing.arrival126)onStage126.y=archiveCastGround(onStage126.x,onStage126.z);
+        if(dressing.arrival126||dressing.reading127)onStage126.y=archiveCastGround(onStage126.x,onStage126.z);
         if(!dressing.movingFerry&&!dressing.castingOff123)append(onStage126,[&](float x,float y,float pix) {
             if(r.drewPlayerInWorld())return;
+            if(dressing.reading127){
+                person2D(r,x,y,pix,0,clock,0,0,true,g.s.at.x>=archiveStops()[1].x,false,false);
+                return;
+            }
             if(dressing.arrival126){
                 person2D(r,x,y,pix,0,clock,0,0,dressing.arrival126==2,false,false,false);
                 return;
