@@ -1186,7 +1186,7 @@ public:
         glassBreath = {};
         glassBreath.beat = GlassBreathVisit::First;
         glassBreath.started = time;
-        message(L"盐玻璃井 · 先在一道亮刻纹上停步。走出井沿可随时离开。");
+        message(L"盐玻璃井 · 先停在单刻纹上，走远可退出。");
     }
     void moveGlassBreath(float dt, const Input& in) {
         using Visit = GlassBreathVisit;
@@ -1205,8 +1205,14 @@ public:
         const int mark = v.beat == Visit::First ? 0 : 1;
         const V at = glassBreathStation(mark);
         // Stand briefly, not a frame-perfect step. Lenient for keyboard and sticks.
-        const bool planted = grounded && !swimming && !gliding && !climbing &&
-                             !moving && horizontal(s.at,at) <= .59f;
+        const auto& glass=shoreEchoLayouts()[2].frame;
+        const bool onMark=horizontal(s.at,at)<=.59f;
+        // The shore calls this shallow wading even while planted on its
+        // ordinary floor cap. Only this authored glass station can opt in.
+        const bool plantedOnWetGlass=swimming&&onMark&&horizontal(s.at,glass.centre)<=1.72f&&
+            s.at.y>=WATER-.25f&&s.at.y<WATER+.02f&&std::abs(s.at.y-playerFloor())<.075f;
+        const bool planted=grounded&&(!swimming||plantedOnWetGlass)&&
+            !gliding&&!climbing&&!moving&&dash<=0.f&&onMark;
         v.hold = planted ? std::min(.30f,v.hold + dt) : 0.f;
         if (v.hold < .27f) return;
         v.hold = 0;
@@ -1215,7 +1221,7 @@ public:
             message(L"一道细纹收向井心。走到另一边的双刻纹，再停一次。");
         } else {
             v.beat = Visit::Answer; v.answerAt = time;
-            message(L"第二道波纹从井底舒开。你退了半步，给下一次呼吸留出位置。");
+            message(L"第二道波纹从井底舒开。你可以转身离开。");
         }
     }
     struct WaterStep{V at{};float time=-100.f;};
@@ -1295,6 +1301,7 @@ public:
     bool dawnPassagePending=false;
     bool archivePassagePending=false;
     DawnGarden138 dawnGarden138; // Locally replayable. Intentionally absent from Save.
+    float dawnGardenCueUntil138=0.f;
     std::wstring dawnGardenCue138;
     std::filesystem::path savePath;
     bool dawnGardenAllowed138() const{
@@ -1316,14 +1323,15 @@ public:
         return horizontal(s.at,at)<=DawnGarden138::reach&&std::abs(at.y-s.at.y)<=.56f?&point:nullptr;
     }
     void dawnGardenSay138(GardenStory138::Beat beat){
-        // Flavour never erases an unrelated combat/route notice and never queues behind a menu.
-        if(!talk.title.empty()||(statusTimer>0.f&&status!=dawnGardenCue138))return;
+        // Garden feedback has its own short lifetime. Never write to the
+        // shared combat notice, including while the physical water is running.
+        if(!talk.title.empty())return;
         const bool alongside=bit(s.crew,0)&&horizontal(s.at,followers[0])<3.8f&&
             std::abs(s.at.y-followers[0].y)<1.0f&&clearPath(s.at,followers[0]);
         const auto cue=GardenStory138::line(beat,alongside);
         const wchar_t* line=beat==GardenStory138::Beat::TrayWatered&&!alongside?
             GardenStory138::soloWithoutShootMotion():cue.subtitle;
-        if(*line){dawnGardenCue138=line;status=dawnGardenCue138;statusTimer=cue.holdSeconds;}
+        if(*line){dawnGardenCue138=line;dawnGardenCueUntil138=time+cue.holdSeconds;}
     }
     void startDawnGarden138(){
         using Phase=DawnGarden138::Phase;
@@ -1346,8 +1354,7 @@ public:
         }
         if(std::hypot(s.at.x-DawnGarden138::boardX,s.at.z-DawnGarden138::boardZ)>DawnGarden138::range){
             dawnGarden138={};
-            if(status==dawnGardenCue138){status.clear();statusTimer=0.f;}
-            dawnGardenCue138.clear();
+            dawnGardenCue138.clear();dawnGardenCueUntil138=0.f;
             return;
         }
         if(dawnGarden138.phase==Phase::Watering&&time-dawnGarden138.since>=DawnGarden138::waterTime){
@@ -1572,7 +1579,7 @@ public:
         bridgeReplayRequested=false;
         dawnPassagePending=false;
         archivePassagePending=false;
-        dawnGarden138={};dawnGardenCue138.clear();
+        dawnGarden138={};dawnGardenCue138.clear();dawnGardenCueUntil138=0.f;
         if(!regionalTravel)for(auto& parked:residentEnemies)parked.reset();
         const bool restoredResidents=restoreResidents();
         if(s.chapter!=1)s.shipDeck=ShipDeck::Lower;

@@ -5,7 +5,10 @@ namespace DawnGardenArt138 {
 inline constexpr V valveStep{-25.f,0.f,70.4f},bedStep{-20.f,0.f,73.1f};
 inline constexpr V along{.880f,0.f,.475f},bank{-.475f,0.f,.880f};
 inline constexpr V valve{valveStep.x+bank.x*.90f,0.f,valveStep.z+bank.z*.90f};
-inline constexpr V bed{bedStep.x+bank.x*.90f,0.f,bedStep.z+bank.z*.90f};
+// Keep the old E landing unchanged. Give the tray the other half of the
+// shot by running the lever on a short real linkage from its work side.
+inline constexpr V bed{bedStep.x+bank.x*.90f+along.x*1.85f,0.f,bedStep.z+bank.z*.90f+along.z*1.85f};
+inline constexpr V serviceFoot{bedStep.x+bank.x*.29f+along.x*.16f,0.f,bedStep.z+bank.z*.29f+along.z*.16f};
 inline V on(V p,float rise){p.y=wardGround(p.x,p.z)+rise;return p;}
 inline V point(V at,float u,float v,float y){return at+along*u+bank*v+V{0,y,0};}
 inline constexpr int stoneR=83,stoneG=83,stoneB=104;
@@ -36,7 +39,7 @@ inline void rod(Mesh& m,V a,V b,float rad,V pigment,int sides=8){
 inline V valveBody(){return on(valve,0);}
 inline V bedBody(){return on(bed,0);}
 inline V collar(){return point(valveBody(),0,0,.88f);}
-inline V handleBase(){return point(bedBody(),-.80f,-.34f,.43f);}
+inline V handleBase(){return on(serviceFoot,.43f);}
 inline V bedSoil(V b,float u,float v,float y){return point(b,u,v,y);}
 inline void pipe(Mesh& m){
     const V copper=rgb(128,91,70),sleeve=rgb(160,129,91),saddle=rgb(57,64,84);
@@ -93,7 +96,10 @@ inline Mesh makeDawnGardenFixed138(){
         box(m,b,x+.04f,x+.20f,.375f,.407f,.347f,.356f,stone*1.09f,rock);
     }
     box(m,b,-.99f,.94f,-.098f,.099f,.16f,.19f,grout,rock);
-    rod(m,point(b,-.80f,-.34f,.31f),handleBase(),.108f,body);
+    box(m,on(serviceFoot,0),-.17f,.19f,-.14f,.14f,-.12f,.165f,stone,rock);
+    rod(m,on(serviceFoot,.115f),handleBase(),.094f,body);
+    const V linkage=point(b,-1.125f,-.325f,.36f);
+    rod(m,handleBase()-V{0,.071f,0},linkage,.036f,brass);
     rod(m,handleBase()-bank*.10f,handleBase()+bank*.10f,.076f,brass);
     pipe(m);
     return m;

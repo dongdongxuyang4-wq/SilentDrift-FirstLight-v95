@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v141";
+        base/=L"SilentDrift-FirstLight-v142";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v141\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v142\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v141\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v142\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -4861,7 +4861,9 @@ class Renderer {
         mesh.vertices.reserve(1008);
         const auto floorPoint=[&](float u,float z,float lift){
             V a=frame.point(u,0,z);
-            a.y=grid.height(a.x,a.z)+lift;
+            // The engraved lights can be read as reflections on the existing
+            // water plane when submerged. Never lift the glass mesh or the player.
+            a.y=std::max(grid.height(a.x,a.z)+lift,WATER+.008f);
             return a;
         };
         // The original glass already follows the same grid. Place a hairline
@@ -4883,8 +4885,8 @@ class Renderer {
             const float z=second?1.12f:-1.12f;
             const V tint=mix(second?gold:aqua,chalk,.22f+.22f*oscill);
             // One notch on near bank, twin notches on far bank: readable without hue.
-            band(0,z,.27f,.075f,.12f,2.f*PI-.26f,20,tint,.090f);
-            if(second)band(0,z,.42f,.055f,PI*.25f,PI*1.5f,16,tint,.090f);
+            band(0,z,.27f,.098f,.12f,2.f*PI-.26f,20,tint,.090f);
+            if(second)band(0,z,.42f,.067f,PI*.25f,PI*1.5f,16,tint,.090f);
             if(v.hold>.015f)band(0,z,.18f,.047f,PI*.5f,2.f*PI*sat(v.hold/.27f),14,chalk,.094f);
         }
         const float t=game.time-(v.beat==Visit::Answer?v.answerAt:v.firstAt);
