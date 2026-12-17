@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v109";
+        base/=L"SilentDrift-FirstLight-v110";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v109\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v110\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v109\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v110\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -4813,6 +4813,7 @@ class Renderer {
     bool northernRecordersDrawn=false;
     ComPtr<ID3D11Buffer> wardBuilding,wardReceiving;
     UINT wardBuildingSize=0,wardReceivingSize=0;
+    int wardPattern110=-1;
     bool wardBuildingDrawn=false,wardReceivingDrawn=false,wardPodDrawn=false;
     ComPtr<ID3D11Buffer> archiveCounter,archiveCollector,archiveKeyBody,archiveSeaHorn;
     UINT archiveCounterCount=0,archiveCollectorCount=0,archiveKeyCount=0,archiveHornCount=0;
@@ -6296,7 +6297,8 @@ public:
         if(buoyScene&&!recallBuoy)recallBuoy=staticBuffer(makeRecallBuoy(),recallBuoyCount);
         if(landingScene&&!gangwayEntryLights)
             gangwayEntryLights=staticBuffer(makeGangwayEntryLights(),gangwayEntryCount);
-        const bool receivingScene=wardScene&&game.s.rescueStage==4;
+        const bool receivingScene=wardScene&&game.s.rescueStage>0;
+        const int wardRoute110=receivingScene&&game.s.rescueStage==4?game.s.rescueRoute:0;
         const bool collectorScene=last&&!liftPosition&&!ferry&&gameplayCels&&followCamera&&!title&&!cinemaCamera;
         const bool endingRing=showDecisionRing&&last&&!liftPosition&&!ferry&&!title&&cinemaCamera;
         if(endingRing&&!archiveCollector)archiveCollector=staticBuffer(makeArchiveControlRing(),archiveCollectorCount);
@@ -6314,14 +6316,18 @@ public:
             if(seaHornScene&&!archiveSeaHorn)archiveSeaHorn=staticBuffer(makeArchiveSeaHorn(),archiveHornCount);
         }
         if(wardScene&&!wardBuilding)wardBuilding=staticBuffer(makeWardStation(false),wardBuildingSize);
-        if(receivingScene&&!wardReceiving)wardReceiving=staticBuffer(makeWardStation(true),wardReceivingSize);
+        if(receivingScene&&(!wardReceiving||wardPattern110!=wardRoute110)){
+            wardReceiving=staticBuffer(makeWardStation(true,wardRoute110),wardReceivingSize);
+            wardPattern110=wardRoute110;
+        }
         const int shadowRegion=liftPosition?28:ferry?24:(linked?20:game.s.chapter*4)+((upperDeck||(!outside&&followCamera))?2:0);
         const int shadowScene=shadowRegion+(drawShipGates?32+int(gateLocks)*32:0)+
             (drawTidePost?256:0)+int(shoreRadios)*512+(distantShip?16384:0)+(bareDeckhead?65536:0)+
             (pathLights?131072:0)+(wardScene?262144:0)+(receivingScene?524288:0)+
             (collectorScene?1048576:0)+(seaHornScene?2097152:0)+
             (collectorScene&&(game.s.finalArc&ArchiveConsent)?4194304:0)+
-            (buoyScene?8388608:0)+(landingScene?16777216:0)+(endingRing?33554432:0);
+            (buoyScene?8388608:0)+(landingScene?16777216:0)+(endingRing?33554432:0)+
+            67108864*wardRoute110;
         if(shadowChapter!=shadowScene){
             shadowChapter=shadowScene;
             D3D11_VIEWPORT square{0,0,2048,2048,0,1};

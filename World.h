@@ -2516,18 +2516,48 @@ public:
                     L"主角：忘记的地方呢？\n白芦笙：空着。我会去问当时在场的人。",L"回到走廊");
             });
     }
-    void rescueFollowup(){
+    // The desk at the hospital can still answer by radio. Only the
+    // player standing at the north landing can move the actual screen.
+    void rescueFollowup(bool atWindow110=false){
         if(s.rescueStage!=4)return;
         popup(L"北岸 · 到达以后",s.rescueRoute==1?
             L"接诊员：他们从西堤到的。一个人问能不能坐到窗边，说路上看见了海，进屋反而想再看一眼。\n"
             L"主角：另外两个人呢？\n接诊员：在休息。探视先等他们醒来。":
             L"接诊员：他们从内轨到的。有个人一直在问检修闸的声响。我们把房门轻轻关上，他才睡着。\n"
             L"主角：我能进去看看吗？\n接诊员：等他们醒来，我替你问一声。",
-            L"让他们先休息",{},L"问交接单上的名字",[this]{
+            L"让他们先休息",{},L"问交接单上的名字",[this,atWindow110]{
                 popup(L"北岸 · 签收处",L"接诊员把三份交接单摊在桌上。边角还留着转运时压出的折痕。\n"
                     L"接诊员：到达的时间记在这里。原来的名册怎么写，得拿两份放在一起看。\n"
-                    L"主角：原件留好。我去问白芦笙。",L"收好自己的副本");
+                    L"主角：原件留好。我去问白芦笙。",L"收好自己的副本",{},
+                    atWindow110?(s.rescueRoute==1?L"去看西边那扇窗":L"听一听走廊的门"):L"",
+                    [this,atWindow110]{if(atWindow110)wardReturn110();});
             });
+    }
+    static constexpr const wchar_t* window110=L"北岸 · 窗边的位置";
+    static constexpr const wchar_t* vista110=L"北岸 · 把海借给我";
+    static constexpr const wchar_t* latch110=L"北岸 · 门舌";
+    static constexpr const wchar_t* quiet110=L"北岸 · 第四声";
+    void wardReturn110(){
+        if(s.chapter!=3||s.rescueStage!=4)return;
+        const bool west110=s.rescueRoute==1;
+        const auto post110=s.dispatchChoice==1?L"匿名航图贴在窗下，西堤的线只画到了门口。":
+            s.dispatchChoice==2?L"日历上有人用红笔圈了下次见面的日子。":
+            L"交接单折过的地方还沾着一点盐。";
+        if(west110){
+            popup(window110,std::wstring(post110)+
+                L"\n帘子被铜环卡住，只露出一条天光。窗里有人压低声音：「能不能把海借给我一小会儿？我还没看完。」",
+                L"把帘环拨过接缝",[this]{
+                    popup(vista110,L"铜环滑了过去。远处的渡船拐了个弯，灯在水面上拉出一根细线。\n"
+                        L"「就停在这儿。等它走到窗框那边，我就睡。」",L"轻轻退回走廊");
+                },L"让他先休息");
+        }else{
+            popup(latch110,std::wstring(post110)+
+                L"\n门舌碰到铁框，轻轻响了三声。接诊员一直扶着门：「他一听见这个，就以为又要过闸了。」",
+                L"垫好软布，托住门舌",[this]{
+                    popup(quiet110,L"你慢慢松开手。门缝里的光收成一线。你们等了几秒，第四声没来。\n"
+                        L"接诊员把一直端在手里的茶放下了。「这回我也能坐一会儿了。」",L"把脚步放轻");
+                },L"先不打扰");
+        }
     }
     const wchar_t* reunionLines(int member) const{
         switch(member){
@@ -2976,7 +3006,7 @@ public:
         case Kind::RescueLanding:
             if(s.rescueStage==4){
                 popup(p.title,p.lines,L"使用接诊站",[this]{s.hp=s.shield=100;remember();},
-                    L"问北岸的近况",[this]{rescueFollowup();});
+                    L"问北岸的近况",[this]{rescueFollowup(true);});
             }
             break;
         case Kind::DispatchDesk:

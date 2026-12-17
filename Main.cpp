@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -18921,6 +18921,126 @@ private:
             }
         }
     }
+    // A voluntary, two-sided afterword. Hang a little piece of the room
+    // in the open space above the dialogue. Never place a control in it.
+    void wardInsert110(float ceiling110,float age110){
+        const auto title110=std::wstring_view(g.talk.title);
+        const bool west110=title110==Game::window110||title110==Game::vista110;
+        const bool east110=title110==Game::latch110||title110==Game::quiet110;
+        if(!(west110||east110)||ceiling110<ui(87))return;
+        const bool act110=title110==Game::vista110||title110==Game::quiet110;
+        const float slide110=act110?smooth(sat((age110-.08f)/(west110?1.31f:1.85f))):0.f;
+        const float k110=std::min({w/903.f,(ceiling110-ui(22))/302.f,h/604.f});
+        if(k110<=.06f)return;
+        const V outer110=rgb(20,35,52),bronze110=rgb(180,125,78),shine110=rgb(249,207,139);
+        const V trim110=rgb(85,115,128),glass110=rgb(123,199,207),velvet110=rgb(67,91,109);
+        const V wood110=rgb(127,87,68),paper110=rgb(239,220,184);
+        const auto base110=D2D1::Matrix3x2F::Scale(k110,k110)*
+            D2D1::Matrix3x2F::Translation(.5f*w-369.f*k110,.5f*ceiling110-148.f*k110);
+        r.transform(base110);
+        r.panel(5.f,7.f,738.f,292.f,outer110,.50f);
+        r.panel(0,0,738.f,292.f,outer110,.99f);
+        r.panel(6.f,5.f,726.f,282.f,bronze110,.85f);
+        r.panel(9.f,8.f,720.f,276.f,outer110);
+        if(west110){
+            // Through the revealed bay a boat crosses from the west pier
+            // to the frame. Its wake is reflected in a different time base.
+            r.panel(17,16,704,251,rgb(67,73,120));
+            r.fade(17,29,704,135,rgb(220,152,141),0.f,1.f,false);
+            r.ellipse(513,93,47,47,rgb(255,232,176),.14f);
+            r.circle(513,93,40,rgb(253,223,173),.82f);
+            r.shape("M17 150 L113 117 L184 133 L245 119 L299 128 L387 112 L443 138 L512 126 L548 147 L648 128 L721 143 L721 173 L17 173 Z",
+                rgb(89,82,119),outer110,0.f);
+            r.shape("M560 157 Q586 78 685 28 Q609 82 618 162 Z M657 164 Q669 117 712 103 L683 162 Z",
+                rgb(61,62,97),outer110,0.f);
+            r.panel(17,156,704,112,rgb(47,75,103));
+            r.fade(17,156,704,111,rgb(147,122,146),.73f,.08f,false);
+            for(int n110=0;n110<31;n110++){
+                const float row110=float(n110),phi110=clock*1.63f+row110*1.7f;
+                const float y110=157.f+row110*3.4f;
+                const float x110=512.f+std::sin(phi110)*(.86f*row110+6.f);
+                const float span110=6.f+.64f*row110+5.f*std::cos(phi110*.77f);
+                r.line(x110-span110,y110,x110+span110,y110,shine110,.38f+.18f*std::cos(phi110),1.5f);
+                const float chop110=47.f+std::fmod(227.31f*row110,637.f);
+                r.line(chop110,y110,chop110+18.f+.56f*row110,y110,glass110,.16f+.08f*std::sin(phi110),1.f);
+            }
+            const float passage110=act110?smooth(sat((age110-.63f)/9.32f)):0.f;
+            const float keel110=223.f+416.f*passage110,bob110=184.f+1.47f*std::sin(clock*2.56f);
+            r.transform(D2D1::Matrix3x2F::Translation(keel110,bob110)*base110);
+            r.shape("M-26 -5 L30 -6 Q24 1 17 3 L-18 3 Z M-9 -5 L-9 -16 L8 -16 L12 -5 Z",outer110,outer110,0.f);
+            r.line(-5,-13,-5,-28,outer110,.97f,2.4f);
+            r.circle(-5,-27,3.f,shine110);
+            r.panel(-4,-13,9,5,shine110,.86f);
+            r.line(-21,3,-75,6,glass110,.42f,1.5f);
+            r.line(-9,5,-50,8,glass110,.63f,1.f);
+            for(int j110=0;j110<12;++j110){
+                const float a110=clock*2.4f+float(j110)*.81f;
+                const float wave110=std::sin(a110)*(1.f+.44f*float(j110));
+                r.line(wave110-6.f,7.f+float(j110)*3.f,wave110+5.f,7.f+float(j110)*3.f,
+                    shine110,.60f-.034f*float(j110),1.4f);
+            }
+            r.transform(base110);
+            // An actual rod, end stop and six pleats. The free edge
+            // settles one beat after the rings have slid home.
+            const float lag110=act110?9.f*std::sin(age110*10.f)*smooth(sat(age110))*std::exp(-1.37f*age110):0.f;
+            const float fold110=75.f-65.f*slide110;
+            for(int n110=0;n110<6;n110++){
+                const float start110=18.f+fold110*float(n110);
+                const float below110=start110+fold110+lag110+2.1f*std::sin(clock*1.4f+float(n110)*.59f);
+                r.panel(start110,23,fold110+1.f,234.f,velvet110);
+                r.fade(start110,23,fold110+1.f,232.f,glass110,.48f,.02f,true);
+                r.line(start110,25,below110,255,trim110,.73f,2.5f);
+                r.line(start110,252,below110,254,bronze110,.79f,3.4f);
+                r.circle(start110+fold110*.45f,23,4.2f,bronze110,.98f,false);
+            }
+            r.line(16,20,722,20,bronze110,1.f,3.6f);
+            r.line(445,16,445,24,shine110,.98f,2.7f);
+            r.panel(667,19,8,246,outer110);
+        }else{
+            // A cloth over the strike plate, then a slowly closing seam.
+            r.panel(16,16,706,250,rgb(55,77,89));
+            r.fade(16,16,706,250,wood110,.66f,.05f,true);
+            r.panel(249,16,274,250,rgb(252,189,117));
+            r.fade(250,16,274,250,shine110,.24f,.76f,false);
+            const float gap110=491.f-219.f*slide110;
+            r.panel(gap110,16,724.f-gap110,250,velvet110);
+            r.fade(gap110,16,724.f-gap110,250,trim110,.53f,.05f,true);
+            r.panel(gap110,16,13,250,outer110);
+            r.panel(gap110+13,16,4,250,bronze110);
+            r.panel(226,16,43,250,outer110);
+            r.panel(242,16,14,250,bronze110);
+            r.panel(219,91,51,73,bronze110);
+            r.panel(234,107,36,41,outer110);
+            for(float ya110:{99.f,156.f})r.circle(225,ya110,3.1f,paper110);
+            if(act110){
+                const float grip110=smooth(sat(age110/.48f));
+                r.panel(230,135,42,27*grip110,paper110);
+                r.line(232,141,267,141,trim110,grip110,2.f);
+                r.line(235,145,266,145,trim110,grip110,1.f);
+            }
+            const float knock110=act110?0.f:std::max(0.f,std::sin(age110*9.6f))*smooth(sat((1.96f-age110)/.57f));
+            const float tab110=gap110-24.f+8.f*knock110+21.f*smooth(sat((age110-.13f)/.76f))*(act110?1.f:0.f);
+            r.panel(tab110,114,gap110+34.f-tab110,19,bronze110);
+            r.panel(tab110,115,gap110+34.f-tab110,4,shine110);
+            r.panel(gap110+22.f,85,42,96,outer110);
+            r.circle(gap110+43.f,124,16.f,bronze110);
+            const float arm110=(act110?14.f*std::sin(slide110*PI):0.f)+knock110*3.5f;
+            r.line(gap110+43.f,124,gap110+140.f,124+arm110,bronze110,.99f,11.f);
+            r.line(gap110+43.f,120,gap110+140.f,120+arm110,shine110,.87f,2.f);
+            for(int n110=0;n110<3&&!act110;++n110){
+                const float dt110=age110-.23f-.52f*float(n110);
+                if(dt110<=0.f||dt110>.49f)continue;
+                for(float s110:{-1.f,1.f})
+                    r.line(gap110-40.f,124+s110*9.f,gap110-50.f-dt110*43.f,124+s110*22.f,
+                        paper110,.88f*(1.f-dt110/.49f),2.1f);
+            }
+        }
+        r.panel(13,261,712,15,wood110);
+        r.line(15,263,722,263,shine110,.83f,2.4f);
+        for(float side110:{20.f,718.f})for(float edge110:{18.f,274.f})
+            r.circle(side110,edge110,3.3f,shine110,.93f);
+        r.resetTransform();
+    }
     void drawTalk(){
         if(flVoicePage>0&&!g.preview&&g.s.chapter==1)drawPodChannel();
         const auto material=interfaceMaterial();
@@ -19025,6 +19145,7 @@ private:
         const size_t readingSheetRows=paginated?rowsPerPage:last-first;
         const float y=actionY-ui(88)-readingPitch*float(readingSheetRows);
         readingTop=y;
+        if(g.s.chapter==3&&g.s.rescueStage==4)wardInsert110(y,std::max(0.f,clock-greetingStart107));
         // Paint after the full-screen pod backdrop, above the live text area.
         const bool linOnChannel=flVoicePage>0&&!g.preview&&g.s.chapter==1;
         // One knock is the passenger's line. Keep the receiver in shot:
@@ -24297,14 +24418,14 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v109"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v110"||
         actionV84==L"--verify-bluff-walk-v93"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v109";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v110";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
@@ -24321,7 +24442,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -24553,18 +24674,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v109"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v110"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v109"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v109"||
-           actionV89==L"--verify-stability-v109";
+           actionV89==L"--verify-shield-v110"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v110"||
+           actionV89==L"--verify-stability-v110";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v109";
+    const bool audioV89=actionV89==L"--verify-music-device-v110";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -24577,11 +24698,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v109";
+    const bool shieldV98=actionV89==L"--verify-shield-v110";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v109";
-    const bool timingV98=actionV89==L"--verify-stability-v109";
-    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v109-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v110";
+    const bool timingV98=actionV89==L"--verify-stability-v110";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v110-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -24589,22 +24710,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -24961,11 +25082,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v109";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v110";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v109/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v110/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}

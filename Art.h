@@ -1998,7 +1998,57 @@ inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch){
         }
     }
 }
-inline Mesh makeWardStation(bool northBank){
+// A viewing room built ON the existing north hoist, not across the lane.
+ // The veil answers the route: open to the western sea, or a folded baffle
+ // screening the inner rail. All new work stays above the original lintel.
+inline void wardWindows110(const WardJoinery& jig110,V sill110,int route110){
+    const V case110=rgb(41,63,78),silk110=rgb(177,194,182),band110=rgb(182,113,73);
+    const V sky110=rgb(75,117,147),lamp110=rgb(255,209,126),fold110=rgb(85,127,139);
+    auto point110=[&](float dx110,float dy110,float dz110){return sill110+V{dx110,dy110,dz110};};
+    jig110.block(point110(0,.32f,0),3.25f,.08f,.68f,case110);
+    jig110.block(point110(0,.44f,0),3.21f,.04f,.62f,band110);
+    jig110.block(point110(0,1.21f,0),3.07f,.73f,.445f,case110);
+    for(float side110:{-1.f,1.f}){
+        const V heel110=point110(side110*2.96f,.26f,0);
+        jig110.beam(heel110,point110(side110*2.96f,2.18f,0),.105f,.58f,jig110.steel);
+        jig110.block(point110(side110*2.97f,1.99f,0),.181f,.08f,.67f,band110);
+        for(int room110=-1;room110<2;room110++){
+            const float c110=float(room110)*1.89f;
+            const auto at110=[&](float x110,float y110,float z110){
+                return point110(x110+c110,y110,z110*side110);
+            };
+            jig110.block(at110(0,1.16f,.504f),.825f,.591f,.060f,
+                route110?lamp110:sky110,route110?97.f:98.f);
+            jig110.block(at110(0,1.678f,.587f),.837f,.035f,.038f,jig110.copper);
+            jig110.block(at110(0,.571f,.608f),.88f,.044f,.152f,jig110.trim);
+            for(float k110:{-1.f,1.f}){
+                jig110.block(at110(k110*.831f,1.17f,.574f),.038f,.654f,.053f,jig110.shell);
+            }
+            // Three bed numbers read as single, double and triple brass pins.
+            for(int pin110=0;pin110<room110+2;++pin110)jig110.block(
+                at110(float(pin110)*.119f-float(room110+1)*.0595f,1.846f,.51f),.027f,.074f,.038f,jig110.copper);
+            const bool sea110=room110==-1&&route110==1;
+            const float pleat110=sea110?.047f:route110==2?.258f:.178f;
+            for(int stripe110=0;stripe110<6;++stripe110){
+                const float u110=-.78f+pleat110*(float(stripe110)+.5f);
+                const float len110=stripe110%2?.48f:.506f;
+                jig110.block(at110(u110,1.63f-len110,stripe110%2?.603f:.648f),
+                    pleat110*.495f,len110,.023f,stripe110%2?fold110:silk110);
+                if(sea110)jig110.block(at110(u110,1.03f,.684f),pleat110*.5f,.034f,.017f,band110);
+            }
+            if(sea110){
+                jig110.block(at110(.14f,.70f,.69f),.154f,.062f,.09f,band110);
+                jig110.block(at110(.14f,.88f,.69f),.092f,.133f,.06f,lamp110,99);
+                jig110.block(at110(.14f,1.027f,.69f),.135f,.032f,.11f,case110);
+            }
+        }
+        jig110.beam(point110(-3.35f,2.048f,side110*.79f),point110(3.35f,2.048f,side110*.79f),
+            .075f,.048f,band110);
+    }
+    jig110.block(point110(0,1.999f,0),3.37f,.07f,.817f,jig110.trim);
+    jig110.block(point110(0,2.104f,0),3.12f,.035f,.612f,jig110.steel);
+}
+inline Mesh makeWardStation(bool northBank,int route110=0){
     Mesh wardMesh;
     const WardJoinery join{wardMesh};
     const Stop& desk=rescueStops()[northBank?1:0];
@@ -2019,10 +2069,15 @@ inline Mesh makeWardStation(bool northBank){
     for(int bed=-1;bed<=1;++bed){
         const V cradle=gate+V{bed*.64f,-.21f,0};
         join.block(cradle,.27f,.10f,.26f,join.shell);
-        join.block(cradle-V{0,.205f,0},.193f,.11f,.19f,northBank?rgb(255,208,123):join.glass,northBank?99.f:97.f);
+        const bool checked110=northBank&&route110!=0;
+        join.block(cradle-V{0,.205f,0},.193f,.11f,.19f,checked110?rgb(255,208,123):join.glass,
+            northBank?(checked110?99.f:98.f):97.f);
         join.block(cradle-V{0,.336f,0},.215f,.035f,.21f,join.copper);
     }
-    if(northBank)return wardMesh;
+    if(northBank){
+        wardWindows110(join,gate,route110);
+        return wardMesh;
+    }
     const auto& stop=dawnStops()[1];
     const float deck=wardGround(stop.x,stop.z)+3.87f;
     const V ward{stop.x-1.1f,deck,stop.z-1.12f};
