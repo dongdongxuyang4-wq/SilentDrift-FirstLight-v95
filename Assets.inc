@@ -120,3 +120,7 @@ SCORE(ScoreData, Crossing, 1009)
 SCORE(ScoreData, Beacon, 1010)
 SCORE(ScoreData, Prism, 1011)
 SCORE(FarewellScore, FirstHorn, 1012)
+
+PCM(GardenScore138, GardenIntro138, 2138)
+PCM(GardenScore138, GardenWait138, 2139)
+PCM(GardenScore138, GardenResolve138, 2140)

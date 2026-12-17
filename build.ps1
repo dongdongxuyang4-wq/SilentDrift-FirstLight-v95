@@ -117,10 +117,10 @@ try {
     $registryPath = Join-Path $root 'Assets.inc'
     $registry = foreach ($line in [IO.File]::ReadAllLines($registryPath)) {
         if ($line -match '^\s*(?://.*)?$') { continue }
-        if ($line -notmatch '^(PICTURE|SCORE|MOVIE)\((\w+),\s*(\w+),\s*(\d+)\)$') {
+        if ($line -notmatch '^(PICTURE|SCORE|MOVIE|PCM)\((\w+),\s*(\w+),\s*(\d+)\)$') {
             throw "Invalid asset registry line: $line"
         }
-        $prefix = if ($Matches[1] -eq 'PICTURE') { 'art' } elseif ($Matches[1] -eq 'MOVIE') { 'movie' } else { 'score' }
+        $prefix = if ($Matches[1] -eq 'PICTURE') { 'art' } elseif ($Matches[1] -eq 'MOVIE') { 'movie' } elseif ($Matches[1] -eq 'PCM') { 'pcm' } else { 'score' }
         [pscustomobject]@{ Pack = $Matches[2]; Symbol = $prefix + $Matches[3]; Id = [int]$Matches[4] }
     }
     if (@($registry | Group-Object Id | Where-Object Count -ne 1).Count) {

@@ -11,7 +11,9 @@ enum class Picture : WORD {
 #define PICTURE(pack, name, id) name = id,
 #define SCORE(pack, name, id)
 #define MOVIE(pack, name, id)
+#define PCM(pack, name, id)
 #include "Assets.inc"
+#undef PCM
 #undef MOVIE
 #undef SCORE
 #undef PICTURE
@@ -21,7 +23,9 @@ enum class MusicCue {
 #define PICTURE(pack, name, id)
 #define SCORE(pack, name, id) name = id - 1000,
 #define MOVIE(pack, name, id)
+#define PCM(pack, name, id)
 #include "Assets.inc"
+#undef PCM
 #undef MOVIE
 #undef SCORE
 #undef PICTURE

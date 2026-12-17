@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v137";
+        base/=L"SilentDrift-FirstLight-v138";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v137\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v138\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v137\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v138\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -97,6 +97,7 @@ struct WindowPlayTraceV99 {
 #include <unordered_map>
 #include <cstdlib>
 #include "Art.h"
+#include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
 #include "HeroRearRestArt.h"
@@ -2646,6 +2647,9 @@ class Renderer {
     ComPtr<ID3D11Buffer> liftShaft, liftPlatform, archiveLiftTerrain;
     UINT liftShaftSize=0,archiveLiftTerrainSize=0;
     Mesh liftPlatformLocal;
+    static constexpr unsigned flowerSteps138=24;
+    std::array<ComPtr<ID3D11Buffer>,flowerSteps138+3> dawnGardenState138;
+    std::array<UINT,flowerSteps138+3> dawnGardenSize138{};
     std::vector<MeshTile> shoreTiles,dawnTiles,archiveTiles,grassTiles;
     int shadowChapter=0;
     float grassFraction=1.f;
@@ -5980,7 +5984,21 @@ public:
         }
         shipGangway=staticBuffer(makeShipGangway(),shipGangwaySize);
         Mesh dawnLocal=makeDawn();
+        static_assert(DawnGardenArt138::valveStep.x==DawnGarden138::valveX&&
+                      DawnGardenArt138::valveStep.z==DawnGarden138::valveZ&&
+                      DawnGardenArt138::bedStep.x==DawnGarden138::bedX&&
+                      DawnGardenArt138::bedStep.z==DawnGarden138::bedZ);
+        const auto gardenFixed138=makeDawnGardenFixed138();
+        dawnLocal.vertices.insert(dawnLocal.vertices.end(),gardenFixed138.vertices.begin(),gardenFixed138.vertices.end());
         dawn=staticBuffer(tileMesh(dawnLocal,dawnTiles),dawnSize);
+        // Small immutable variants: the render loop does not re-tessellate a water frame or paint a second actor.
+        for(unsigned state=0;state<flowerSteps138+3;++state){
+            Mesh mesh;
+            const bool done=state==flowerSteps138+2;
+            const float flow=state>0&&!done?float(state-1)/float(flowerSteps138):0.f;
+            appendDawnGardenState138(mesh,state!=0,done,flow);
+            dawnGardenState138[state]=staticBuffer(mesh,dawnGardenSize138[state]);
+        }
         for(auto& vertex:dawnLocal.vertices){
             vertex.pos+=DawnWorldOrigin;
             if(vertex.material==12.f)vertex.pos.y+=.02f;
@@ -6480,8 +6498,17 @@ public:
             const float grassBudget=hardware?grassFraction:std::min(grassFraction,.32f);
             drawVisibleTiles(grass.Get(),grassTiles,grassBudget);
             if(linked||distantShip)drawMooredShip();
-        }else if(dusk&&!title)drawVisibleTiles(dawn.Get(),dawnTiles);
-        else if(last&&!title)drawVisibleTiles(archive.Get(),archiveTiles,1.f,mastPass?&archiveMastsDrawn:nullptr);
+        }else if(dusk&&!title){
+            drawVisibleTiles(dawn.Get(),dawnTiles);
+            if(horizontal(eye,game.locate(dawnStops()[8]))<46.f){
+                using Phase=DawnGarden138::Phase;
+                const auto phase=game.dawnGarden138.phase;
+                const bool flowing=phase==Phase::ToBed||phase==Phase::Watering;
+                const unsigned slot=phase==Phase::Watered?flowerSteps138+2:
+                    flowing?1u+static_cast<unsigned>(std::lround(sat(game.dawnGardenFlow138())*float(flowerSteps138))):0u;
+                bindDraw(dawnGardenState138[slot].Get(),dawnGardenSize138[slot]);
+            }
+        }else if(last&&!title)drawVisibleTiles(archive.Get(),archiveTiles,1.f,mastPass?&archiveMastsDrawn:nullptr);
         else landscape();
         if(lanternsInScene){
             bindDraw(courseArch.Get(),courseArchSize);

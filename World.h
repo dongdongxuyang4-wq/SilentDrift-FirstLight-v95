@@ -331,7 +331,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -346,6 +346,7 @@ struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V co
 #include "Recall.h"
 #include "Bridge.h"
 #include "ShoreRadio.h"
+#include "GardenStory138.h"
 #include "ShipOrder.h"
 #include "ShoreBeacon.h"
 #include "ShipGangway.h"
@@ -633,6 +634,21 @@ inline const auto& dawnStops(){
         {Kind::DawnRecord,2,-22,71,L"无灯花圃",L"等第一天过去",L"花圃明明一直处在黄昏，隔板下却冒出一排刚发的芽。培植单背面写着：「浇水以后，就留给明天。」",{.88f,.64f,.94f}},
         {Kind::ArchiveLift,0,ArchiveLiftLower.x,ArchiveLiftLower.z,L"零号升降井",L"折光塔的回信",L"档案环的收件窗亮了。上行的是本班配电回执。候船厅还有一封旧信，寄存人是你。",{.93f,.74f,.52f}},
         {Kind::DawnBreaker,0,DawnBreakerX,DawnBreakerZ,L"西渠分接柱",L"西渠分接柱",L"在西渠泵站预充后，沿管线到这里。电荷耗尽前按 F 锁定。",{.38f,.91f,.80f}}
+    }};
+    return list;
+}
+// Two existing-walkable positions at the old DawnRecord[2] flowerbed, not a new region.
+struct DawnGarden138{
+    enum class Phase{Idle,ToValve,ToBed,Watering,Watered};
+    Phase phase=Phase::Idle;
+    float since=0.f;
+    static constexpr float boardX=-22.f,boardZ=71.f,valveX=-25.f,valveZ=70.4f,bedX=-20.f,bedZ=73.1f;
+    static constexpr float reach=1.50f,range=14.f,waterTime=1.25f;
+};
+inline const auto& dawnGardenStops138(){
+    static const std::array<Stop,2> list={{
+        {Kind::DawnGarden138,0,DawnGarden138::valveX,DawnGarden138::valveZ,L"花圃水栓",L"扳开水栓",L"",{.62f,.84f,.81f}},
+        {Kind::DawnGarden138,1,DawnGarden138::bedX,DawnGarden138::bedZ,L"花圃苗槽",L"压柄引水",L"",{.70f,.91f,.72f}}
     }};
     return list;
 }
@@ -1192,7 +1208,67 @@ public:
     bool bridgeReplayRequested=false; // Explicit reread only. Never persisted.
     bool dawnPassagePending=false;
     bool archivePassagePending=false;
+    DawnGarden138 dawnGarden138; // Locally replayable. Intentionally absent from Save.
+    std::wstring dawnGardenCue138;
     std::filesystem::path savePath;
+    bool dawnGardenAllowed138() const{
+        return !preview&&s.chapter==3&&(s.dawn&DawnLinked)&&!rescue.active&&s.hp>0.f;
+    }
+    float dawnGardenFlow138()const{
+        using Phase=DawnGarden138::Phase;
+        if(dawnGarden138.phase==Phase::ToBed)return .34f*smooth((time-dawnGarden138.since)/.62f);
+        if(dawnGarden138.phase==Phase::Watering)return mix(.34f,1.f,smooth((time-dawnGarden138.since)/DawnGarden138::waterTime));
+        return dawnGarden138.phase==Phase::Watered?1.f:0.f;
+    }
+    const Stop* dawnGardenTarget138()const{
+        using Phase=DawnGarden138::Phase;
+        if(!dawnGardenAllowed138()||!grounded||swimming||gliding)return nullptr;
+        const unsigned which=dawnGarden138.phase==Phase::ToValve?0u:dawnGarden138.phase==Phase::ToBed?1u:2u;
+        if(which==2u)return nullptr;
+        const auto& point=dawnGardenStops138()[which];
+        const V at=locate(point);
+        return horizontal(s.at,at)<=DawnGarden138::reach&&std::abs(at.y-s.at.y)<=.56f?&point:nullptr;
+    }
+    void dawnGardenSay138(GardenStory138::Beat beat){
+        // Flavour never erases an unrelated combat/route notice and never queues behind a menu.
+        if(!talk.title.empty()||(statusTimer>0.f&&status!=dawnGardenCue138))return;
+        const bool alongside=bit(s.crew,0)&&horizontal(s.at,followers[0])<3.8f&&
+            std::abs(s.at.y-followers[0].y)<1.0f&&clearPath(s.at,followers[0]);
+        const auto cue=GardenStory138::line(beat,alongside);
+        const wchar_t* line=beat==GardenStory138::Beat::TrayWatered&&!alongside?
+            GardenStory138::soloWithoutShootMotion():cue.subtitle;
+        if(*line){dawnGardenCue138=line;status=dawnGardenCue138;statusTimer=cue.holdSeconds;}
+    }
+    void startDawnGarden138(){
+        using Phase=DawnGarden138::Phase;
+        if(!dawnGardenAllowed138()||std::hypot(s.at.x-DawnGarden138::boardX,s.at.z-DawnGarden138::boardZ)>3.15f)return;
+        if(dawnGarden138.phase==Phase::Watered){
+            dawnGardenSay138(GardenStory138::Beat::RevisitedWet);return;
+        }
+        if(dawnGarden138.phase==Phase::ToBed){
+            dawnGardenSay138(GardenStory138::Beat::ValveOpened);return;
+        }
+        if(dawnGarden138.phase==Phase::Watering)return;
+        dawnGarden138={Phase::ToValve,time};
+        dawnGardenSay138(GardenStory138::Beat::NoteClosed);
+    }
+    void updateDawnGarden138(){
+        using Phase=DawnGarden138::Phase;
+        if(dawnGarden138.phase==Phase::Idle||dawnGarden138.phase==Phase::Watered)return;
+        if(!dawnGardenAllowed138()){
+            dawnGarden138={};return;
+        }
+        if(std::hypot(s.at.x-DawnGarden138::boardX,s.at.z-DawnGarden138::boardZ)>DawnGarden138::range){
+            dawnGarden138={};
+            if(status==dawnGardenCue138){status.clear();statusTimer=0.f;}
+            dawnGardenCue138.clear();
+            return;
+        }
+        if(dawnGarden138.phase==Phase::Watering&&time-dawnGarden138.since>=DawnGarden138::waterTime){
+            dawnGarden138={Phase::Watered,time};
+            dawnGardenSay138(GardenStory138::Beat::TrayWatered);
+        }
+    }
     template<class F> void forStops(F run) const{
         if((s.chapter==3||s.chapter==4)&&returnBoatAvailable())run(returnBoatStops()[s.chapter-3]);
         if(s.chapter==4&&returnBoatAvailable())run(archiveLetterStops()[0]);
@@ -1409,6 +1485,7 @@ public:
         bridgeReplayRequested=false;
         dawnPassagePending=false;
         archivePassagePending=false;
+        dawnGarden138={};dawnGardenCue138.clear();
         if(!regionalTravel)for(auto& parked:residentEnemies)parked.reset();
         const bool restoredResidents=restoreResidents();
         if(s.chapter!=1)s.shipDeck=ShipDeck::Lower;
@@ -3066,11 +3143,21 @@ public:
             if(p.index==0&&s.dawnChoice)body+=s.dawnChoice==1?
                 L"\n本班回执：八站先供电。其余三十八站按备用电能维持的时长排班。":
                 L"\n本班回执：四十六站各报一次表读数。守夜人用缩写给下一班留位置。";
+            const bool garden=p.index==2&&dawnGardenAllowed138();
+            if(garden)body+=L"\n先沿细铜管找到水栓，再回到苗槽压下手柄。可以随时离开，不影响原来的任务。";
             popup(p.title,std::move(body),visited(p)?L"收好记录":L"写进航志",[this,entry]{
                 if(!bit(s.dawnArchive,entry->index)&&entry->index==1)s.shield=100;
                 s.dawnArchive|=1u<<entry->index;remember();
-            });break;
+            },garden?(dawnGarden138.phase==DawnGarden138::Phase::Watered?L"看看苗槽":L"给花圃引水"):L"",garden?std::function<void()>{[this]{startDawnGarden138();}}:std::function<void()>{});
+            break;
         }
+        case Kind::DawnGarden138:
+            if(&p==dawnGardenTarget138()){
+                using Phase=DawnGarden138::Phase;
+                dawnGarden138={p.index==0?Phase::ToBed:Phase::Watering,time};
+                if(p.index==0)dawnGardenSay138(GardenStory138::Beat::ValveOpened);
+            }
+            break;
         case Kind::ArchiveLift:
             if(rescue.active){message(L"按 T 暂停撤离后再离开");return;}
             if(!visible(p)){message(L"折光塔复电后，升降梯才会启动");return;}
@@ -4418,6 +4505,7 @@ public:
         std::erase_if(effects,[](const Effect& f){return f.life<=0;});
         for(auto& cut:slashes)cut.life-=dt;
         std::erase_if(slashes,[](const Slash& c){return c.life<=0;});
+        updateDawnGarden138();
         target=nullptr;float limit=3.15f;
         forStops([&](const Stop& p){V at=locate(p);float gap=horizontal(s.at,at);
             if(p.kind==Kind::DispatchArena&&s.dispatchStage==DispatchFight)return;
@@ -4427,9 +4515,12 @@ public:
         });
         // Optional reading never shadows a regular interaction or consumes a combat input.
         if(!target)target=archiveEchoInspect129();
+        // The active handle may win over its own reading board, never a different quest.
+        if(!target||target==&dawnStops()[8])
+            if(const Stop* garden=dawnGardenTarget138())target=garden;
         if(in.interact&&!handleWellCore()){
             if(target){
-                if(target->kind!=Kind::ArchiveEchoPad129||
+                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138)||
                    !(in.attack||in.parry||in.pulse||in.spell||in.trace))interact(*target);
             }
             else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();

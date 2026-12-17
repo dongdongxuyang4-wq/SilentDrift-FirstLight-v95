@@ -1,0 +1,158 @@
+#pragma once
+// Silent Drift v138, "Unlit Nursery": local Dawn coordinates. Include after Art.h.
+// Display only. Interactive coordinates and history belong to the game caller.
+namespace DawnGardenArt138 {
+inline constexpr V valveStep{-25.f,0.f,70.4f},bedStep{-20.f,0.f,73.1f};
+inline constexpr V along{.880f,0.f,.475f},bank{-.475f,0.f,.880f};
+inline constexpr V valve{valveStep.x+bank.x*.90f,0.f,valveStep.z+bank.z*.90f};
+inline constexpr V bed{bedStep.x+bank.x*.90f,0.f,bedStep.z+bank.z*.90f};
+inline V on(V p,float rise){p.y=wardGround(p.x,p.z)+rise;return p;}
+inline V point(V at,float u,float v,float y){return at+along*u+bank*v+V{0,y,0};}
+inline constexpr int stoneR=83,stoneG=83,stoneB=104;
+
+inline void box(Mesh& m,V at,float u0,float u1,float v0,float v1,float y0,float y1,V top,V wall){
+    const V a=point(at,u0,v0,y1),b=point(at,u0,v1,y1),
+            c=point(at,u1,v1,y1),d=point(at,u1,v0,y1),down{0,y0-y1,0};
+    m.quad(a,b,c,d,top);
+    m.quad(b,a,a+down,b+down,wall*.88f);
+    m.quad(c,b,b+down,c+down,wall);
+    m.quad(d,c,c+down,d+down,wall*.81f);
+    m.quad(a,d,d+down,a+down,wall*.97f);
+}
+inline void rod(Mesh& m,V a,V b,float rad,V pigment,int sides=8){
+    if(length(b-a)<.002f)return;
+    const V axis=unit(b-a);
+    const V seed=std::abs(axis.y)>.86f?V{1,0,0}:V{0,1,0};
+    const V u=unit(cross(axis,seed)),v=cross(axis,u);
+    for(int j=0;j<sides;++j){
+        const float p=2.f*PI*j/sides,q=2.f*PI*(j+1)/sides;
+        const V e=(u*std::cos(p)+v*std::sin(p))*rad,f=(u*std::cos(q)+v*std::sin(q))*rad;
+        const V tint=pigment*(j%3==0?.88f:j%3==1?1.f:.94f);
+        m.quad(a+e,a+f,b+f,b+e,tint);
+        m.tri(a,a+f,a+e,pigment*.72f);
+        m.tri(b,b+e,b+f,pigment);
+    }
+}
+inline V valveBody(){return on(valve,0);}
+inline V bedBody(){return on(bed,0);}
+inline V collar(){return point(valveBody(),0,0,.88f);}
+inline V handleBase(){return point(bedBody(),-.80f,-.34f,.43f);}
+inline V bedSoil(V b,float u,float v,float y){return point(b,u,v,y);}
+inline void pipe(Mesh& m){
+    const V copper=rgb(128,91,70),sleeve=rgb(160,129,91),saddle=rgb(57,64,84);
+    const V from=valve+along*.22f,to=bed-along*1.03f;
+    const auto low=[&](float t){return on(mix(from,to,t),.055f);};
+    for(int i=0;i<11;++i)rod(m,low(float(i)/11.f),low(float(i+1)/11.f),.028f,copper,6);
+    for(float t:{.17f,.43f,.67f,.88f}){
+        const V a=low(t);rod(m,a-along*.041f,a+along*.041f,.050f,sleeve);
+        const V foot=on(a,0);
+        box(m,foot,-.13f,.13f,-.12f,.12f,-.075f,.025f,saddle,saddle);
+    }
+    rod(m,point(valveBody(),.17f,0,.21f),low(0),.041f,sleeve);
+    const V tap=point(bedBody(),-1.12f,0,.45f);
+    rod(m,low(1),tap,.045f,copper);
+    rod(m,tap,point(bedBody(),-.79f,0,.45f),.051f,sleeve);
+}
+inline void leaf(Mesh& m,V node,float side,float reach,float rise,V tint){
+    const V tilt=along*side+bank*(side<0?.42f:-.31f);
+    const V tip=node+tilt*reach+V{0,rise,0};
+    const V fan=unit(cross(V{0,1,0},tilt))*std::max(.025f,reach*.3f);
+    const V crest=mix(node,tip,.52f)+V{0,rise*.19f+.017f,0};
+    const V l=mix(node,tip,.43f)-fan,r=mix(node,tip,.57f)+fan;
+    for(int back=0;back<2;++back){
+        if(!back){m.tri(node,l,crest,tint*.75f);m.tri(l,tip,crest,tint*.82f);
+                  m.tri(crest,tip,r,tint);m.tri(node,crest,r,tint*1.05f);}
+        else{m.tri(node,crest,l,tint*.64f);m.tri(l,crest,tip,tint*.69f);
+             m.tri(crest,r,tip,tint*.81f);m.tri(node,r,crest,tint*.76f);}
+    }
+}
+} // namespace DawnGardenArt138
+
+inline Mesh makeDawnGardenFixed138(){
+    using namespace DawnGardenArt138;
+    Mesh m;
+    const V rock=rgb(stoneR,stoneG,stoneB),stone=rgb(111,107,125),body=rgb(60,65,81),
+            brass=rgb(166,122,74),ceramic=rgb(212,190,159),grout=rgb(49,52,69);
+    const V valveFloor=valveBody(),b=bedBody();
+    // Bury plinth corners; the foot of each part stays below the actual rendered grade.
+    box(m,valveFloor,-.33f,.31f,-.24f,.24f,-.16f,.13f,stone,rock);
+    box(m,valveFloor,-.21f,.20f,-.16f,.16f,.10f,.55f,rock,body);
+    box(m,valveFloor,-.24f,.19f,-.17f,.15f,.51f,.60f,stone,rock);
+    rod(m,point(valveFloor,0,0,.53f),collar(),.100f,brass);
+    rod(m,point(valveFloor,0,0,.72f),point(valveFloor,0,0,.80f),.131f,body);
+    // Pale, non-emissive ceramic collar stays legible under permanent dusk.
+    rod(m,point(valveFloor,0,0,.81f),point(valveFloor,0,0,.856f),.115f,ceramic);
+    box(m,b,-1.16f,1.09f,-.43f,.46f,-.21f,.12f,rock,grout);
+    box(m,b,-1.16f,1.09f,-.43f,-.33f,.1f,.35f,stone,rock);
+    box(m,b,-1.16f,1.09f,.33f,.46f,.1f,.35f,stone,rock);
+    box(m,b,-1.16f,-1.f,-.33f,.33f,.1f,.35f,stone,rock);
+    box(m,b,.96f,1.09f,-.33f,.33f,.1f,.35f,stone,rock);
+    // Light grazing edges are an inlay, not a whole rim glowing in the dark.
+    for(float x:{-.80f,-.28f,.43f,.78f}){
+        box(m,b,x,x+.095f,-.430f,-.421f,.205f,.275f,brass,brass*.8f);
+        box(m,b,x+.04f,x+.20f,.375f,.407f,.347f,.356f,stone*1.09f,rock);
+    }
+    box(m,b,-.99f,.94f,-.098f,.099f,.16f,.19f,grout,rock);
+    rod(m,point(b,-.80f,-.34f,.31f),handleBase(),.108f,body);
+    rod(m,handleBase()-bank*.10f,handleBase()+bank*.10f,.076f,brass);
+    pipe(m);
+    return m;
+}
+inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float flow01){
+    using namespace DawnGardenArt138;
+    const V b=bedBody(),bronze=rgb(179,134,82),grip=rgb(226,197,146),iron=rgb(65,63,77);
+    const float film=sat(flow01);
+    // Unpowered: grip points across the pipe. Primed: grip aligns along it.
+    const V main=valveOpen?along:bank;
+    rod(m,collar()-main*.23f,collar()+main*.23f,.045f,bronze);
+    rod(m,collar()+main*.14f,collar()+main*.27f,.062f,grip);
+    // Press lever lies back after the physical action; no strobing light or phantom plant.
+    const bool pressed=watered||film>.36f;
+    const V p=handleBase(),tip=p+along*(pressed?.275f:.112f)+V{0,pressed?.052f:.255f,0};
+    rod(m,p,tip,.037f,iron);
+    rod(m,tip-bank*.105f,tip+bank*.105f,.047f,grip);
+    for(int i=0;i<9;++i){
+        const float u=-.98f+i*.216f,right=u+.214f;
+        V dry=mix(rgb(98,77,75),rgb(130,103,91),rand01(138901u+31u*i));
+        const float wet=watered?1.f:smooth((film-((i+1)/11.f))/.17f);
+        const V soil=mix(dry,rgb(54,63,71),wet*.85f);
+        const float dl=(i%3-1)*.013f,dr=((i+1)%3-1)*.013f;
+        const auto f=[&](float u0,float z){return bedSoil(b,u0,z,.208f+(u0==u?dl:dr));};
+        m.quad(f(u,-.317f),f(u,-.083f),f(right,-.083f),f(right,-.315f),soil);
+        m.quad(f(u,.082f),f(u,.322f),f(right,.322f),f(right,.082f),soil*.94f);
+        if(wet<.27f){
+            const V a=bedSoil(b,u+.013f,-.15f+dr,.224f+dl),
+                    c=bedSoil(b,u+.116f,-.235f+dl,.224f+dr);
+            m.tri(a,c,c+along*.065f+bank*.048f,rgb(79,64,66));
+        }
+    }
+    if(film>0.f){
+        const float tail=mix(-.79f,.855f,film);
+        const V p0=bedSoil(b,-.79f,-.060f,.224f),p1=bedSoil(b,-.79f,.056f,.224f);
+        const V q0=bedSoil(b,tail,-.053f,.224f),q1=bedSoil(b,tail,.065f,.224f);
+        m.quad(p0,p1,q1,q0,rgb(68,106,122));
+        m.quad(p1,p1-bank*.023f,q1-bank*.027f,q1,rgb(125,161,166));
+        const V lip=bedSoil(b,-.79f,.008f,.448f),drop=bedSoil(b,-.685f,.005f,.227f);
+        if(!watered||film<.995f)rod(m,lip,drop,.017f,rgb(144,198,194),6);
+    }else if(watered){
+        m.quad(bedSoil(b,-.79f,-.058f,.223f),bedSoil(b,-.79f,.050f,.223f),
+               bedSoil(b,.86f,.063f,.223f),bedSoil(b,.86f,-.050f,.223f),rgb(66,89,99));
+    }
+    // The same seven seedlings are already present under the dry divider.
+    // Water only relaxes their posture and changes reflected color.
+    for(int i=0;i<7;++i){
+        const uint32_t grain=1387u+73u*i;
+        const float u=-.77f+i*.246f+(rand01(grain)-.5f)*.043f;
+        const float v=i%2==0?.214f:-.226f;
+        const float h=.146f+rand01(grain+3u)*.081f;
+        const float relax=watered?1.f:.94f;
+        const V root=bedSoil(b,u,v,.218f);
+        const V stem=root+V{0,h*relax,0}+along*((i%2==0?.015f:-.030f)*(watered?1.f:1.30f));
+        rod(m,root,stem,.011f,watered?rgb(95,145,108):rgb(107,126,97),6);
+        const V pigment=mix(rgb(122,149,103),rgb(147,158,121),rand01(grain+5u));
+        const V light=watered?mix(pigment,rgb(166,194,145),.32f):pigment;
+        leaf(m,mix(root,stem,.68f),(i%2==0?-1.f:1.f),.108f,.039f*relax,light);
+        leaf(m,stem,(i%2==0?1.f:-1.f),.085f,.063f*relax,light*.96f);
+    }
+}
+
