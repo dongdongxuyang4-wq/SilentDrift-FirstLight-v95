@@ -90,7 +90,7 @@ public:
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
         MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
-        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,ArchiveWax127,WellDraw139,WellExhale139,Count};
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,ArchiveWax127,WellDraw139,WellExhale139,BulkheadNear141,BulkheadRepeat141,BulkheadAnswer141,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -357,12 +357,12 @@ private:
     std::jthread steps98;
     // Immutable, per-gain WAVs. The preparer has no device, owner pointer
     // or command queue; asynchronous playback still owns the usual caches.
-    static constexpr std::array<Sample,27> warmCues111{
+    static constexpr std::array<Sample,30> warmCues111{
         DeckSoft,DeckFirm,GuardSeat103,GuardReturn103,Blade,Impact,Perfect,
         WatchShieldC105,WatchWoundC105,WatchShieldL105,WatchShieldR105,
         WatchWoundL105,WatchWoundR105,WadeSoft,WadeFirm,StoneSoft,StoneFirm,
         SoilSoft,SoilFirm,Ring,Trace,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,
-        WellDraw139,WellExhale139
+        WellDraw139,WellExhale139,BulkheadNear141,BulkheadRepeat141,BulkheadAnswer141
     };
     struct PreparedEffects111{
         const int volume111;
@@ -450,13 +450,13 @@ private:
             .68f,.39f,.32f,.49f,.43f,
             .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
             WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
-            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f,.896f,.800f,1.250f};
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f,.896f,.800f,1.250f,.540f,.580f,.780f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f,0.f,0.f,0.f};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f,0.f,0.f,0.f,0.f,0.f,0.f};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -465,7 +465,7 @@ private:
         const bool vaultMechanism=sample>=VaultWind&&sample<=VaultRelease;
         const bool beaconSound=sample>=BeaconShoreLights&&sample<=BeaconRadioAnswer;
         const bool incoming105=sample>=WatchShieldL105&&sample<=WatchWoundR105;
-        const int channels=(sample==WellDraw139||sample==WellExhale139||sample==ArchiveWax127||sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
+        const int channels=((sample>=BulkheadNear141&&sample<=BulkheadAnswer141)||sample==WellDraw139||sample==WellExhale139||sample==ArchiveWax127||sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
                             isPumpAction(sample)||isMastAction(sample))?2:1;
         const int frameBytes=channels*2;
         wave.reserve(WaveHeaderBytes+size_t(n)*size_t(frameBytes));
@@ -473,6 +473,43 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(sample>=BulkheadNear141&&sample<=BulkheadAnswer141){
+            // Palm through painted steel, fully different from Lin's distant two-knock wake.
+            const int hit141=int(sample)-int(BulkheadNear141);
+            const bool third141=hit141==2;
+            const float bow141=third141?.88f:hit141==1?1.065f:1.f;
+            const float level141=third141?.76f:hit141==1?.88f:1.f;
+            uint32_t rng141=0xa61d4b99u+uint32_t(hit141)*5u;
+            float dull141=0.f;
+            const auto body141=[](float at141,float hz141,float damp141,float phase141) {
+                return std::sin((2.f*PI*hz141)*at141+phase141)*std::exp(-damp141*at141);
+            };
+            const auto plate141=[&](float at141){
+                if(at141<=0.f)return 0.f;
+                const float rise141=smooth(at141/.0032f);
+                const float lower141=body141(at141,101.f*bow141,third141?6.4f:11.4f,.13f)+
+                    .52f*body141(at141,208.5f*bow141,third141?9.6f:14.5f,.42f);
+                const float edge141=body141(at141,383.f*bow141,third141?23.f:15.f,.07f)+
+                    .34f*body141(at141,618.7f*bow141,third141?33.f:25.f,-.23f);
+                return rise141*(.56f*lower141+(third141?.19f:.28f)*edge141);
+            };
+            for(int i141=0;i141<n;++i141){
+                const float t141=float(i141)/rate;
+                rng141^=rng141<<13;rng141^=rng141>>17;rng141^=rng141<<5;
+                const float raw141=float(rng141>>16)*(1.f/32768.f)-1.f;
+                dull141+=(raw141-dull141)*.21f;
+                const float paint141=(third141?.11f:.18f)*dull141*smooth(t141/.0009f)*std::exp(-96.f*t141);
+                const float steel141=plate141(t141);
+                const float end141=level141*gain*12200.f*smooth((span-t141)/.07f);
+                const auto emit141=[&](float v141){
+                    word(static_cast<uint16_t>(static_cast<int16_t>(std::clamp(v141*end141,-32767.f,32767.f))),2);
+                };
+                // Scene-local left edge with returning, darker corridor reflections on the right.
+                emit141(1.04f*steel141+paint141+.16f*plate141(t141-.027f)+.071f*plate141(t141-.063f));
+                emit141(.56f*steel141+.43f*paint141+.21f*plate141(t141-.044f)+.095f*plate141(t141-.095f));
+            }
+            return wave;
+        }
         if(sample==WellDraw139||sample==WellExhale139){
             // Banded air through a column plus two damped glass modes, not a voiced breath.
             const bool drawing139=sample==WellDraw139;

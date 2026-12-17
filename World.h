@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "ShipDecks.h"
+#include "ThirdKnockStory141.h"
 // Stability collector only. No clock, allocation or persisted state in normal play.
 struct CheckpointObserver95 {
     virtual void boundary(unsigned stage,uint32_t revision) noexcept=0;
@@ -1133,6 +1134,40 @@ public:
     RegulatorRun regulator;
     ShoreRadioRun shoreRadio;
 
+    // One optional pre-restart listen at the actual stationary radio operator.
+    // The beat is local presentation, never a Save field or the recruit action.
+    struct ThirdKnock141 {
+        bool live=false;
+        unsigned heard=0;
+        float started=-100.f,lastAt=-100.f;
+    } thirdKnock141;
+    static constexpr V thirdKnockGrille141{10.933f,.775f,6.388f};
+    bool offersThirdKnock141(const Stop& stop)const{
+        return stop.kind==Kind::Crew&&stop.index==2&&!preview&&s.chapter==1&&
+            s.shipDeck==ShipDeck::Lower&&!s.reactor&&!s.finalChoice&&!aboardRecall()&&!bit(s.crew,2);
+    }
+    void startThirdKnock141(){
+        if(!offersThirdKnock141(flightStops()[2])||s.hp<=0.f||
+           horizontal(s.at,locate(flightStops()[2]))>3.25f||time-lastHurt<.70f)return;
+        thirdKnock141={true,0,time,-100.f};
+    }
+    void cancelThirdKnock141(){if(thirdKnock141.live)thirdKnock141={};}
+    void stepThirdKnock141(const Input& in){
+        using namespace ThirdKnockStory141;
+        auto& listen141=thirdKnock141;
+        if(!listen141.live)return;
+        if(!offersThirdKnock141(flightStops()[2])||s.hp<=0.f||!talk.title.empty()||lastHurt>listen141.started||
+           horizontal(s.at,locate(flightStops()[2]))>3.25f||
+           in.attack||in.parry||in.pulse||in.spell||in.dodge||in.interact){
+            cancelThirdKnock141();return;
+        }
+        if(time-listen141.started>=kFinishSec){cancelThirdKnock141();return;}
+        constexpr std::array<float,3> times{kNearSec,kRepeatSec,kAnswerSec};
+        if(listen141.heard<times.size()&&time-listen141.started>=times[listen141.heard]){
+            ++listen141.heard;listen141.lastAt=time;
+        }
+    }
+
     // A voluntary revisit; never serialized and never advances an objective.
     struct GlassBreathVisit {
         enum Beat { Off, First, Second, Answer } beat = Off;
@@ -1528,6 +1563,7 @@ public:
             (!bit(s.crew,0)&&cut(-8.1f)&&!ShipServicePassage.contains(s.at.x,s.at.z));
     }
     void rebuild(bool regionalTravel=false){
+        cancelThirdKnock141();
         firstWatch=false;
         engineClearPending=false;
         archiveFarewellRequested=false;
@@ -2960,10 +2996,15 @@ public:
             const wchar_t* lines=p.lines;
             if(s.finalChoice)lines=reunionLines(entry->index);
             else if(entry->index==0&&s.reactor)lines=L"刚才是你合的闸？我隔着门都听见了。你从右舷检修道绕过去的？\n手摊开。这道钟纹能截住一拍。往后咱俩一起走，隔舱门我来开。";
-            popup(p.title,lines,L"加入队伍",[this,entry]{s.crew|=1<<entry->index;s.hp=std::min(100.f,s.hp+24);s.shield=100;
+            auto recruit141=[this,entry]{s.crew|=1<<entry->index;s.hp=std::min(100.f,s.hp+24);s.shield=100;
                 if(entry->index<4)followers[entry->index]=locate(*entry);
                 if(entry->index==0){message(L"引钟术 · R   回声分身 · V");burst(s.at+V{0,1.2f,0},{1,.76f,.44f},32);}
-                remember();});break;
+                remember();};
+            if(offersThirdKnock141(p))
+                popup(p.title,lines,L"加入队伍",std::move(recruit141),ThirdKnockStory141::kListenLabel,
+                      [this]{startThirdKnock141();});
+            else popup(p.title,lines,L"加入队伍",std::move(recruit141));
+            break;
         }
         case Kind::Reactor:
             if(s.reactor){message(L"动力主机运行稳定");return;}
@@ -4553,6 +4594,7 @@ public:
         updateTide(dt);if(!talk.title.empty())return;
         updateWell(dt);
         moveGlassBreath(dt,in);
+        stepThirdKnock141(in);
         updateRegionalRelay(dt);
         updateDawn(dt);
         updateRescue(dt);if(!talk.title.empty())return;

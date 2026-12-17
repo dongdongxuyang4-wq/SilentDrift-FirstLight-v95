@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v140";
+        base/=L"SilentDrift-FirstLight-v141";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v140\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v141\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v140\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v141\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2908,7 +2908,7 @@ class Renderer {
     void appendWorldCel(std::vector<Vertex>& vertices,const Atlas& sheet,int cell,V foot,V camera,
                         float rise,bool mirror,float sway=0.f,float footPivot=.5f,float opacity=1.f,
                         const CrewStrideMotion* walk=nullptr,XMFLOAT4 drape=XMFLOAT4{},int dressView=0,
-                        XMFLOAT4 tailsMotion=XMFLOAT4{},V grade={}) const{
+                        XMFLOAT4 tailsMotion=XMFLOAT4{},V grade={},V listenHead141={},V listenShoulder141={}) const{
         const V toward=unit(V{camera.x-foot.x,0,camera.z-foot.z});
         if(length(toward)<.5f)return;
         const auto crop=sheet.cells.at(cell);
@@ -2928,6 +2928,24 @@ class Renderer {
             }
             return Vertex{at,toward,{opacity,lateralMetres/rise,actorY},92,0,u,v};
         };
+
+        if(std::abs(listenHead141.x)+std::abs(listenHead141.z)+std::abs(listenShoulder141.x)+std::abs(listenShoulder141.z)>.0001f){
+            // The same cel and sole registration, only six horizontal pose bands.
+            constexpr float bands141[]{0.f,.50f,.64f,.75f,.83f,.92f,1.f};
+            const auto lean141=[&](float u141,float y141){
+                const float head141=smooth((y141-.71f)/.17f);
+                const float collar141=smooth((y141-.45f)/.19f)*(1.f-smooth((y141-.75f)/.18f));
+                const V leanAt141=foot+side*(celWidth*u141-left+sway*y141)+V{0,rise*y141,0}+
+                                  listenHead141*head141+listenShoulder141*collar141;
+                return point(leanAt141,mix(u0,u1,u141),mix(v1,v0,y141));
+            };
+            for(size_t j141=0;j141+1<std::size(bands141);++j141){
+                const auto a141=lean141(0.f,bands141[j141]),b141=lean141(0.f,bands141[j141+1]);
+                const auto c141=lean141(1.f,bands141[j141+1]),d141=lean141(1.f,bands141[j141]);
+                vertices.insert(vertices.end(),{a141,b141,c141,a141,c141,d141});
+            }
+            return;
+        }
         if(std::abs(tailsMotion.x)+std::abs(tailsMotion.y)+std::abs(tailsMotion.z)+std::abs(tailsMotion.w)>.0001f){
             // The two coat panels move in depth as well as across the stride.
             // Exact pinned rows avoid stretching the wrists or the lower legs.
@@ -4629,9 +4647,16 @@ class Renderer {
             const int dressView=index!=0?0:(fabricSector==2?1:(fabricSector<2?2+fabricSector:4));
             if(index>=0&&index<4&&motion)submittedDrape[index]=flow;
             const V celGrade86=motion?bootPlane(game,index,at,at):V{};
+            V shenHead141{},shenShoulder141{};
+            if(index==2&&!motion&&!attendant&&game.thirdKnock141.live&&game.s.chapter==1){
+                const V toGrille141=unit(V{Game::thirdKnockGrille141.x-at.x,0.f,Game::thirdKnockGrille141.z-at.z});
+                const auto speaking141=ThirdKnockStory141::pose(game.time-game.thirdKnock141.started);
+                shenHead141=toGrille141*speaking141.headTowardSourceM;
+                shenShoulder141=toGrille141*(-speaking141.shoulderAwayM);
+            }
             appendWorldCel(vertices,sheet,cell,at+origin+V{0,soleHeight,0},eye+origin,
                 height,false,0.f,pivot,useSight?2.f+opacity:opacity,(art.ground||fixedStance)?nullptr:motion,flow,dressView,
-                XMFLOAT4{},celGrade86);
+                XMFLOAT4{},celGrade86,shenHead141,shenShoulder141);
             if(vertices.size()>vertexCount){
                 crewDraws.submittedAt[slot]=at;
                 crewDraws.submittedGrade[slot]=celGrade86;
@@ -4878,6 +4903,31 @@ class Renderer {
         if(mesh.vertices.empty())return;
         uploadWorldVertices(mesh.vertices);
         bindDraw(celQuad.Get(),static_cast<UINT>(mesh.vertices.size()));
+    }
+
+    void drawThirdKnockGrille141(const Game& game,V origin){
+        const auto& listen141=game.thirdKnock141;
+        if(!listen141.live||game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower)return;
+        // Mounted on the existing machine-room starboard rib. Use actual world
+        // depth, not a screen sprite, spotlight or newly collidable object.
+        const V loc141=Game::thirdKnockGrille141+origin;
+        const auto moving141=ThirdKnockStory141::pose(game.time-listen141.started);
+        Mesh relief141;relief141.vertices.reserve(30);
+        const auto plate141=[&](float z0,float z1,float y0,float y1,float inset141,V shade141,float material141){
+            const float x141=loc141.x-inset141;
+            relief141.quad({x141,loc141.y+y0,loc141.z+z0},{x141,loc141.y+y0,loc141.z+z1},
+                           {x141,loc141.y+y1,loc141.z+z1},{x141,loc141.y+y1,loc141.z+z0},shade141,material141);
+        };
+        plate141(-.083f,.083f,-.118f,.112f,0.f,rgb(52,70,83),18.f);
+        for(unsigned i141=0;i141<3;++i141){
+            const float lift141=.056f*float(i141)-.059f;
+            const bool heard141=i141<listen141.heard;
+            const float bright141=heard141?.66f+.34f*(1.f-smooth((game.time-listen141.lastAt)/.18f)):.06f;
+            plate141(-.060f,.061f,lift141,lift141+.026f,.003f+moving141.grilleOffsetM,
+                     mix(rgb(50,67,78),rgb(238,191,119),bright141),heard141?2.f:18.f);
+        }
+        uploadWorldVertices(relief141.vertices);
+        bindDraw(celQuad.Get(),static_cast<UINT>(relief141.vertices.size()));
     }
     void drawShoreRadioLampMeshes(const Game& game,unsigned visible){
         Mesh lamps;
@@ -6581,7 +6631,10 @@ public:
             const V doorway{TidePostWalls.east,tidePorch().top+1.5f,TidePorch::midZ};
             recordArrival(1,tidePostSize,doorway,horizontal(game.s.at,game.locate(tideStops()[0])),game.s.tideFlags);
         }
-        if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition) drawGlassBreathInlay(game);
+        if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition){
+            drawGlassBreathInlay(game);
+            drawThirdKnockGrille141(game,origin);
+        }
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
         if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
         std::vector<Vertex> nearCanopy;
