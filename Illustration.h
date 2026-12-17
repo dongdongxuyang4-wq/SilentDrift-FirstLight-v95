@@ -89,46 +89,76 @@ inline void drawBladeMotion(Renderer& r,float x,float foot,float height,const Bl
     r.plantedCel(Picture::BladePoses,frame,x,foot,height*1.018f,mirror,.016f,bend,dip);
 }
 inline void drawDefenseMotion(Renderer& r,const Game& g,int frame,float x,float foot,float height,bool fullFx){
-    const float heading=g.riposte>0?g.defense.bearing:g.facing;
-    const bool mirror=std::sin(heading-g.yaw)<0;
-    const float span=height*1.11f;
-    const float base=foot+span*(frame>=3?.103f:.048f);
-    if(frame<=2){
-        // Rise into guard, take weight on contact, send it back through the
-        // shoulder, then settle. Never fast-forward an assisted guard.
-        float bend=0.f,dip=0.f;
-        if(g.riposte>0.f){
-            const float age=std::max(0.f,g.time-g.defense.parryAt);
-            const float recoil=smooth(age/.036f);
-            const float drive=smooth((age-.048f)/.082f);
-            const float settle=smooth((age-.145f)/.135f);
-            bend=mix(.018f-.090f*recoil,.084f,drive)*(1.f-settle);
-            dip=mix(.012f+.041f*recoil,-.009f,drive)*(1.f-settle);
-            dip+=.017f*std::sin(PI*settle);
-        }else{
-            const float raise=smooth((1.f-g.guardDelay)/.069f);
-            const float hold=raise*smooth(g.guard/.079f);
-            bend=.026f*hold;
-            dip=.022f*hold+.009f*std::sin(PI*raise);
+    const bool counter111=g.riposte>0.f;
+    const float heading111=counter111?g.defense.bearing:g.facing;
+    const V travel111=g.s.at-g.defense.dashOrigin;
+    const V approach111=frame>=3?V{travel111.x,0.f,travel111.z}:
+        V{std::sin(heading111),0.f,std::cos(heading111)};
+    const float span111=height*1.11f;
+    V plant111=g.s.at;
+    float footX111=x,footY111=foot;
+    if(g.grounded&&!g.swimming){
+        const float deck111=g.contactDeckHeight(plant111,-1);
+        if(std::abs(deck111-plant111.y)<.42f){
+            plant111.y=deck111;
+            float px111,py111;
+            if(r.project(plant111,px111,py111)){footX111=px111;footY111=py111;}
         }
-        r.plantedCel(Picture::DefensePoses,frame,x,foot,span,mirror,.048f,bend,dip);
+    }
+    float toward111=std::sin(heading111-g.yaw);
+    if(length(approach111)>.075f){
+        float ax111,ay111,bx111,by111;
+        const V chest111=plant111+V{0,1.35f,0};
+        if(r.project(chest111,ax111,ay111)&&r.project(chest111+unit(approach111)*.75f,bx111,by111)&&
+           std::abs(bx111-ax111)>1.7f)
+            toward111=std::clamp((bx111-ax111)/std::max(9.f,span111*.23f),-1.f,1.f);
+    }
+    const bool mirror111=toward111<0.f;
+    if(frame<=2){
+        float bend111=0.f,dip111=0.f;
+        if(counter111){
+            const float age111=std::max(0.f,g.time-g.defense.parryAt);
+            const float catch111=smooth(age111/.029f),drive111=smooth((age111-.055f)/.073f);
+            const float settle111=smooth((age111-.149f)/.127f);
+            const float gather111=mix(.018f-.113f*catch111,.089f,drive111);
+            bend111=gather111*(1.f-settle111)*mix(.66f,1.f,std::abs(toward111));
+            dip111=mix(.014f+.050f*catch111,.004f,drive111)*(1.f-settle111)
+                +.015f*std::sin(PI*settle111);
+        }else{
+            const float raise111=smooth((1.f-g.guardDelay)/.069f);
+            const float hold111=raise111*smooth(g.guard/.079f);
+            bend111=.030f*hold111;
+            dip111=.024f*hold111+.009f*std::sin(PI*raise111);
+        }
+        r.plantedCel(Picture::DefensePoses,frame,footX111,footY111,span111,mirror111,.048f,bend111,dip111);
         return;
     }
-    if(fullFx&&frame==4){
-        for(int n=2;n>=1;n--){
-            const V at=mix(g.s.at,g.defense.dashOrigin,n*.30f);
-            float gx,gy;
-            if(r.project(at,gx,gy))r.sprite(Picture::DefensePoses,4,gx,gy+span*.103f,span,mirror,0,.25f-n*.066f);
+    const float age111=std::max(0.f,g.time-g.defense.dashStarted);
+    const float gather111=smooth(age111/.037f);
+    const float land111=smooth((age111-.147f)/.050f)*(1.f-smooth((age111-.20f)/.030f));
+    if(fullFx&&frame==4&&age111>.052f&&age111<.146f){
+        V trail111=mix(g.defense.dashOrigin,plant111,.41f);
+        const float behind111=horizontal(trail111,plant111);
+        const float surface111=g.contactDeckHeight(trail111);
+        if(behind111>.48f&&std::abs(trail111.y-surface111)<.34f&&g.clearPath(trail111,plant111)){
+            trail111.y=surface111;
+            float tx111,ty111;
+            if(!r.groundOccludes(trail111,.8f)&&r.project(trail111,tx111,ty111)&&
+               std::hypot(tx111-footX111,ty111-footY111)>span111*.26f){
+                const float fade111=smooth((age111-.052f)/.026f)*(1.f-smooth((age111-.118f)/.028f));
+                r.sprite(Picture::DefensePoses,4,tx111,ty111+span111*.100f,span111*.96f,mirror111,0.f,.12f*fade111);
+            }
         }
     }
-    r.sprite(Picture::DefensePoses,frame,x,base,span,mirror);
+    const float lean111=(frame==3?-.038f:frame==4?.071f:.022f)*gather111*(1.f-.67f*land111);
+    r.plantedCel(Picture::DefensePoses,frame,footX111,footY111,span111,mirror111,.103f,lean111,.037f*land111);
 }
 inline void drawDefenseContact(Renderer& r,const Game& g,bool fullFx){
     const bool parried=g.defense.parryAt>=g.defense.evadeAt;
     const float elapsed=g.time-(parried?g.defense.parryAt:g.defense.evadeAt);
     if(elapsed<0||elapsed>.22f)return;
     // Live parries have a directional contact below. Keep the original pose
-    // accent for authored scenes and the independent perfect-dodge circle.
+    // accent for authored scenes and separate movement-aligned dodge marks.
     if(parried&&std::any_of(g.combatContacts.begin(),g.combatContacts.end(),[&](const CombatContact& mark){
         return mark.kind==CombatKind::Parry&&mark.time==g.defense.parryAt;
     }))return;
@@ -137,7 +167,7 @@ inline void drawDefenseContact(Renderer& r,const Game& g,bool fullFx){
     const float age=sat(elapsed/.22f),alpha=(1-age)*(1-age);
     const V tint=parried?rgb(255,209,138):rgb(137,243,225);
     const float size=std::max(12.f,r.height*.031f);
-    r.ellipse(x,y,size*mix(.34f,1.25f,age),size*mix(.34f,1.25f,age),tint,alpha*.31f);
+    if(parried)r.ellipse(x,y,size*mix(.34f,1.25f,age),size*mix(.34f,1.25f,age),tint,alpha*.31f);
     const float radius=size*mix(.34f,1.05f,age);
     if(parried){
         const float edge=std::max(1.6f,size*.075f);
@@ -151,9 +181,21 @@ inline void drawDefenseContact(Renderer& r,const Game& g,bool fullFx){
             r.line(x-radius,y,x,y-radius,ink,opacity,width);
         }
     }else{
-        r.circle(x,y,radius,tint,alpha*.89f,false);
+        float dx111=1.f,dy111=0.f,ex111,ey111;
+        const V travel111=g.s.at-g.defense.dashOrigin;
+        if(length(travel111)>.06f&&r.project(g.defense.contact+unit(travel111)*.50f,ex111,ey111)){
+            const float n111=std::hypot(ex111-x,ey111-y);
+            if(n111>1.f){dx111=(ex111-x)/n111;dy111=(ey111-y)/n111;}
+        }
+        const float peel111=.38f+.61f*age;
+        for(float s111:{-1.f,1.f}){
+            const float seam111=s111*size*(.24f+.29f*age);
+            const float ax111=x-dx111*size*peel111-dy111*seam111;
+            const float ay111=y-dy111*size*peel111+dx111*seam111;
+            r.line(ax111,ay111,ax111+dx111*size*.66f,ay111+dy111*size*.66f,tint,alpha*.77f,1.85f);
+        }
     }
-    if(fullFx)for(int i=0;i<7;i++){
+    if(parried&&fullFx)for(int i=0;i<7;i++){
         const float angle=i*2*PI/7.f+(parried?.22f:PI*.2f);
         const float dx=std::cos(angle),dy=std::sin(angle);
         const float start=size*mix(.28f,.85f,age),end=start+size*(i%2?.60f:1.22f);
@@ -663,7 +705,9 @@ inline void drawCombatContacts(Renderer& r,const Game& g,bool fullFx){
         }
         const float age=sat(1.f-left/mark.duration);
         const float spread=1.f-(1.f-age)*(1.f-age);
-        const float opacity=1.f-smooth((age-.16f)/.84f);
+        const bool return111=mark.kind==CombatKind::Hit&&mark.source==CombatSource::Parry&&mark.damage>0.f;
+        const float send111=return111?mix(.27f,1.f,smooth((g.time-mark.time-.032f)/.055f)):1.f;
+        const float opacity=(1.f-smooth((age-.16f)/.84f))*send111;
         const bool ally=mark.source==CombatSource::Support;
         const float radius=std::clamp(pixels*.28f,8.f,std::max(9.f,float(r.height)*.039f))*(ally?.76f:1.f);
         const float weight=std::clamp(radius*.105f,1.35f,3.15f);

@@ -175,12 +175,16 @@ public:
         volumePercent=percent;
         for(auto& clip:clips)clip.clear();
         for(auto& clip:asternLamps)clip.clear();
+        if(warmWorker111.joinable())warmWorker111.request_stop();
     }
     bool play(Sample sample,bool waitForSilence=false,bool facingAft=false){
         if(!audible()||static_cast<size_t>(sample)>=clips.size())return false;
         const bool mirrorLamp=facingAft&&isBridgeLamp(sample);
         auto& clip=mirrorLamp?asternLamps[size_t(sample)-size_t(BridgePort)]:clips[sample];
-        if(clip.empty())clip=compose(sample,volumePercent/100.f,mirrorLamp);
+        if(clip.empty()){
+            if(!mirrorLamp)adoptPrepared111(sample,clip);
+            if(clip.empty())clip=compose(sample,volumePercent/100.f,mirrorLamp);
+        }
         if(focusTape.observe){
             ++focusTape.effects;focusTape.last=sample;focusTape.clipBytes=clip.size();
             return !clip.empty();
@@ -201,11 +205,13 @@ public:
         if(!steps98.joinable()){
             try{
                 const int gain98=volumePercent;
-                steps98=std::jthread([this,gain98](std::stop_token stop98){
+                const auto bank111=warmBank111;
+                steps98=std::jthread([this,gain98,bank111](std::stop_token stop98){
                     // Only this owner touches the PCM storage and WAVEHDR.
                     // Its destructor retains buffers if a driver rejects reset.
                     SoundDeck output98(*effects89);
                     output98.setVolume(gain98);
+                    output98.warmBank111=bank111;
                     for(;;){
                         Contact98 cmd98{};
                         {
@@ -237,6 +243,7 @@ public:
         stepSignal98.notify_one();
     }
     void drainFallback98(){
+        prepareEffects111();
         if(!steps98.joinable())return;
         Contact98 cmd98{};
         {
@@ -276,7 +283,10 @@ public:
             stream89.prepared=false;
         }
         auto& clip=clips[sample];
-        if(clip.empty())clip=compose(sample,volumePercent/100.f);
+        if(clip.empty()){
+            adoptPrepared111(sample,clip);
+            if(clip.empty())clip=compose(sample,volumePercent/100.f);
+        }
         stream89.pcm.assign(clip.begin()+WaveHeaderBytes,clip.end());
         stream89.header={};
         stream89.header.lpData=reinterpret_cast<LPSTR>(stream89.pcm.data());
@@ -337,6 +347,60 @@ private:
     std::condition_variable stepSignal98;
     Contact98 pending98{},deferred98{};
     std::jthread steps98;
+    // Immutable, per-gain WAVs. The preparer has no device, owner pointer
+    // or command queue; asynchronous playback still owns the usual caches.
+    static constexpr std::array<Sample,21> warmCues111{
+        DeckSoft,DeckFirm,GuardSeat103,GuardReturn103,Blade,Impact,Perfect,
+        WatchShieldC105,WatchWoundC105,WatchShieldL105,WatchShieldR105,
+        WatchWoundL105,WatchWoundR105,WadeSoft,WadeFirm,StoneSoft,StoneFirm,
+        SoilSoft,SoilFirm,Ring,Trace
+    };
+    struct PreparedEffects111{
+        const int volume111;
+        std::array<std::vector<uint8_t>,warmCues111.size()> wave111;
+        std::atomic<size_t> ready111{0};
+        std::atomic<bool> done111{false};
+        explicit PreparedEffects111(int volume):volume111(volume){}
+    };
+    std::shared_ptr<PreparedEffects111> warmBank111;
+    std::jthread warmWorker111;
+    bool warmUnavailable111=false;
+    void adoptPrepared111(Sample sample111,std::vector<uint8_t>& clip111){
+        const auto* bank111=warmBank111.get();
+        if(!bank111||bank111->volume111!=volumePercent)return;
+        const size_t ready111=bank111->ready111.load(std::memory_order_acquire);
+        for(size_t i111=0;i111<ready111;++i111)if(warmCues111[i111]==sample111){
+            // Never move a published buffer: physical steps and the fallback
+            // can need the same clip. Their normal lifetimes stay separate.
+            clip111=bank111->wave111[i111];
+            return;
+        }
+    }
+    void prepareEffects111() noexcept{
+        if(warmUnavailable111||!audible()||focusTape.observe||effects89!=&WavePort89::native())return;
+        if(warmBank111&&warmBank111->volume111==volumePercent&&
+           !warmWorker111.get_stop_token().stop_requested())return;
+        if(warmWorker111.joinable()){
+            if(!warmBank111->done111.load(std::memory_order_acquire))return;
+            warmWorker111.join();
+        }
+        try{
+            auto bank111=std::make_shared<PreparedEffects111>(volumePercent);
+            std::jthread worker111([bank111](std::stop_token token111) noexcept{
+                (void)SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+                try{
+                    const float gain111=static_cast<float>(bank111->volume111)/100.f;
+                    for(size_t i111=0;i111<warmCues111.size()&&!token111.stop_requested();++i111){
+                        bank111->wave111[i111]=compose(warmCues111[i111],gain111);
+                        bank111->ready111.store(i111+size_t{1},std::memory_order_release);
+                    }
+                }catch(...){/* cold path remains available */}
+                bank111->done111.store(true,std::memory_order_release);
+            });
+            warmBank111=std::move(bank111);
+            warmWorker111=std::move(worker111);
+        }catch(...){warmUnavailable111=true;}
+    }
     using StepOp89=WavePort89::Op;
     struct StepOutput89{
         HWAVEOUT device=nullptr;
