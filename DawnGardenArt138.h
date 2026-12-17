@@ -94,6 +94,47 @@ inline void leaf(Mesh& m,V node,float side,float reach,float rise,V tint){
              m.tri(crest,r,tip,tint*.81f);m.tri(node,r,crest,tint*.76f);}
     }
 }
+// A damp catch on the original substrate, keyed to an existing shoot and the
+// original film front. These are matte surface tints, not added leaves/lights.
+inline void rootReflections150(Mesh& m,V b,float u,float v,unsigned grain,float wet){
+    if(wet<.025f)return;
+    const bool farRim151=v>0.f;
+    const auto amount=sat(wet);
+    const V stone=rgb(111,107,125),darkEarth=rgb(77,94,86);
+    const V catchTint=farRim151?rgb(162,190,160):rgb(200,173,126);
+    const float half=.057f+rand01(grain+19u)*.013f;
+    // The actual soil consists of 9 small graded panels. Interpolate each
+    // underlying panel separately so the damp ovals do not hover or bridge seams.
+    for(int column=0;column<9;++column){
+        const float left=-.98f+column*.216f,right=left+.214f;
+        const float a=std::max(left+.001f,u-half),c=std::min(right-.001f,u+half);
+        if(c-a<.002f)continue;
+        const float dl=(column%3-1)*.013f,dr=((column+1)%3-1)*.013f;
+        const auto cover=[&](float x,float side){
+            const float taper=.028f+.032f*(1.f-sat(std::abs(x-u)/half));
+            const float rise=.2094f+mix(dl,dr,sat((x-left)/(right-left)));
+            return bedSoil(b,x,v+side*taper,rise);
+        };
+        const float split=std::clamp(u,a,c);
+        const V damp=mix(darkEarth,catchTint,.72f*amount);
+        if(split-a>.001f)m.quad(cover(a,-1.f),cover(a,1.f),cover(split,1.f),cover(split,-1.f),damp);
+        if(c-split>.001f)m.quad(cover(split,-1.f),cover(split,1.f),cover(c,1.f),cover(c,-1.f),damp);
+    }
+    // Wrap a short sheen over the visible face of the matching existing rim.
+    // The lip hides parts of the wet soil from a shallow aisle view; the glaze
+    // and original stem at the same u keep each of the 7 positions distinct.
+    const float top=farRim151?.350f:.282f;
+    const float outer=farRim151?.330f:-.430f;
+    const float inner=farRim151?.372f:-.360f;
+    const float low=top-(farRim151?.037f:.032f);
+    const float a=u-half,c=u+half;
+    const V glaze=mix(stone,catchTint,.86f*amount),facet=mix(stone*.88f,catchTint,.76f*amount);
+    const auto onTop=[&](float x,float side){return bedSoil(b,x,side,top+.0013f);};
+    m.quad(onTop(a,outer),onTop(a+.018f,inner),onTop(c-.021f,inner),onTop(c,outer),glaze);
+    const auto onFace=[&](float x,float y){return bedSoil(b,x,outer-.0009f,y);};
+    m.quad(onFace(a,top-.0005f),onFace(c,top-.0005f),onFace(c-.022f,low),onFace(a+.018f,low),facet);
+}
+
 } // namespace DawnGardenArt138
 
 inline Mesh makeDawnGardenFixed138(){
@@ -188,9 +229,14 @@ inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float f
         const float relax=watered?1.f:.94f;
         const V root=bedSoil(b,u,v,.218f);
         const V stem=root+V{0,h*relax,0}+along*((i%2==0?.015f:-.030f)*(watered?1.f:1.30f));
-        rod(m,root,stem,.011f,watered?rgb(95,145,108):rgb(107,126,97),6);
+        const float rootFilm150=watered?1.f:film<=0.f?0.f:
+            smooth((mix(-.79f,.855f,film)-u)/.128f);
+        rod(m,root,stem,.011f,mix(watered?rgb(95,145,108):rgb(107,126,97),
+            i%2?rgb(186,181,124):rgb(155,195,153),rootFilm150*.69f),6);
+        rootReflections150(m,b,u,v,grain,rootFilm150);
         const V pigment=mix(rgb(122,149,103),rgb(147,158,121),rand01(grain+5u));
-        const V light=watered?mix(pigment,rgb(166,194,145),.32f):pigment;
+        const V light=mix(watered?mix(pigment,rgb(166,194,145),.32f):pigment,
+            i%2?rgb(190,182,126):rgb(150,190,141),.28f*rootFilm150);
         leaf(m,mix(root,stem,.68f),(i%2==0?-1.f:1.f),.108f,.039f*relax,light);
         leaf(m,stem,(i%2==0?1.f:-1.f),.085f,.063f*relax,light*.96f);
     }

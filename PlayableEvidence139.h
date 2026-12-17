@@ -19,7 +19,7 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     std::ofstream events(proof/L"garden-real-input.csv");
     events.exceptions(std::ios::failbit|std::ios::badbit);
     events.precision(10);
-    events<<"stage,frame,pid,chapter,x,y,z,yaw,eye_x,eye_y,eye_z,grounded,phase,flow,revision,dawn_archive,dawn_choice,crew,dialog,target_kind,target_index,disk_matches,input\n";
+    events<<"stage,frame,pid,chapter,x,y,z,yaw,pitch,eye_x,eye_y,eye_z,grounded,phase,flow,revision,dawn_archive,dawn_choice,crew,dialog,target_kind,target_index,disk_matches,input\n";
     unsigned n=0;
     const auto step=[&](){frame(dt);++n;};
     const auto tap=[&](UINT k){key(k,true);step();key(k,false);};
@@ -30,7 +30,7 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     using Phase=DawnGarden138::Phase;
     const auto record=[&](const char* name,const char* input){
         events<<name<<','<<n<<','<<GetCurrentProcessId()<<','<<g.s.chapter<<','<<g.s.at.x<<','<<g.s.at.y<<','<<g.s.at.z
-              <<','<<g.yaw<<','<<eye.x<<','<<eye.y<<','<<eye.z<<','<<g.grounded
+              <<','<<g.yaw<<','<<g.pitch<<','<<eye.x<<','<<eye.y<<','<<eye.z<<','<<g.grounded
               <<','<<int(g.dawnGarden138.phase)<<','<<g.dawnGardenFlow138()<<','<<g.saveRevision<<','<<g.s.dawnArchive
               <<','<<g.s.dawnChoice<<','<<g.s.crew<<','<<!g.talk.title.empty()<<','
               <<(g.target?int(g.target->kind):-1)<<','<<(g.target?g.target->index:-1)<<','<<(readRaw()==original)<<','<<input<<'\n';
@@ -134,6 +134,9 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     record("11-existing-shoots-wet","normal-wait");
     tap(VK_RIGHT);step();
     record("11b-normal-look-after-watering","ordinary-look-key");
+    key(VK_DOWN,true);for(unsigned n151=0;n151<9;++n151)step();key(VK_DOWN,false);
+    stop();
+    record("11c-normal-down-look-at-roots","ordinary-look-down-key");
     const V at=g.s.at;
     key(b,true);for(unsigned i=0;i<5;++i)step();
     stop();

@@ -4069,6 +4069,7 @@ public:
     }
     bool recallAvailable() const{return s.ending&&bit(s.archive,3);}
     bool aboardRecall() const{return s.chapter==1&&s.recallOpened&&s.recallAboard;}
+    bool firstEngineGuardHudScope151() const{return engineGuardStage();}
     bool recallAligned() const{return s.recallGrid==RecallTarget;}
     bool recallEchoReady() const{
         return trace.state==TraceState::Playing&&horizontal(trace.at,RecallEchoPad)<1.55f&&std::abs(trace.at.y)<1.5f;

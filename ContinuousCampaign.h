@@ -116,7 +116,7 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
                 try{bShot("first-guard-context");}
                 catch(const std::exception&){std::ofstream missing(bProof/L"guard-context-missing.txt",std::ios::app);missing<<bFrame<<'\n';}
             }
-            if(archiveDefense&&bFrame>=808u&&bFrame<=824u){
+            if(archiveDefense&&bFrame>=808u&&bFrame<=832u){
                 const auto png=std::to_string(bFrame)+"-defense-handoff.png";
                 bool archived=false;
                 try{
