@@ -1043,6 +1043,8 @@ struct ScoreOutput88 {
 // sequence of retriggered WAV files. No device, allocation or lock per step.
 class GangwayAir104 {
     float wantHull=0.f,wantWind=0.f,hull=0.f,wind=0.f;
+    float wantWard120=0.f,wantWatch120=0.f,ward120=0.f,watch120=0.f;
+    uint32_t pipe120=0u,vent120=0u;
     float bodyL=0.f,bodyR=0.f,edgeL=0.f,edgeR=0.f;
     uint32_t motor=0u,panel=0u,slow=0u,grain=0x7bb4a231u;
     static constexpr uint32_t step(double hz) noexcept {return uint32_t(hz*(4294967296.0/32000.0)+.5);}
@@ -1058,7 +1060,11 @@ public:
     void set(float mechanical,float saltWind) noexcept {
         wantHull=std::clamp(mechanical,0.f,1.f);wantWind=std::clamp(saltWind,0.f,1.f);
     }
-    bool active() const noexcept {return wantHull>0.f||wantWind>0.f||hull>0.f||wind>0.f;}
+    void northAir120(float ward,float watch) noexcept {
+        wantWard120=std::clamp(ward,0.f,1.f);wantWatch120=std::clamp(watch,0.f,1.f);
+    }
+    bool active() const noexcept {return wantHull>0.f||wantWind>0.f||hull>0.f||wind>0.f||
+        wantWard120>0.f||wantWatch120>0.f||ward120>0.f||watch120>0.f;}
     void mix(float& l,float& r) noexcept {
         hull+=(wantHull-hull)*.00020f;wind+=(wantWind-wind)*.00013f;
         if(wantHull==0.f&&hull<.00006f)hull=0.f;
@@ -1074,6 +1080,19 @@ public:
         const float gust=.79f+.15f*mode(slow*2u+0x40000000u)+.06f*mode(slow*3u);
         l+=cabin+lPanel+wind*gust*(1870.f*bodyL+485.f*(edgeL-bodyL));
         r+=cabin+rPanel+wind*gust*(1870.f*bodyR+485.f*(edgeR-bodyR));
+        if(wantWard120>0.f||wantWatch120>0.f||ward120>0.f||watch120>0.f){
+            // A pump under the ward, a narrow air pipe at the watch. Eb2 / Bb2, not another melody.
+            const auto ease120=[](float& a,float target){
+                a+=(target-a)*(target<a?.00039f:.000105f);
+                if(target==0.f&&a<.00006f)a=0.f;
+            };
+            ease120(ward120,wantWard120);ease120(watch120,wantWatch120);
+            pipe120+=step(77.7817);vent120+=step(116.541);
+            const float bed120=ward120*bloom*(290.f*mode(pipe120)+104.f*mode(pipe120*2u));
+            const float breath120=watch120*gust*(131.f*mode(vent120)+56.f*mode(vent120*3u));
+            l+=bed120+breath120*.86f+bodyL*(ward120*470.f+watch120*1340.f*gust);
+            r+=bed120+breath120+bodyR*(ward120*470.f+watch120*1340.f*gust);
+        }
     }
 };
 // Three names travelling north. An original short score sitting between
@@ -1688,11 +1707,12 @@ struct ScoreFrame88 {
     float distance=100.f,sync=0.f;
     unsigned pressure=0;
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
-    float hull104=0.f,wind104=0.f;
+    float hull104=0.f,wind104=0.f,ward120=0.f,watch120=0.f;
     Crossing109 north109{};
     int applyTo(MusicDeck& target)const{
         target.north109.set(north109);
         target.gangwayAir104.set(hull104,wind104);
+        target.gangwayAir104.northAir120(ward120,watch120);
         target.volume=volume;
         target.station.set(explore,distance,pressure,sync,opened);
         target.station.letter.set(carrying,letterRegion);

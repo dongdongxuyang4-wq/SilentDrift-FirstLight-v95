@@ -481,6 +481,15 @@ inline void drawDawnWatchPavilion(Renderer& r,float x,float y,float pix,int choi
     d.p("M -41 -17 L -22 -18 L -22 -13 L -41 -12 Z",steel,1.3f,ink);
     d.p("M -23 -34 L -23 -27 L -16 -28 L -16 -35 Z",light,1.2f,ink);
     d.p("M 16 -62 L 16 -76 L 22 -79 M 11 -73 L 20 -73",clear,1.8f,ink);
+    // The lee side is for the watchkeeper's oiled cape and punch cards;
+    // leave the receiver, speech curve and antenna on the right uncovered.
+    d.p("M -38 -42 L -34 -48 L 32 -51 L 37 -45 L 33 -42 L -31 -40 Z",rgb(126,83,65),1.2f,ink);
+    d.p("M -36 -44 L 34 -47 M -36 -41 L 34 -44",clear,1.34f,rgb(213,164,102));
+    d.p("M -33 -39 L -29 -40 L -28 -10 L -33 -7 Z M 27 -41 L 31 -42 L 32 -8 L 28 -9 Z",rgb(119,88,74),1.f,ink);
+    d.p("M -27 -37 L -14 -38 L -14 -27 L -27 -26 Z",rgb(76,57,54),1.4f,ink);
+    d.p("M -25 -35 L -22 -35 L -22 -29 L -25 -28 Z M -20 -36 L -16 -36 L -16 -31 L -20 -30 Z",rgb(209,189,148),.65f,ink);
+    d.p("M -24 -25 L -20 -26 L -15 -21 L -13 -12 L -17 -13 L -17 -7 L -27 -7 L -26 -13 L -30 -11 L -29 -19 Z",rgb(173,111,67),1.12f,ink);
+    d.p("M -25 -24 L -21 -21 L -18 -24 M -21 -21 L -22 -10 M -27 -14 L -24 -15 M -18 -14 L -15 -15",clear,1.02f,rgb(236,178,108));
     d.e(22,-79,7,4,tint,glow*.29f);
     d.e(22,-79,2,1.6f,tint,glow);
     for(int row=0;row<2;row++)for(int n=0;n<9;n++){
@@ -1651,6 +1660,19 @@ inline void drawBridgeKeeper115(Renderer& r,const Game& g,const Enemy& foe115,
     const float age115=hit115?std::max(0.f,.44f-hit115->life):1.f;
     const float hold115=thrust115?.253f:.189f;
     const bool reaching115=hit115&&age115<hold115;
+    // A live blade is not proof of contact. An echo arrives later from
+    // the same origin; only use records belonging to this physical stroke.
+    bool caught120=false,cut120=false;
+    if(reaching115){
+        for(const auto& mark120:g.combatContacts){
+            if(!mark120.serial||mark120.source!=CombatSource::Enemy||mark120.enemyId!=foe115.id||
+               mark120.time>g.time||g.time-mark120.time>age115+.006f||
+               mark120.remaining(g.time)<=0.f||horizontal(mark120.origin,hit115->at)>.01f)continue;
+            caught120=mark120.kind==CombatKind::Absorb&&mark120.shield>0.f;
+            cut120=mark120.kind==CombatKind::Wound&&mark120.damage>0.f;
+            if(caught120||cut120)break;
+        }
+    }
     const float bearing115=hit115?hit115->yaw:charging115?foe115.attackBearing:foe115.yaw;
     const V axis115{std::sin(bearing115),0.f,std::cos(bearing115)};
     const V spine115=foe115.at+V{0,1.53f,0};
@@ -1677,10 +1699,18 @@ inline void drawBridgeKeeper115(Renderer& r,const Game& g,const Enemy& foe115,
         const float brake115=smooth((age115-hold115*.59f)/(hold115*.41f));
         bend115=(thrust115?mix(.014f,.104f,send115):mix(-.113f,.106f,send115))-.062f*brake115;
         dip115=thrust115?.054f*(1.f-send115)+.035f*brake115:mix(-.051f,.041f,send115);
+        // Shield recoil, checked bite, or a longer empty follow-through.
+        const float load120=smooth(age115/.047f)*(1.f-smooth((age115-.055f)/(hold115-.055f)));
+        bend115+=load120*(caught120?-.109f:cut120?-.036f:.045f);
+        dip115+=load120*(caught120?-.047f:cut120?.024f:.058f);
     }else if(hit115){
-        const float settle115=1.f-smooth((age115-hold115)/(.44f-hold115));
-        bend115=settle115*(thrust115?.105f:.072f);
-        dip115=settle115*(thrust115?.107f:.067f);
+        // Begin where the extended cel left its shoulders. Keep the sole
+        // fixed through the small settling beat and blend back to breathing.
+        const float u120=sat((age115-hold115)/(.44f-hold115));
+        const float settle120=smooth(u120);
+        const float weight120=smooth(u120/.31f)*(1.f-smooth((u120-.31f)/.69f));
+        bend115=mix(thrust115?.042f:.044f,bend115,settle120)-.038f*weight120;
+        dip115=mix(thrust115?.16f:.135f,dip115,settle120)+.022f*weight120;
     }
     const auto pose115=reaching115?Picture::BridgeStrike:Picture::BridgeGuard;
     const float rise115=height115*(reaching115?(thrust115?.78f:.824f):1.f);
@@ -1704,19 +1734,30 @@ inline void drawBridgeKeeper115(Renderer& r,const Game& g,const Enemy& foe115,
     if(charging115||reaching115){
         const float alpha115=charging115?.39f*coil115+.56f*seize115:1.f-smooth(age115/hold115);
         const bool ready115=!charging115||foe115.charge<=.20f;
-        const V edge115=ready115?pale115:rgb(244,140,97);
+        const V edge115=charging115?(ready115?pale115:rgb(244,140,97)):
+            caught120?rgb(132,247,212):cut120?rgb(255,151,112):rgb(154,181,198);
         const auto eye115=reaching115?point115(.511f,.153f):point115(.746f,.074f);
         r.ellipse(eye115.x,eye115.y,height115*.023f,height115*.012f,edge115,alpha115*.65f);
         const auto start115=reaching115?point115(.686f,.363f):point115(.373f,.588f);
         const auto end115=reaching115?point115(.983f,.333f):point115(.029f,.952f);
-        const float progress115=charging115?sat(.17f+.83f*coil115):1.f;
+        const float retreat120=reaching115?smooth(age115/hold115):0.f;
+        const float progress115=charging115?sat(.17f+.83f*coil115):1.f-retreat120*(caught120?.88f:.42f);
         const float tx115=mix(start115.x,end115.x,progress115),ty115=mix(start115.y,end115.y,progress115);
-        r.line(start115.x,start115.y,tx115,ty115,edge115,alpha115,std::max(1.1f,.0074f*height115));
-        if(full115&&ready115){
+        // Dim only the blade decoration when it intersects the player's
+        // projected body. Keep the wind-up tell and contact glyph intact.
+        float strength120=(charging115||caught120||cut120)?1.f:.38f;
+        float hx120,hy120,hp120;
+        if(reaching115&&canvasPoint(r,g.s.at,hx120,hy120,hp120)){
+            const float hh120=castHeight(hp120,0);
+            if(std::min(tx115,start115.x)<hx120+.27f*hh120&&std::max(tx115,start115.x)>hx120-.27f*hh120&&
+               std::min(ty115,start115.y)<hy120&&std::max(ty115,start115.y)>hy120-hh120)strength120*=.18f;
+        }
+        r.line(start115.x,start115.y,tx115,ty115,edge115,alpha115*strength120,std::max(1.1f,.0074f*height115));
+        if(full115&&ready115&&strength120>.5f){
             const float glint115=height115*.042f;
             if(thrust115)r.line(tx115-face115*glint115,ty115,tx115+face115*glint115,ty115,
-                                pale115,alpha115,std::max(1.2f,.007f*height115));
-            else r.ellipse(tx115,ty115,glint115*.83f,glint115*.51f,pale115,alpha115,false);
+                                edge115,alpha115,std::max(1.2f,.007f*height115));
+            else r.ellipse(tx115,ty115,glint115*.83f,glint115*.51f,edge115,alpha115,false);
         }
     }
     if(!live115&&pulse115<=0.f)return;
@@ -1927,6 +1968,21 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if(y<1.25f||std::abs(x)<5||z>69&&std::abs(x)<15)continue;
                 bool close=false;
                 for(const Stop& stop:dawnStops())if(std::hypot(x-stop.x,z-stop.z)<4.2f){close=true;break;}
+                if(!close&&x<0.f&&z>=-35.f&&z<54.f){
+                    // Keep the rescue and letter approaches open. Use the low
+                    // contour for salt sedge, leave a few tall solitary trees.
+                    for(const Stop& stop120:rescueStops())if(std::hypot(x-stop120.x,z-stop120.z)<4.3f)close=true;
+                    if(std::hypot(x+13.7f,z+15.6f)<3.6f||std::hypot(x+37.1f,z-44.9f)<3.6f)close=true;
+                    if(!close){
+                        const bool tidal120=y<WATER+.87f;
+                        const float shape120=rand01(443u+i*37u);
+                        if(tidal120||shape120<.68f){
+                            const float kind120=tidal120||shape120<.29f?1.f:2.f;
+                            out.push_back({{x,wardGround(x,z),z},mix(.46f,1.12f,rand01(i+31)),kind120,false});
+                        }else out.push_back({{x,wardGround(x,z),z},mix(1.83f,3.32f,rand01(i+31)),0,false});
+                    }
+                    continue;
+                }
                 if(!close)out.push_back({{x,y,z},mix(1.2f,4.2f,rand01(i+31)),0,false});
             }
             return out;
@@ -1934,6 +1990,23 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
         for(const auto& p:basalt)append(p.at,[&,item=&p](float x,float y,float pix){
             const float h=pix*item->size;
             r.ellipse(x,y,h*.31f,h*.10f,rgb(27,28,63),.39f);
+            if(item->hue>0.f){
+                if(h<4.f)return;
+                Cutout tuft120(r,x,y,h*.025f,std::sin(item->at.x*2.f+item->at.z)<0.f);
+                const V pen120=rgb(43,59,78);
+                if(item->hue<1.5f){
+                    tuft120.p("M -17 0 L -34 -15 L -16 -8 L -22 -24 L -9 -9 L -4 -37 L 0 -12 L 16 -31 L 9 -9 L 28 -16 L 14 0 Z",rgb(71,117,117),1.35f,pen120);
+                    tuft120.p("M -14 -1 L -20 -15 L -5 -5 L 8 -21 L 6 -6 L 25 -11 L 11 -1 Z",rgb(131,158,129),.9f,pen120);
+                    tuft120.p("M -7 -3 L -12 -28 M 2 -3 L 12 -35 M 10 -2 L 26 -21",clear,1.65f,rgb(199,164,107));
+                    tuft120.p("M -12 -25 L -16 -34 L -13 -37 L -10 -29 Z M 11 -30 L 12 -40 L 17 -43 L 15 -34 Z M 23 -18 L 27 -26 L 32 -27 L 29 -21 Z",rgb(216,192,150),.91f,pen120);
+                }else{
+                    tuft120.p("M -36 -1 L -31 -11 L -19 -13 L -10 -29 L 15 -32 L 24 -18 L 19 -12 L 31 -11 L 36 -2 L 13 1 Z",rgb(61,79,102),1.54f,pen120);
+                    tuft120.p("M -19 -13 L -10 -29 L 15 -32 L 6 -23 L -4 -21 L -7 -9 Z M 3 -6 L 16 -14 L 30 -11 L 22 -7 Z",rgb(131,150,159),1.f,pen120);
+                    tuft120.p("M -20 -14 L -10 -29 L 15 -32 M -34 -6 L -29 -11 L -18 -12 M 17 -14 L 28 -12",clear,1.95f,rgb(193,187,148));
+                    tuft120.p("M -4 -4 L -8 -15 L 0 -8 L 2 -22 L 6 -9 L 16 -16 L 6 -3 Z",rgb(155,115,78),1.f,pen120);
+                }
+                return;
+            }
             r.sprite(Picture::DawnProps,0,x,y,h,item->at.x>0,std::sin(clock*.9f+item->at.z)*.39f,.89f);
         });
     }else if(g.s.chapter==4){

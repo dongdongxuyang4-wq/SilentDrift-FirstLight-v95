@@ -1150,6 +1150,8 @@ public:
     // Only retry an in-memory, already-authorised checkpoint. Never promote a
     // .tmp or save a new position/health/gear set merely because of a retry.
     bool retryable105=false;
+    // Diagnostic only. It belongs to this session, never to the Save format.
+    DWORD writeIssue120=ERROR_SUCCESS;
     bool canRetryCheckpoint105() const{
         return !preview&&saveFailed&&retryable105&&!savePath.empty();
     }
@@ -1157,7 +1159,15 @@ public:
         return canRetryCheckpoint105()&&writeCheckpoint(checkpoint);
     }
     const wchar_t* saveFailureNotice() const{
-        if(canRetryCheckpoint105())return L"保存失败 · 进度仍在内存中，可在暂停菜单重试";
+        if(canRetryCheckpoint105()){
+            if(writeIssue120==ERROR_DISK_FULL||writeIssue120==ERROR_HANDLE_DISK_FULL)
+                return L"保存失败 · 空间不足，释放空间后在暂停菜单重试";
+            if(writeIssue120==ERROR_SHARING_VIOLATION||writeIssue120==ERROR_LOCK_VIOLATION)
+                return L"保存失败 · 文件被占用，解除占用后在暂停菜单重试";
+            if(writeIssue120==ERROR_ACCESS_DENIED||writeIssue120==ERROR_WRITE_PROTECT)
+                return L"保存失败 · 位置不可写，恢复写入后在暂停菜单重试";
+            return L"保存失败 · 进度仍在内存中，可在暂停菜单重试";
+        }
         return saveFailed&&!preview?L"保存失败 · 磁盘存档未更新，原装备保留":L"";
     }
     uint32_t objectiveRevision=0;
@@ -1770,8 +1780,13 @@ private:
     }
     bool storeCheckpoint(const Save& kitData){
         if(checkpointObserver95)checkpointObserver95->boundary(0,saveRevision);
+        writeIssue120=ERROR_SUCCESS;
         if(savePath.empty()||!preserveLegacySave(savePath))return false;
-        std::error_code error;std::filesystem::create_directories(savePath.parent_path(),error);
+        std::error_code error;
+        if(!savePath.parent_path().empty()){
+            std::filesystem::create_directories(savePath.parent_path(),error);
+            if(error){writeIssue120=static_cast<DWORD>(error.value());return false;}
+        }
         auto temp=savePath;temp+=L".tmp";
         if(checkpointObserver95)checkpointObserver95->boundary(1,saveRevision);
         std::ofstream file(temp);
@@ -1818,11 +1833,20 @@ private:
         if(checkpointObserver95)checkpointObserver95->boundary(3,saveRevision);
         file.close();
         if(checkpointObserver95)checkpointObserver95->boundary(4,saveRevision);
-        if(file&&MoveFileExW(temp.c_str(),savePath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
-            if(checkpointObserver95)checkpointObserver95->boundary(5,saveRevision);
-            hasSave=true;++saveRevision;return true;
+        if(!file){
+            // Do not infer an OS code from a failed stream. Probe free space
+            // only on the error path, never on a normal autosave or render.
+            ULARGE_INTEGER available120{};
+            const auto folder120=savePath.parent_path();
+            if(!folder120.empty()&&GetDiskFreeSpaceExW(folder120.c_str(),&available120,nullptr,nullptr)
+               &&available120.QuadPart<4096ull)writeIssue120=ERROR_DISK_FULL;
+            return false;
         }
-        return false;
+        if(!MoveFileExW(temp.c_str(),savePath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+            writeIssue120=GetLastError();return false;
+        }
+        if(checkpointObserver95)checkpointObserver95->boundary(5,saveRevision);
+        hasSave=true;++saveRevision;return true;
     }
 public:
     void completeObjective(const wchar_t* name){completedObjective=name;++objectiveRevision;}
@@ -2964,6 +2988,16 @@ public:
                 message(L"先结束当前护送，再乘接驳船");
                 return;
             }
+            if(s.chapter==3&&archiveLettersRoute()){
+                const auto pair120=s.finalArc&ArchiveBothReplies;
+                const wchar_t* note120=pair120==ArchiveWardReply?
+                    L"船已经靠岸。蓝窗的回信封好了，乘客原声还没送到换班亭。现在回去只能先放着。":
+                    pair120==ArchiveWatchReply?L"船已经靠岸。换班亭的名字写回去了，蓝窗还没收到交接记录。现在回去只能先放着。":
+                    pair120==ArchiveBothReplies?L"班簿和交接簿的回信都在袋里。接驳船回到档案环，就能把它们和原件合卷。":
+                    L"两个防水袋还没拆封。可以先去蓝窗，也可以先去换班亭。";
+                popup(p.title,note120,L"登船",[this]{crossReturnBoat();},L"留在这里");
+                break;
+            }
             popup(p.title,p.lines,L"登船",[this]{crossReturnBoat();},L"留在这里");break;
         case Kind::ReturnLetters:
             if(visible(p))openArchiveLetters(p);
@@ -3302,9 +3336,15 @@ public:
                 L"白芦笙借着三楼恢复的灯，找到那一班的原稿。她在划线处补写「已接诊」，时间一笔也没改。"):
             (s.dawnChoice==2?L"换班亭用节电的功率把原声放了一遍。有人听出自己的名字，取了笔，亲手写回班簿。":
                 L"换班亭还靠备用灯。值班员关掉一盏省电，放完那段原声，把听到的名字写回班簿。");
-        popup(post.title,response,L"收下地方回信",[this,receipt]{
+        std::wstring handoff120=response;
+        if(s.finalArc&(ward?ArchiveWatchReply:ArchiveWardReply))
+            handoff120+=ward?L"\n白芦笙看见班簿上的签名，把交接单折好，和那张回信并排放进袋里。":
+                L"\n值班员看了一眼接诊的时间，把新签的那一页折好，轻轻塞进另一只袋子。";
+        popup(post.title,handoff120,L"收下地方回信",[this,receipt]{
             s.finalArc|=receipt;remember();
-            message((s.finalArc&ArchiveBothReplies)==ArchiveBothReplies?L"回信已齐 · 前往档案环投信台":L"已收下一份回信");
+            if(!saveFailed)message((s.finalArc&ArchiveBothReplies)==ArchiveBothReplies?
+                L"回信已齐 · 到曙线接驳口乘船":receipt==ArchiveWardReply?
+                L"蓝窗已接诊 · 把原声送到换班亭":L"名字已归还 · 把交接单送到蓝窗");
         });
     }
     void crossReturnBoat(){
@@ -3315,6 +3355,19 @@ public:
         s.at.z+=2.05f;
         rebuild();remember();
         returnBoatRequested=true;
+        if(archiveLettersRoute()){
+            const auto pair120=s.finalArc&ArchiveBothReplies;
+            const bool shore120=s.chapter==3;
+            const wchar_t* note120=pair120==ArchiveBothReplies?
+                (shore120?L"两封回信还在袋中。想合卷时，从这里乘船回档案环。":L"港灯照着投信台。两封回信都在，去把它们与原件合卷吧。"):
+                pair120==ArchiveWardReply?
+                (shore120?L"蓝窗的回信封好了。只剩一件事：把那段原声送到换班亭。":L"蓝窗的回信还在。等换班亭也回了信，再到投信台合卷。"):
+                pair120==ArchiveWatchReply?
+                (shore120?L"班簿上有了名字。交接单还在你手里，去蓝窗找白芦笙。":L"换班亭的回信还在。等蓝窗也回了信，再到投信台合卷。"):
+                (shore120?L"远处传来报班声，医院也亮着灯。原声去换班亭，交接单去蓝窗，先去哪里都行。":L"两份证词还在防水袋里。准备好时，再搭船去晨昏带。");
+            popup(landing.name,note120,L"踏上岸");
+            return;
+        }
         popup(landing.name,s.chapter==3?
             L"渡口还亮着。白芦笙托值班员把今晚的钥匙留在门上。":
             L"缆绳搭上岸桩。档案环的灯再亮一阵，就轮到下一班。",L"踏上岸");

@@ -1515,6 +1515,7 @@ inline void appendDawnPumps(Mesh& m){
     }
 }
 inline void appendDawnHomeLights(Mesh& m);
+inline void appendDawnSettledBank120(Mesh& m);
 inline void appendDawnMooring94(Mesh& mesh);
 inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge=nullptr);
 // The aperture follows the folded bow. Its outside cheeks and inner
@@ -1623,6 +1624,52 @@ inline Mesh makeDawn(){
         const int a=j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;
         m.vertices.insert(m.vertices.end(),{grid[a],grid[d],grid[e],grid[a],grid[e],grid[b]});
     }
+    // Tide memory on the west inlet and hospital channel. Clip to the
+    // actual two terrain triangles, not a horizontal stripe across the path.
+    // Small decal bias only; no new walkable surface or collision.
+    {
+        auto tide120=[&](const Vertex& a,const Vertex& b,const Vertex& c){
+            const float mx=(a.pos.x+b.pos.x+c.pos.x)/3.f,mz=(a.pos.z+b.pos.z+c.pos.z)/3.f;
+            const float lo=std::min(a.pos.y,std::min(b.pos.y,c.pos.y));
+            const float hi=std::max(a.pos.y,std::max(b.pos.y,c.pos.y));
+            if(mx>-6.f||mx<-54.f||mz<-12.f||mz>42.f||lo>WATER+.95f||hi<WATER-.05f)return;
+            const auto layer=[&](float bottom,float top,V tint,float strength){
+                if(lo>=top||hi<=bottom)return;
+                std::array<Vertex,8> poly={a,b,c},next{};
+                int n=3;
+                for(int pass=0;pass!=2;++pass){
+                    const float level=pass?top:bottom;
+                    int count=0;
+                    for(int k=0;k<n;++k){
+                        const Vertex& l=poly[k]; const Vertex& r=poly[(k+1)%n];
+                        const bool left=pass?l.pos.y<=level:l.pos.y>=level;
+                        const bool right=pass?r.pos.y<=level:r.pos.y>=level;
+                        if(left)next[count++]=l;
+                        if(left!=right&&l.pos.y!=level&&r.pos.y!=level){
+                            const float f=(level-l.pos.y)/(r.pos.y-l.pos.y);
+                            next[count++]={mix(l.pos,r.pos,f),unit(mix(l.normal,r.normal,f)),
+                                           mix(l.color,r.color,f),11.f,0.f};
+                        }
+                    }
+                    poly=next;n=count;if(n<3)return;
+                }
+                for(int k=0;k<n;++k){
+                    Vertex& v=poly[k];
+                    const float wear=.81f+.15f*std::sin(v.pos.x*2.74f+v.pos.z*1.23f);
+                    v.color=mix(v.color,tint,strength*wear);
+                    v.pos.y+=.012f;
+                }
+                for(int k=2;k<n;++k)m.vertices.insert(m.vertices.end(),{poly[0],poly[k-1],poly[k]});
+            };
+            layer(WATER-.05f,WATER+.31f,rgb(42,79,91),.92f);
+            layer(WATER+.31f,WATER+.38f,rgb(195,202,174),.95f);
+            layer(WATER+.38f,WATER+.74f,mz>15.f?rgb(156,122,96):rgb(94,138,140),.72f);
+        };
+        for(int j=0;j<nz;++j)for(int i=0;i<nx;++i){
+            const int a=j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;
+            tide120(grid[a],grid[d],grid[e]);tide120(grid[a],grid[e],grid[b]);
+        }
+    }
     m.quad({-63,WATER,-48},{-63,WATER,108},{65,WATER,108},{65,WATER,-48},rgb(40,58,99),12);
     const auto footpath=[&](std::initializer_list<V> points,float width,V hue){
         const std::vector<V> path(points);
@@ -1654,6 +1701,7 @@ inline Mesh makeDawn(){
     footpath({{-4,0,8},{3,0,9},{14,0,10},{26,0,17},{29,0,27},{29,0,39},{18,0,46},{-4,0,49}},2.4f,rgb(129,129,162));
     appendDawnPumps(m);
     appendDawnHomeLights(m);
+    appendDawnSettledBank120(m);
     Mesh dawnWalkBridge;
     appendDawnSaddles96(m,&dawnWalkBridge);
     m.vertices.insert(m.vertices.end(),dawnWalkBridge.vertices.begin(),dawnWalkBridge.vertices.end());
@@ -1687,6 +1735,50 @@ inline float wardGround(float x,float z){
 // Rain hoods beyond the seawall. The three cold lenses repeat the
 // stamped brass approach: three cuts, two cuts, then one at the pier.
 // No solid is placed on the walkable bank (southern limit z=-40).
+inline void appendDawnSettledBank120(Mesh& m){
+    const V grout=rgb(66,86,98),blue=rgb(112,163,175),pearl=rgb(167,186,179),
+            rust=rgb(143,112,96),timber=rgb(106,106,110),slate=rgb(57,79,103),
+            gray=rgb(86,101,119),chalk=rgb(127,141,147),glass=rgb(115,171,182);
+    auto wing=[&](V a,V b,float side,float start,float end,V hue){
+        const V d=unit(b-a),n{d.z,0,-d.x};
+        auto pt=[&](float t,float edge){V v=mix(a,b,t)+n*(side*edge);
+            v.y=wardGround(v.x,v.z)+.187f;return v;};
+        auto tile=[&](float t,float u,float l,float r,V c){
+            const V a0=pt(t,l),b0=pt(u,l),b1=pt(u,r),a1=pt(t,r);
+            if(side>0)m.quad(a0,b0,b1,a1,c,13.f);else m.quad(a1,b1,b0,a0,c,13.f);
+        };
+        for(int i=0;i<6;++i){const float t=mix(start,end,i/6.f),u=mix(start,end,(i+.82f)/6.f);
+            tile(t,u,.93f,1.22f,grout);tile(t+.003f,u-.003f,.958f,1.05f,hue);
+            tile(t+.012f,u-.004f,1.058f,1.192f,i%3==0?pearl:hue);
+        }
+    };
+    wing({-7,0,-24},{-15,0,-20},-1,.10f,.91f,blue);
+    wing({-15,0,-20},{-18,0,-17},-1,.12f,.81f,blue);
+    wing({-23,0,22},{-32,0,34},1,.05f,.79f,rust);
+    const auto house=[&](float east,float z,float span,float high,bool ward){
+        const float west=std::max(-61.9f,east-4.70f),a=z-span,b=z+span;
+        const float y=wardGround(east,z)-.24f,h=y+high,r=h+1.06f;
+        shipDeckSlab(m,{west,h,a},{west,h,b},{east,h,b},{east,h,a},high,gray,slate);
+        const float ridge=(east+west)*.5f;
+        m.quad({ridge,r,a-.22f},{ridge,r,b+.22f},{east+.21f,h,b+.22f},{east+.21f,h,a-.22f},ward?gray:timber);
+        m.quad({west-.18f,h,a-.22f},{west-.18f,h,b+.22f},{ridge,r,b+.22f},{ridge,r,a-.22f},slate);
+        m.tri({west,h,a},{east,h,a},{ridge,r,a},gray);
+        m.tri({east,h,b},{west,h,b},{ridge,r,b},slate);
+        const float xx=east+.013f;
+        const int n=ward?3:2;
+        for(int i=0;i<n;++i){const float zz=mix(a,b,(i+1.f)/(n+1.f));
+            auto pane=[&](float l,float u,float low,float hi,V c,float d){
+                m.quad({xx+d,low,u},{xx+d,low,l},{xx+d,hi,l},{xx+d,hi,u},c,18.f);};
+            pane(zz-.47f,zz+.47f,y+high*.46f,y+high*.75f,grout,0.f);
+            pane(zz-.40f,zz+.40f,y+high*.5f,y+high*.70f,ward?glass:chalk,.022f);
+        }
+    };
+    house(-56.5f,-20.7f,2.86f,3.16f,true);
+    house(-58.3f,-12.4f,3.02f,4.06f,true);
+    house(-56.1f,-4.5f,2.40f,2.61f,true);
+    house(-56.9f,37.0f,2.28f,2.49f,false);
+    house(-58.5f,44.0f,2.52f,3.22f,false);
+}
 inline void appendDawnHomeLights(Mesh& m){
     const auto& dock=returnBoatStops()[0];
     const V shale=rgb(54,66,88),edge=rgb(98,119,135),
@@ -2179,6 +2271,31 @@ inline void wardWindows110(const WardJoinery& jig110,V sill110,int route110){
         }
         jig110.beam(point110(-3.35f,2.048f,side110*.79f),point110(3.35f,2.048f,side110*.79f),
             .075f,.048f,band110);
+    }
+    // Hospital sailcloth drains out over both facades. Keep all three
+    // lamps and the route-specific folds clear beneath its scalloped edge.
+    for(float side120:{-1.f,1.f}){
+        auto sail120=[&](float x,float depth,float drop){
+            return point110(x,2.12f-.19f*depth-drop,side120*(.68f+.81f*depth));
+        };
+        for(int k120=0;k120<12;++k120){
+            const float a120=-3.18f+.53f*k120,b120=a120+.53f;
+            const V cloth120=k120%4==0?rgb(183,202,191):k120%2?rgb(72,127,141):rgb(91,145,151);
+            for(int j120=0;j120<2;++j120){
+                const float u120=j120*.5f,v120=u120+.5f;
+                const V a=sail120(a120,u120,.018f*u120),b=sail120(b120,u120,.018f*u120);
+                const V c=sail120(b120,v120,.018f*v120),d=sail120(a120,v120,.018f*v120);
+                if(side120>0)jig110.mesh.quad(a,d,c,b,cloth120);
+                else jig110.mesh.quad(a,b,c,d,cloth120);
+            }
+            const float l120=side120>0?b120:a120,r120=side120>0?a120:b120;
+            jig110.mesh.quad(sail120(l120,1,.018f),sail120(r120,1,.018f),
+                sail120(r120,1,.097f),sail120(l120,1,.097f),cloth120*.77f);
+            jig110.mesh.tri(sail120(l120,1,.097f),sail120(r120,1,.097f),
+                sail120((a120+b120)*.5f,1,.14f),cloth120*.77f);
+        }
+        for(float u120:{-3.08f,3.08f})
+            jig110.beam(point110(u120,1.54f,.56f*side120),sail120(u120,1,.053f),.031f,.033f,band110);
     }
     jig110.block(point110(0,1.999f,0),3.37f,.07f,.817f,jig110.trim);
     jig110.block(point110(0,2.104f,0),3.12f,.035f,.612f,jig110.steel);
