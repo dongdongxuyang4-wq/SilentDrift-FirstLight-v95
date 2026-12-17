@@ -17,7 +17,7 @@ void verifyWallPoem147(const std::filesystem::path& root){
     g.savePath=file;refreshContinueCard();
     std::ofstream pathLog(proof/L"wall-poem.csv");
     pathLog.exceptions(std::ios::failbit|std::ios::badbit);
-    pathLog<<"event,game_frame,pid,chapter,deck,x,y,z,yaw,lid,crew,revision,original_save,has_normal_target,native_physical_mode\\n";
+    pathLog<<"event,game_frame,pid,chapter,deck,x,y,z,yaw,lid,crew,revision,original_save,has_normal_target,native_physical_mode\n";
     unsigned counter=0;
     const auto tick=[&](){frame(1.f/30.f);++counter;};
     const auto tap=[&](UINT press){key(press,true);tick();key(press,false);tick();};
@@ -27,7 +27,7 @@ void verifyWallPoem147(const std::filesystem::path& root){
         pathLog<<label<<','<<counter<<','<<GetCurrentProcessId()<<','<<g.s.chapter<<','<<int(g.s.shipDeck)
             <<','<<g.s.at.x<<','<<g.s.at.y<<','<<g.s.at.z<<','<<g.yaw<<','<<g.wallPoem147.progress
             <<','<<g.s.crew<<','<<g.saveRevision<<','<<(bytes()==original)<<','<<(g.target&&g.target->kind==Kind::Crew)
-            <<",0\\n";
+            <<",0\n";
         pathLog.flush();r.snapshot((proof/(std::string(label)+".png")).c_str());
     };
     const UINT go=bindings.key(Control::Forward),back=bindings.key(Control::Back),

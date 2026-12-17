@@ -41,20 +41,45 @@ inline V bedBody(){return on(bed,0);}
 inline V collar(){return point(valveBody(),0,0,.88f);}
 inline V handleBase(){return on(serviceFoot,.43f);}
 inline V bedSoil(V b,float u,float v,float y){return point(b,u,v,y);}
-inline void pipe(Mesh& m){
-    const V copper=rgb(128,91,70),sleeve=rgb(160,129,91),saddle=rgb(57,64,84);
-    const V from=valve+along*.22f,to=bed-along*1.03f;
-    const auto low=[&](float t){return on(mix(from,to,t),.055f);};
-    for(int i=0;i<11;++i)rod(m,low(float(i)/11.f),low(float(i+1)/11.f),.028f,copper,6);
-    for(float t:{.17f,.43f,.67f,.88f}){
-        const V a=low(t);rod(m,a-along*.041f,a+along*.041f,.050f,sleeve);
-        const V foot=on(a,0);
-        box(m,foot,-.13f,.13f,-.12f,.12f,-.075f,.025f,saddle,saddle);
+// Move only the existing decorative copper span, keeping both water fittings.
+inline V feedAxis(float t){
+    const V start=valve+along*.22f,end=bed-along*1.03f;
+    const float bend=std::sin(PI*t);
+    return mix(start,end,t)+V{.24f,0.f,-3.12f}*(bend*bend);
+}
+inline V feedTop(float t,float across,float rise){
+    const V axis=unit(feedAxis(sat(t+.015f))-feedAxis(sat(t-.015f)));
+    return on(feedAxis(t)+V{axis.z,0.f,-axis.x}*across,rise);
+}
+inline void feedStrip(Mesh& m,float begins,float ends,float lo,float hi,float y,V color,float material=0.f){
+    for(int i=0;i<28;++i){
+        const float a=std::max(begins,i/28.f),b=std::min(ends,(i+1)/28.f);
+        if(b-a<.0001f)continue;
+        m.quad(feedTop(a,lo,y),feedTop(b,lo,y),feedTop(b,hi,y),feedTop(a,hi,y),color,material);
     }
-    rod(m,point(valveBody(),.17f,0,.21f),low(0),.041f,sleeve);
+}
+inline void pipe(Mesh& m){
+    const V copper=rgb(127,100,77),sleeve=rgb(167,135,97),seal=rgb(84,107,105);
+    // The narrow top of this sealed feed is glazed. Dark glaze in an empty
+    // line, a visible meniscus in a filled line. The feed is not an open
+    // gravity ditch: its old outlet may sit above its buried middle section.
+    feedStrip(m,0.f,1.f,-.116f,-.075f,.067f,copper);
+    feedStrip(m,0.f,1.f,.075f,.116f,.067f,copper);
+    feedStrip(m,0.f,1.f,-.075f,.075f,.056f,seal,6.f);
+    for(float t:{.16f,.40f,.65f,.86f})
+        rod(m,feedTop(t,-.127f,.071f),feedTop(t,.127f,.071f),.019f,sleeve,6);
+    rod(m,point(valveBody(),.17f,0,.21f),feedTop(0.f,0.f,.063f),.049f,sleeve);
     const V tap=point(bedBody(),-1.12f,0,.45f);
-    rod(m,low(1),tap,.045f,copper);
+    rod(m,feedTop(1.f,0.f,.063f),tap,.049f,copper);
     rod(m,tap,point(bedBody(),-.79f,0,.45f),.051f,sleeve);
+}
+inline void showFeed(Mesh& m,float fill){
+    if(fill<=.001f)return;
+    feedStrip(m,0.f,fill,-.069f,.069f,.061f,rgb(115,167,161),6.f);
+    // A fine edge reflection instead of an emissive quest trail.
+    const float lead=std::max(0.f,fill-.105f);
+    if(fill<.995f)feedStrip(m,lead,fill,-.069f,.069f,.066f,rgb(169,195,181),6.f);
+    else feedStrip(m,0.f,1.f,-.062f,-.037f,.066f,rgb(157,180,165),6.f);
 }
 inline void leaf(Mesh& m,V node,float side,float reach,float rise,V tint){
     const V tilt=along*side+bank*(side<0?.42f:-.31f);
@@ -86,7 +111,8 @@ inline Mesh makeDawnGardenFixed138(){
     // Pale, non-emissive ceramic collar stays legible under permanent dusk.
     rod(m,point(valveFloor,0,0,.81f),point(valveFloor,0,0,.856f),.115f,ceramic);
     box(m,b,-1.16f,1.09f,-.43f,.46f,-.21f,.12f,rock,grout);
-    box(m,b,-1.16f,1.09f,-.43f,-.33f,.1f,.35f,stone,rock);
+    box(m,b,-1.16f,1.09f,-.43f,-.33f,.1f,.282f,stone,rock);
+    box(m,b,-1.03f,.94f,-.344f,-.329f,.223f,.279f,ceramic,stone);
     box(m,b,-1.16f,1.09f,.33f,.46f,.1f,.35f,stone,rock);
     box(m,b,-1.16f,-1.f,-.33f,.33f,.1f,.35f,stone,rock);
     box(m,b,.96f,1.09f,-.33f,.33f,.1f,.35f,stone,rock);
@@ -107,13 +133,18 @@ inline Mesh makeDawnGardenFixed138(){
 inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float flow01){
     using namespace DawnGardenArt138;
     const V b=bedBody(),bronze=rgb(179,134,82),grip=rgb(226,197,146),iron=rgb(65,63,77);
-    const float film=sat(flow01);
+    // World phase stays where it was. Its first 34% stops at the closed
+    // divider; only the subsequent lever-driven span belongs inside the tray.
+    constexpr float inletShare=.34f;
+    const float supply=watered?1.f:sat(flow01/inletShare);
+    const float film=watered?1.f:sat((flow01-inletShare)/(1.f-inletShare));
+    if(valveOpen)showFeed(m,supply);
     // Unpowered: grip points across the pipe. Primed: grip aligns along it.
     const V main=valveOpen?along:bank;
     rod(m,collar()-main*.23f,collar()+main*.23f,.045f,bronze);
     rod(m,collar()+main*.14f,collar()+main*.27f,.062f,grip);
     // Press lever lies back after the physical action; no strobing light or phantom plant.
-    const bool pressed=watered||film>.36f;
+    const bool pressed=watered||flow01>.36f;
     const V p=handleBase(),tip=p+along*(pressed?.275f:.112f)+V{0,pressed?.052f:.255f,0};
     rod(m,p,tip,.037f,iron);
     rod(m,tip-bank*.105f,tip+bank*.105f,.047f,grip);
@@ -121,7 +152,7 @@ inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float f
         const float u=-.98f+i*.216f,right=u+.214f;
         V dry=mix(rgb(98,77,75),rgb(130,103,91),rand01(138901u+31u*i));
         const float wet=watered?1.f:smooth((film-((i+1)/11.f))/.17f);
-        const V soil=mix(dry,rgb(54,63,71),wet*.85f);
+        const V soil=mix(dry,rgb(77,94,86),wet*.92f);
         const float dl=(i%3-1)*.013f,dr=((i+1)%3-1)*.013f;
         const auto f=[&](float u0,float z){return bedSoil(b,u0,z,.208f+(u0==u?dl:dr));};
         m.quad(f(u,-.317f),f(u,-.083f),f(right,-.083f),f(right,-.315f),soil);
@@ -134,15 +165,12 @@ inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float f
     }
     if(film>0.f){
         const float tail=mix(-.79f,.855f,film);
-        const V p0=bedSoil(b,-.79f,-.060f,.224f),p1=bedSoil(b,-.79f,.056f,.224f);
-        const V q0=bedSoil(b,tail,-.053f,.224f),q1=bedSoil(b,tail,.065f,.224f);
-        m.quad(p0,p1,q1,q0,rgb(68,106,122));
-        m.quad(p1,p1-bank*.023f,q1-bank*.027f,q1,rgb(125,161,166));
-        const V lip=bedSoil(b,-.79f,.008f,.448f),drop=bedSoil(b,-.685f,.005f,.227f);
-        if(!watered||film<.995f)rod(m,lip,drop,.017f,rgb(144,198,194),6);
-    }else if(watered){
-        m.quad(bedSoil(b,-.79f,-.058f,.223f),bedSoil(b,-.79f,.050f,.223f),
-               bedSoil(b,.86f,.063f,.223f),bedSoil(b,.86f,-.050f,.223f),rgb(66,89,99));
+        const auto waterPoint=[&](float u,float v,float y){return bedSoil(b,u,v,y);};
+        m.quad(waterPoint(-.79f,-.072f,.226f),waterPoint(-.79f,.070f,.226f),waterPoint(tail,.067f,.226f),waterPoint(tail,-.073f,.226f),
+               watered?rgb(105,139,135):rgb(125,175,168),6.f);
+        m.quad(waterPoint(-.79f,-.071f,.229f),waterPoint(-.79f,-.040f,.229f),waterPoint(tail,-.041f,.229f),waterPoint(tail,-.073f,.229f),
+               rgb(176,201,181),6.f);
+        if(!watered)rod(m,waterPoint(-.79f,.008f,.448f),waterPoint(-.687f,.005f,.231f),.024f,rgb(165,202,185),6);
     }
     // The same seven seedlings are already present under the dry divider.
     // Water only relaxes their posture and changes reflected color.

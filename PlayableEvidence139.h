@@ -114,6 +114,7 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     walk(bedPoint);face(DawnGardenArt138::bed);
     require(g.target==&bed&&horizontal(g.s.at,before)<.46f&&g.grounded&&std::abs(wrap(g.yaw-yawBefore))<.14f,
         "Native tray is unavailable or camera comparison cannot be aligned by input");
+    record("08b-feed-at-closed-divider","ordinary-walk-before-press");
     tap(e);step();
     require(live()&&g.dawnGarden138.phase==Phase::Watering,"Native E did not start the water response");
     record("09-handle-pressed","E");

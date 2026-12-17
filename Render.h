@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v147";
+        base/=L"SilentDrift-FirstLight-v148";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v147\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v148\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v147\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v148\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -4968,7 +4968,7 @@ class Renderer {
         if(mesh147!=1u)return;
         static thread_local Mesh movingLid147;
         movingLid147.vertices.clear();
-        WallPoem147::appendLid(movingLid147,origin,game.wallPoem147.angle());
+        WallPoem147::appendLid(movingLid147,origin,progress147);
         if(!movingLid147.vertices.empty()){
             uploadWorldVertices(movingLid147.vertices);
             bindDraw(celQuad.Get(),static_cast<UINT>(movingLid147.vertices.size()));
@@ -6160,7 +6160,7 @@ public:
         WallPoem147::appendLid(poem147,FlightWorldOrigin,0.f);
         wallPoemMeshes147[0]=staticBuffer(poem147,wallPoemCounts147[0]);
         poem147.vertices.resize(poemBackSize147);
-        WallPoem147::appendLid(poem147,FlightWorldOrigin,WallPoem147::openAngle);
+        WallPoem147::appendLid(poem147,FlightWorldOrigin,1.f);
         wallPoemMeshes147[2]=staticBuffer(poem147,wallPoemCounts147[2]);
 
         bridgeMeridian=staticBuffer(inWorld(makeBridgeMeridian()),bridgeMeridianCount);
