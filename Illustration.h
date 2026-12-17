@@ -16,6 +16,49 @@ public:
     }
     void e(float x,float y,float w,float h,V fill,float a=1){surface.ellipse(x,y,w,h,fill,a);}
 };
+// A physical record at the bridge, not a new choice or a second HUD.
+// On air, the spools take up tape. Under seal only the receipt moves.
+inline void drawOrderCassette(Renderer& r,float w,float h,float t,bool onAir,V spark){
+    if(t<=2.86f||t>=6.24f)return;
+    const float lift=smooth((t-2.86f)/.50f),out=smooth((t-5.70f)/.54f),a=lift*(1.f-out);
+    const float catchUp=smooth((t-3.25f)/.61f),size=std::min(w*.00124f,h*.00214f);
+    const V ink=rgb(23,27,43),steel=rgb(108,147,158),paper=rgb(246,222,173),blank{-1.f,0,0};
+    Cutout tape(r,w*.178f,h*(.585f+.060f*(1.f-a)),size);
+    tape.root=D2D1::Matrix3x2F::Rotation(-8.f+3.f*lift-2.f*out)*tape.root;
+    tape.base();
+    tape.e(0,32,82,7,ink,.37f*a);
+    tape.p("M -73 -33 L 69 -33 L 75 -26 L 75 28 L 69 35 L -70 35 L -76 29 L -76 -26 Z",ink,2,ink,a);
+    tape.p("M -72 -33 L 68 -33 L 73 -27 L 73 24 L 67 30 L -71 30 L -75 24 L -75 -27 Z",steel,1.8f,ink,a);
+    tape.p("M -70 -29 L 65 -29 L 69 -25 L -70 -24 Z",paper,0,ink,.64f*a);
+    tape.p("M -58 -20 L 57 -20 L 62 -14 L 62 13 L 56 18 L -57 18 L -62 12 L -62 -15 Z",ink,1.5f,paper,a);
+    tape.p("M -49 30 L -44 22 L 43 22 L 48 30 Z",ink,1,ink,a);
+    for(float cx:{-67.f,66.f})for(float cy:{-24.f,22.f}){
+        tape.e(cx,cy,2.5f,2.5f,ink,a);tape.e(cx,cy,1.15f,1.15f,steel,a);
+    }
+    const float run=onAir?std::max(0.f,t-3.25f)*catchUp:0.f;
+    for(int j=0;j<2;++j){
+        const float cx=j?35.f:-35.f;
+        tape.e(cx,-1,16,16,steel,a);
+        tape.e(cx,-1,13+(j?1.f:-1.f)*run,13+(j?1.f:-1.f)*run,ink,a);
+        tape.e(cx,-1,8,8,paper,a);
+        tape.e(cx,-1,3,3,ink,a);
+        for(int k=0;k<3;++k){
+            const float ang=run*(j?4.2f:4.7f)+k*(2.f*PI/3.f);
+            tape.e(cx+5.7f*std::cos(ang),-1+5.7f*std::sin(ang),1.5f,1.5f,ink,a);
+        }
+    }
+    if(onAir){
+        for(int n=0;n<9;++n){
+            const float rise=(2.f+9.f*std::abs(std::sin(run*7.f+.87f*n)))*catchUp;
+            r.line(-16.f+4.f*n,-1-rise,-16.f+4.f*n,-1+rise,spark,a*catchUp,2.f);
+        }
+    }else{
+        r.transform(D2D1::Matrix3x2F::Translation(0,-15.f*(1.f-catchUp))*tape.root);
+        tape.p("M -15 -34 L 15 -34 L 15 32 L -15 32 Z",paper,1.3f,ink,a);
+        tape.p("M -12 -27 L 12 -27 M -12 24 L 12 24 M -10 -20 L 5 -20 M -10 -16 L 10 -16",blank,1.4f,steel,a);
+        tape.p("M -10 5 Q -1 -8 -4 1 Q -13 17 6 -2 Q 2 10 11 4 M -9 11 L 10 8",blank,2.3f,rgb(153,61,49),a*smooth((t-3.86f)/.27f));
+    }
+}
 inline void drawArchiveKey(Renderer& r,float x,float y,float radius,float angle,V tint,float alpha=1.f){
     const float dx=std::cos(angle)*radius,dy=std::sin(angle)*radius;
     const float edge=std::max(1.3f,radius*.16f);
@@ -1374,6 +1417,108 @@ inline void drawCanalPump(Renderer& r,const Game& g,const Stop& pump,float x,flo
         r.circle(cx,cy,radius*.18f,tint,glow*opacity);
     }
 }
+// The same two emblems travel from a waterproof satchel to a signed page.
+// All poses are drawn from existing letters, never inferred from the order
+// in which the player may have reached the two stations.
+inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,float y,float pix,float clock){
+    const V ink=rgb(35,37,62),deep=rgb(48,50,78),casework=rgb(77,78,109),
+        steel=rgb(119,138,162),patina=rgb(64,116,131),brass=rgb(203,153,95),
+        trim=rgb(241,196,122),paper=rgb(230,215,187),fold=rgb(147,113,93),
+        redWax=rgb(169,69,55),blue=rgb(151,217,226),violet=rgb(206,175,232);
+    const uint32_t state=g.s.finalArc;
+    const bool taken=(state&ArchiveLettersTaken)!=0, sealed=(state&ArchiveLettersSealed)!=0;
+    const bool ward=(state&ArchiveWardReply)!=0, watch=(state&ArchiveWatchReply)!=0;
+    const float span=pix*(site==0?5.20f:4.4f);
+    r.ellipse(x,y,span*(site==0?.344f:.245f),span*.044f,ink,.41f);
+    Cutout a(r,x,y,span*.01f);
+    const V empty{-1,0,0};
+    const auto accent=[&](bool medical,float ox,float oy,float scale){
+        const V col=medical?blue:violet;
+        r.transform(D2D1::Matrix3x2F::Scale(scale,scale)*
+                    D2D1::Matrix3x2F::Translation(ox,oy)*a.root);
+        if(medical)a.p("M -7 -2 L -2 -2 L -2 -7 L 2 -7 L 2 -2 L 7 -2 L 7 2 L 2 2 L 2 7 L -2 7 L -2 2 L -7 2 Z",col,0);
+        else a.p("M -9 1 L -6 1 L -4 -3 L -1 5 L 2 -6 L 5 2 L 9 2",empty,2.2f,col);
+        a.base();
+    };
+    if(site==0){
+        // Enamel pigeonholes, side face, toe kick and recessed receipt drawer.
+        a.p("M -28 -5 L -31 -61 L -26 -83 L 24 -83 L 31 -75 L 31 -10 L 25 -5 L 25 0 L 16 0 L 15 -5 L -18 -5 L -18 0 L -28 0 Z",deep,1.6f,ink);
+        a.p("M 24 -78 L 31 -75 L 31 -10 L 24 -6 Z",casework,1,ink);
+        a.p("M -29 -58 L 24 -58 L 24 -6 L -28 -6 Z",casework,1.2f,ink);
+        a.p("M -31 -60 L 23 -60 L 27 -83 L -26 -83 Z",steel,1.4f,ink);
+        a.p("M -35 -84 L -29 -91 L 24 -91 L 32 -85 L 32 -82 L -35 -82 Z",patina,1.45f,ink);
+        a.p("M -34 -83 L 31 -83 M -32 -56 L 25 -56 L 31 -61",empty,1.7f,trim);
+        a.p("M -32 -61 L 25 -61 L 31 -65 L 31 -61 L 25 -55 L -32 -55 Z",brass,1,ink);
+        for(int i=0;i<2;i++){
+            const bool medical=i==0, arrived=medical?ward:watch;
+            const V enamel=medical?blue:violet;
+            const float cx=medical?-15.5f:10.f;
+            r.transform(D2D1::Matrix3x2F::Translation(cx,0)*a.root);
+            a.p("M -10 -78 L 11 -78 L 8 -62 L -13 -62 Z",ink,1.05f,casework);
+            if(!taken&&!sealed){
+                a.p("M -10 -77 L 9 -77 L 7 -63 L -11 -63 Z",medical?patina:casework,1.1f,enamel);
+                a.p("M -10 -77 L -1 -70 L 9 -77 M -2 -70 L -2 -65",empty,1.25f,enamel);
+                a.e(-1,-69,1.45f,1.45f,trim);
+            }else if(arrived&&!sealed){
+                a.p("M -8 -80 L 6 -80 L 8 -77 L 6 -63 L -10 -63 Z",paper,1,fold);
+                a.p("M -6 -76 L 4 -76 M -6 -73 L 2 -73 M -7 -70 L 0 -70",empty,1,fold);
+                a.e(3,-67,2,1.65f,medical?patina:redWax);
+            }else{
+                a.p("M -10 -65 L 7 -65 M -8 -75 L -10 -68 M 8 -75 L 6 -68",empty,1.1f,brass,.64f);
+            }
+            a.p("M -9 -49 L 8 -49 L 8 -34 L -9 -34 Z",deep,1.1f,enamel);
+            accent(medical,cx-.5f,-41.5f,.70f);
+        }
+        a.p("M -24 -30 L 20 -30 L 20 -11 L -24 -11 Z",deep,1.2f,brass);
+        a.p("M -17 -22 L -6 -22 M 2 -22 L 13 -22",empty,2.3f,brass);
+        if(sealed){
+            a.p("M -5 -31 L 2 -31 L 1 -13 L -2 -15 L -5 -13 Z",paper,1,fold);
+            a.e(-1.5f,-22,4.6f,4.6f,redWax);
+            a.p("M -4 -22 L -2 -20 L 1 -24",empty,1.35f,trim);
+        }else a.e(-1.5f,-21.5f,2.55f,2.55f,steel);
+        return;
+    }
+    // A common plinth holds a treatment ledger or a listening horn.
+    a.p("M -19 0 L -16 -7 L -9 -10 L -9 -48 L 9 -48 L 9 -10 L 16 -7 L 19 0 Z",deep,1.4f,ink);
+    a.p("M -9 -45 L -5 -45 L -5 -9 L -9 -9 Z",steel,.6f,ink);
+    a.p("M 5 -45 L 8 -45 L 8 -10 L 5 -10 Z",brass,.7f,ink);
+    a.p("M -16 -7 L 16 -7 M -10 -15 L 10 -15",empty,1.4f,brass);
+    accent(site==1,0,-28,.60f);
+    if(site==1){
+        a.p("M -25 -48 L -19 -68 L 19 -68 L 25 -48 L 23 -42 L -23 -42 Z",patina,1.6f,ink);
+        a.p("M -21 -49 L -17 -68 Q -9 -71 0 -66 Q 10 -71 17 -68 L 21 -49 Q 10 -52 0 -47 Q -9 -52 -21 -49 Z",paper,1.05f,fold);
+        a.p("M 0 -66 L 0 -48 M -15 -63 L -3 -62 M -16 -59 L -4 -58 M -17 -55 L -4 -54 M 4 -62 L 15 -63 M 4 -58 L 16 -59",empty,.95f,fold);
+        a.p("M -17 -61 L -5 -60",empty,1.6f,redWax);
+        if(ward){
+            // Do not erase the original crossed-out minute.
+            a.p("M 3 -53 Q 10 -59 7 -53 Q 4 -49 13 -55 L 16 -54 M 5 -51 L 16 -52",empty,1.24f,patina);
+            a.p("M 11 -50 L 16 -50 L 19 -40 L 15 -42 L 13 -39 Z",blue,1.1f,ink);
+            a.e(17,-47,2.9f,2.8f,redWax);
+        }
+        a.p("M -22 -71 L -22 -81 Q -22 -86 -16 -86 L -10 -86",empty,2.5f,steel);
+        a.p("M -18 -82 L -15 -88 L -5 -88 L -2 -82 Z",patina,1.1f,ink);
+        a.p("M -17 -82 L -3 -82",empty,1.35f,blue);
+    }else{
+        a.p("M -21 -49 L -17 -57 L 16 -57 L 21 -49 L 19 -43 L -19 -43 Z",casework,1.3f,ink);
+        a.p("M -19 -48 L 19 -48 M -11 -55 L -6 -55",empty,1.4f,trim);
+        a.p("M -11 -57 Q -3 -72 5 -65 Q 12 -60 15 -74",empty,6.5f,ink);
+        a.p("M -11 -57 Q -3 -72 5 -65 Q 12 -60 15 -74",empty,4.2f,brass);
+        a.p("M 16 -70 Q 2 -74 -9 -67 L -18 -90 Q 1 -84 18 -76 Z",brass,1.5f,ink);
+        a.p("M -16 -86 L 13 -75",empty,1.35f,trim);
+        a.p("M -20 -91 Q -9 -95 -5 -76 Q -1 -61 -11 -64 Q -19 -66 -22 -78 Q -24 -87 -20 -91 Z",ink,2.2f,trim);
+        a.p("M -18 -87 Q -12 -85 -10 -74 Q -9 -69 -14 -71",empty,1.3f,patina);
+        if(watch){
+            // The name stays on display on every later visit.
+            const float lean=1.7f*std::sin(clock*2.1f);
+            r.transform(D2D1::Matrix3x2F::Rotation(lean,D2D1::Point2F(16,-71))*a.root);
+            a.p("M 16 -71 L 20 -62",empty,1.22f,ink);
+            a.p("M 14 -62 L 25 -62 L 26 -42 L 14 -42 Z",paper,1.05f,fold);
+            a.e(19.5f,-60,1,1,redWax);
+            a.p("M 17 -57 L 22 -57 M 17 -53 L 22 -55 M 20 -56 L 19 -49 M 17 -48 L 22 -49",empty,1.12f,ink);
+            a.base();
+        }
+    }
+}
 inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bool fullFx=true,WorldDressing dressing={}){
     ++g.combatDrawPass;
     r.setWorldArt(g.s.chapter);
@@ -1794,6 +1939,9 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 const bool lobby=item->kind==Kind::ArchiveLobby,lift=item->kind==Kind::ArchiveLift;
                 if((lobby&&r.drewArchiveCounter())||(core&&r.drewArchiveCollector())||
                    (item->kind==Kind::ArchiveEpilogue&&r.drewSeaHorn()))return;
+                if(item->kind==Kind::ReturnLetters&&item->index==0){
+                    drawLettersFurniture(r,g,0,x,y,pix,clock);return;
+                }
                 const bool kiosk=lobby||item->kind==Kind::ArchiveWitness||item->kind==Kind::ReturnLetters;
                 const float tall=pix*(mast?7.4f:core?3.4f:kiosk?5.2f:3.6f);
                 r.ellipse(x,y,tall*.37f,tall*.061f,rgb(29,30,61),.39f);
@@ -1842,6 +1990,9 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                     if(dressing.dawnAllocationAge>=DawnAllocationDistrict&&dressing.dawnAllocationAge<DawnAllocationLift)
                         person2D(r,x+pix*2.60f,y+pix*.23f,pix,3,clock,0,0,false,true,false,false);
                     return;
+                }
+                if(item->kind==Kind::ReturnLetters&&(item->index==1||item->index==2)){
+                    drawLettersFurniture(r,g,item->index,x,y,pix,clock);return;
                 }
                 const int cell=(item->kind==Kind::DawnFerry||item->kind==Kind::ReturnBoat||item->kind==Kind::ReturnLetters)?4:item->kind==Kind::DawnWard?2:
                     item->kind==Kind::DawnTower?3:

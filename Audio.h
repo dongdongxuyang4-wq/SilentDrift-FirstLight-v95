@@ -54,7 +54,7 @@ public:
         BeaconShoreLights,BeaconUplink,BeaconShoreAnswer,BeaconRadioAnswer,
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
-        MastWestSend,MastEastSend,MastPair,MastUnlock,Count};
+        MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -340,13 +340,13 @@ private:
             .68f,.56f,1.12f,1.12f,.144f,1.24f,.69f,.48f,.48f,.91f,.91f,
             .215f,.185f,.174f,.132f,.86f,3.12f,1.31f,1.86f,1.09f,
             .68f,.39f,.32f,.49f,.43f,
-            .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f};
+            .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -362,6 +362,23 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(sample==GuardSeat103||sample==GuardReturn103){
+            // "扣弦 / 回锋": one contact, one voice. The two cues share the
+            // exact same wrist impact; the fifth answers on a paid riposte.
+            const auto steel103=[](float t,float hz,float loss){
+                if(t<=0.f)return 0.f;
+                const float p=2.f*PI*hz*t,e=std::exp(-loss*t);
+                return smooth(t/.0016f)*e*(std::sin(p)+e*(.33f*std::sin(2.013f*p)+.14f*std::sin(4.73f*p)));
+            };
+            for(int i=0;i<n;++i){
+                const float t=float(i)/rate,u=t-.068f;
+                const float seat=.36f*steel103(t,freq,36.f)+.22f*steel103(t,147.f,57.f)+.11f*steel103(t,1631.f,108.f);
+                const float edge=sample==GuardReturn103&&u>0.f?.34f*steel103(u,440.f,24.f)+.095f*steel103(u,1325.f,65.f):0.f;
+                const float value=(seat*smooth((.15f-t)/.023f)+edge)*smooth((span-t)/.023f);
+                word(static_cast<uint16_t>(static_cast<int16_t>(value*gain*9200.f)),2);
+            }
+            return wave;
+        }
         if(isMastAction(sample)){
             // The two recordings share D and A with Tomorrow. A footfall and
             // a clock escapement keep their identities when the lines meet.

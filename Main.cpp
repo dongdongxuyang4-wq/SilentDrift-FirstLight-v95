@@ -14839,6 +14839,7 @@ private:
         const int priorWave=g.arena.wave;
         const int priorGate=g.trial.next;
         const float priorHit=g.hitTime,priorPerfect=g.precision;
+        const auto contactBefore103=g.combatSerial;
         const uint32_t priorRelay=g.s.relayDone;
         const unsigned priorBlade=g.bladeContacts;
         const auto priorSide=g.s.side,priorDawn=g.s.dawn,priorTide=g.s.tideFlags;
@@ -14909,6 +14910,19 @@ private:
         if(priorRescueStage==2&&g.s.rescueStage==3){broadcast.clear();lineNumber=0;lineTime=0;}
         bool shoreWindowOpened=false;
         if(routeAudioA08()){
+            SoundDeck::Sample guardCue103=SoundDeck::Count;
+            if(g.combatSerial>contactBefore103&&priorRegion==g.s.chapter&&g.time>priorShoreTime){
+                for(const auto& seat103:g.combatContacts){
+                    if(seat103.serial<=contactBefore103||seat103.kind!=CombatKind::Parry||
+                       seat103.source!=CombatSource::Enemy||seat103.time!=g.defense.parryAt)continue;
+                    const auto& reply103=g.combatContacts[seat103.serial%g.combatContacts.size()];
+                    const bool landed103=seat103.enemyId!=DefenseDummyId&&reply103.serial==seat103.serial+1&&
+                        reply103.time==seat103.time&&reply103.enemyId==seat103.enemyId&&reply103.kind==CombatKind::Hit&&
+                        reply103.source==CombatSource::Parry&&reply103.damage>0.f;
+                    guardCue103=landed103?SoundDeck::GuardReturn103:SoundDeck::GuardSeat103;
+                    break;
+                }
+            }
             const uint32_t receivedShore=g.s.side&ShoreRadioTones&~priorSide;
             const bool mastStep=priorRegion==4&&g.s.chapter==4&&g.time>priorShoreTime&&g.s.hp>0.f;
             const uint32_t litBridgeLamp=(g.bridge.lamps&BridgeLamps)&~priorBridgeLamps;
@@ -14968,6 +14982,7 @@ private:
             else if(priorTrial&&g.trial.next>priorGate)audio.play(g.trial.active?SoundDeck::Ring:SoundDeck::Success);
             else if(priorArena&&g.arena.active&&g.arena.wave>priorWave)audio.play(SoundDeck::Ring);
             else if(priorArena&&!g.arena.active&&!g.talk.title.empty())audio.play(SoundDeck::Success);
+            else if(guardCue103!=SoundDeck::Count)audio.play(guardCue103);
             else if(g.precision>priorPerfect+.03f)audio.play(SoundDeck::Perfect);
             else if(priorEcho!=g.trace.state&&g.trace.state!=TraceState::Idle){
                 const bool recordedOnPlate=vaultLive&&!g.trace.frames.empty()&&
@@ -20899,6 +20914,9 @@ private:
             r.ellipse(x,y,radius*2,radius*2,spark,alpha*.22f);
             r.ellipse(x,y,radius,radius*.8f,spark,alpha);
         }
+        if(cinema==Cutscene::Confrontation&&
+           ((g.s.side&ShipOrderResult)==ShipOrderSigned||(g.s.side&ShipOrderResult)==ShipOrderSealed))
+            drawOrderCassette(r,w,h,t,(g.s.side&ShipOrderResult)==ShipOrderSigned,spark);
         r.fade(0,h*.66f,w,h*.34f,rgb(11,18,35),0,.91f,false);
         r.panel(0,0,w,h*.058f,rgb(11,18,35),.93f);
         r.panel(0,h*.954f,w,h*.046f,rgb(11,18,35),.96f);
