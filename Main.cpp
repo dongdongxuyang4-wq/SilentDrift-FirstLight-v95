@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -4728,7 +4728,7 @@ public:
                 v78Require(bit(g.s.dead,v78Id),"Combat did not clear all required enemies");
         };
         const auto& v78Sites=archiveStops();
-        if(focused132){
+        if(focused132>0&&focused132<4){
             v78Tick();
             v78Require(screen==Screen::Title&&g.hasSave&&!buttons.empty(),"No normal Continue action");
             const auto seed=v78Read("start-archived");
@@ -4895,6 +4895,7 @@ public:
             }else{
                 v78Section="clock-pad";
                 const V v78Pad=archiveClockPad();
+                if(focused132==4)v78Shot("east-approach-dial");
                 for(int v78Try=0;v78Try<3;++v78Try){
                     v78Walk(v78Pad.x,v78Pad.z);v78Settle();
                     v78Require(onArchivePad(g.s.at,v78Pad,1.55f),"Not on the clock pad");
@@ -4903,6 +4904,7 @@ public:
                         if(g.spellDelay<=0.f&&g.archiveMast.remaining(g.time)<=0.f&&v78Phase>.39f&&v78Phase<.56f)break;
                         v78Tick();
                     }
+                    if(focused132==4)v78Shot("east-gold-before-"+std::to_string(v78Try));
                     v78Tap(v78Spell);
                     v78Shot("clock-"+std::to_string(v78Try));
                     if(!g.archiveMastReady(1))continue;
@@ -4916,6 +4918,23 @@ public:
             v78Use(v78Clock?"east":"west",v78Site,L"把证词写入控制环",false,true);
             v78Require((g.s.finalArc&(v78Clock?ArchiveEast:ArchiveWest))!=0,"Tower submission missing");
         };
+        if(focused132==4){
+            v78Tick();
+            v78Require(screen==Screen::Title&&g.hasSave&&!buttons.empty(),"No normal Continue action");
+            const auto native133=v78Read("east-signed-west-archive");
+            v78Require(native133.chapter==4&&native133.finalArc==(ArchiveConsent|ArchiveWest)&&
+                       !native133.finalChoice&&!native133.archiveFilmPending,"Expected a real completed-West checkpoint");
+            v78Tap(VK_RETURN);
+            v78Require(screen==Screen::Play&&g.talk.title.empty()&&cinema==Cutscene::None&&
+                       horizontal(native133.at,g.s.at)<.01f,"Continue did not restore the checkpoint");
+            v78Read("east-continued");
+            v78Section="cross-to-east";
+            v78Walk(0,21);
+            v78Submit(1);
+            v78Require((g.s.finalArc&ArchiveMasts)==ArchiveMasts,"East did not submit");
+            v78Shot("east-submitted-checkpoint");
+            return;
+        }
         v78Tick();
         v78Require(screen==Screen::Title&&g.hasSave&&!buttons.empty(),"No Continue action");
         const auto v78Seed=v78Read("seed");
@@ -18463,6 +18482,12 @@ private:
         const int nearbyMast=g.nearbyArchiveMast();
         const int archiveMast=nearbyMast>=0&&aim==&archiveStops()[2+nearbyMast]?nearbyMast:-1;
         const bool mastMarker=archiveMast>=0&&!g.archiveMastReady(archiveMast);
+        // The local east dial remains readable even with another route pinned.
+        // This readout never changes the compass waypoint or the live puzzle.
+        const bool eastLocal133=g.archiveMastActive(1)&&
+            (onArchivePad(g.s.at,archiveClockPad(),1.55f)||
+             (nearbyMast==1&&(g.archiveMastReady(1)||g.target==&archiveStops()[3])));
+        const int mastReadout133=eastLocal133?1:archiveMast;
         const bool combat=combatHud();
         const bool mechanism=mechanicHud();
         const bool survival=combat||g.s.hp<68.f||g.swimming||g.climbing||g.gliding;
@@ -18877,16 +18902,26 @@ private:
             else hudText(g.rift.rematch?seconds(g.rift.elapsed)+L" 秒 · T 退出":
                 L"测风记录 "+std::to_wstring(countBits(g.s.riftFlags&RiftSamples))+L" / 2",
                 xx,yy+ui(30),ui(314),ui(20),12,light,false,true);
-        }else if(archiveMast>=0&&screen==Screen::Play&&cinema==Cutscene::None&&g.talk.title.empty()){
-            const float xx=w*.5f-ui(154),yy=ui(82),width=ui(308),gx=xx+ui(15),span=width-ui(30),gy=yy+ui(40);
+        }else if(mastReadout133>=0&&screen==Screen::Play&&cinema==Cutscene::None&&g.talk.title.empty()){
+            const bool eastReadout133=mastReadout133==1;
+            const float xx=w*.5f-ui(154),yy=ui(82),width=ui(308);
+            const float inset133=eastReadout133?ui(53):ui(15);
+            const float gx=xx+inset133,span=width-inset133-ui(15),gy=yy+ui(40);
             card(xx,yy,width,ui(57),.94f);
+            if(eastReadout133){
+                const float phase133=g.archiveMast.phase(g.time), left133=g.archiveMast.remaining(g.time);
+                const float dialX133=xx+ui(27),dialY133=yy+ui(28);
+                r.circle(dialX133,dialY133,ui(19),rgb(145,111,65),.73f);
+                drawArchiveDial(r,dialX133,dialY133,ui(15.5f),phase133,left133);
+                r.line(xx+ui(48),yy+ui(13),xx+ui(48),yy+ui(45),hudGold,.47f,ui(1));
+            }
             const auto mastTime=[](float mastSeconds){
                 const int mastTicks=int(std::ceil(std::max(0.f,mastSeconds)*10.f));
                 return std::to_wstring(mastTicks/10)+L"."+std::to_wstring(mastTicks%10)+L"秒";
             };
             std::wstring hint;
-            const bool atMast=g.target==&archiveStops()[2+archiveMast];
-            if(archiveMast==0){
+            const bool atMast=g.target==&archiveStops()[2+mastReadout133];
+            if(mastReadout133==0){
                 const bool recordingSteps=g.trace.state==TraceState::Recording;
                 if(g.archiveMastReady(0))hint=atMast?L"西塔 · 按 E 提交证词":L"两枚已重放 · 回西塔提交";
                 else if(recordingSteps){
@@ -25849,14 +25884,14 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v132"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v133"||
         actionV84==L"--verify-bluff-walk-v93"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v132";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v133";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
@@ -25873,7 +25908,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -26105,18 +26140,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v132"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v133"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v132"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v132"||
-           actionV89==L"--verify-stability-v132";
+           actionV89==L"--verify-shield-v133"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v133"||
+           actionV89==L"--verify-stability-v133";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v132";
+    const bool audioV89=actionV89==L"--verify-music-device-v133";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -26129,11 +26164,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v132";
+    const bool shieldV98=actionV89==L"--verify-shield-v133";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v132";
-    const bool timingV98=actionV89==L"--verify-stability-v132";
-    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v132-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v133";
+    const bool timingV98=actionV89==L"--verify-stability-v133";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v133-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -26141,22 +26176,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -26484,13 +26519,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
             (v79Mode==L"west"||v79Mode==L"east"||v79Mode==L"east-deck"||v79Mode==L"east-files"||v79Mode==L"west-files");
         if(!v79Allowed||!*args[2]){LocalFree(args);return 2;}
     }
-    const bool paper132=argc>=2&&std::wstring_view(args[1])==L"--verify-paper-fold-v132";
-    if(paper132){
+    const bool paper132=argc>=2&&std::wstring_view(args[1])==L"--verify-paper-fold-v133";
+    const bool east133=argc>=2&&std::wstring_view(args[1])==L"--verify-east-dial-v133";
+    if(paper132||east133){
         if(argc!=4){LocalFree(args);return 2;}
         const auto root=std::filesystem::path(args[2]);
         const std::wstring_view mode=args[3];
-        const auto allowed=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/acceptance");
-        const auto chosen=mode==L"live"?L"paper-fold":mode==L"book"?L"paired-leaves":mode==L"resume"?L"paired-reopen":L"";
+        const auto allowed=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/acceptance");
+        const auto chosen=east133?(mode==L"live"?L"east-dial":L""):
+            mode==L"live"?L"paper-fold":mode==L"book"?L"paired-leaves":mode==L"resume"?L"paired-reopen":L"";
         if(!*chosen||!root.is_absolute()||root!=root.lexically_normal()||root!=allowed/chosen){LocalFree(args);return 2;}
         const auto save=root/L"isolated.save";
         for(auto path=save;!path.empty();path=path.parent_path()){
@@ -26533,11 +26570,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v132";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v133";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v132/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v133/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}
@@ -26584,7 +26621,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         LocalFree(args);
         return handoffExitV69;
     }
-    std::filesystem::path report=v72IntroMode?args[3]:(movieWindowTest||check||shot||crewOrbit||tidePostSweep||saltBankWalk||stepStudy||sequence||benchmark||smoke||voyageCamera||voyageCameraWindow||battleWindow||shoreWindow||v81Stability||v81Menu||v80Bridge||v80Replay||v80Legacy||v80Menu||v79Reunion||v79Circuit||v79Resume||v78Archive||v78Return||v78Resume||paper132||v77Dawn||v77Rescue||v77Resume||v76Cross||v76Choice||startupV75||v74Lens||v73Explore||v73Recovery||v72Departure||passageV71||campaignV70||firstWatchRoute||radioWalk||radioExchange||listeningApproach||reactorPower||bridgeApproach||bowDeparture||crewLocomotion||crewTransit||gangwayCrew||scoreTest||footstepOutputTest||scorePreview||assetTest||movieTest)?args[2]:L"";
+    std::filesystem::path report=v72IntroMode?args[3]:(movieWindowTest||check||shot||crewOrbit||tidePostSweep||saltBankWalk||stepStudy||sequence||benchmark||smoke||voyageCamera||voyageCameraWindow||battleWindow||shoreWindow||v81Stability||v81Menu||v80Bridge||v80Replay||v80Legacy||v80Menu||v79Reunion||v79Circuit||v79Resume||v78Archive||v78Return||v78Resume||paper132||east133||v77Dawn||v77Rescue||v77Resume||v76Cross||v76Choice||startupV75||v74Lens||v73Explore||v73Recovery||v72Departure||passageV71||campaignV70||firstWatchRoute||radioWalk||radioExchange||listeningApproach||reactorPower||bridgeApproach||bowDeparture||crewLocomotion||crewTransit||gangwayCrew||scoreTest||footstepOutputTest||scorePreview||assetTest||movieTest)?args[2]:L"";
     HRESULT co=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     int result=0;
     try{
@@ -26719,11 +26756,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
             else if(v79Circuit)v79Desktop->verifyCircuitV79(report,std::wstring(args[3]));
             else v79Desktop->verifyResumeV79(report,std::wstring(args[3]));
         }
-        else if(v78Archive||v78Return||v78Resume||paper132){
+        else if(v78Archive||v78Return||v78Resume||paper132||east133){
             auto v78Renderer=std::make_unique<Renderer>();
             v78Renderer->init(nullptr,1366u,768u);
             auto v78Desktop=std::make_unique<Desktop>(*v78Renderer,nullptr);
-            if(paper132){
+            if(east133)v78Desktop->verifyArchiveV78(report,false,4);
+            else if(paper132){
                 const std::wstring_view mode=args[3];
                 v78Desktop->verifyArchiveV78(report,false,mode==L"live"?1:mode==L"resume"?2:3);
             }

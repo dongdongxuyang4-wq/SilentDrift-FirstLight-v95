@@ -2976,12 +2976,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
     std::stable_sort(layers.begin(),layers.end(),[](const Layer& a,const Layer& b){return a.depth<b.depth;});
     if(!title)sideMarkers(r,g,clock,dressing.dawnAllocationAge,dressing.archiveConfluenceAge,dressing.archiveLatestMast);
     for(const auto& l:layers)l.paint();
-    if(!title&&g.archiveMastActive(1)){
-        const V pad=archiveClockPad();
-        float x,y,pix;
-        if(canvasPoint(r,pad+V{0,3.46f,0},x,y,pix)&&x>-42&&x<r.width+42&&y>-42&&y<r.height+42)
-            drawArchiveDial(r,x,y,std::clamp(pix*.68f,13.f,42.f),g.archiveMast.phase(g.time),g.archiveMast.remaining(g.time));
-    }
+    // The timing needle lives inside the mechanism HUD, not on top of the
+    // character layer. The authored floor plate and bronze dial stay in the scene.
     if(!title&&!dressing.hideRegulator){
         drawDefenseContact(r,g,fullFx);
         if(g.bridge.echoTimer>0&&g.clearPath(g.bridge.echoOrigin,g.s.at)){
