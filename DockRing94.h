@@ -12,6 +12,9 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         drFile->exceptions(std::ios::badbit|std::ios::failbit);
         *drFile<<std::setprecision(10);
     }
+    std::ofstream drBoot98(drDir/L"footprint98.csv");
+    drBoot98.exceptions(std::ios::badbit|std::ios::failbit);
+    drBoot98<<std::setprecision(10)<<"frame,across5,along5,x,z,floor,plane,projected,u,v,submitted,hidden,foot,theta,grade_x,grade_z\n";
     unsigned drN=0;
     drChecks<<"frame,check,pass\n";
     const auto drNeed=[&](bool drOK,const char* drName){
@@ -35,15 +38,18 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     Mesh drTread95;
     appendDawnTread95(drTread95);
     Mesh drSaddles96;
-    appendDawnSaddles96(drSaddles96);
+    Mesh drBridge98;
+    appendDawnSaddles96(drSaddles96,&drBridge98);
+    constexpr size_t drExtra98=56u*3u;
     const Mesh drScene=makeDawn();
     constexpr size_t drCount=388u*3u,drExtra95=207u*3u,drExtra96=532u*3u,drLand=76u*92u*6u;
     drNeed(drRing.vertices.size()==drCount&&drTread95.vertices.size()==drExtra95&&
-           drSaddles96.vertices.size()==drExtra96&&
-           drScene.vertices.size()>=drCount+drExtra95+drExtra96+drLand,"mesh-size");
+           drSaddles96.vertices.size()==drExtra96&&drBridge98.vertices.size()==drExtra98&&
+           drScene.vertices.size()>=drCount+drExtra95+drExtra96+drExtra98+drLand,"mesh-size");
     const size_t drFirst=drScene.vertices.size()-drCount;
     const size_t drBase95=drFirst-drExtra95;
-    const size_t drBase96=drBase95-drExtra96;
+    const size_t drBase98=drBase95-drExtra98;
+    const size_t drBase96=drBase98-drExtra96;
     // The casting precedes the unchanged V94 ring in makeDawn. Report
     // both exactly as emitted. The projection indices still refer to the ring.
     drGeo<<"index,part,x,y,z,ground,logical,material,d95,crown95,support95\n";
@@ -55,11 +61,13 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         const size_t drNew96=drI>=drBase96?(drI-drBase96)/3u:0u;
         const bool drStrap96=drNew96>=20u&&drNew96<356u&&(drNew96-20u)%28u>=16u;
         const char* drPart=drI<drLand?"land":drI<drBase96?"scene":
-            drI<drBase95?(drNew96>=400u?"pinStrap96":drNew96>=376u?"pinLip96":
-                          drStrap96?"arcStrap96":"arcLip96"):drNew95<64u?"slope95":
+            drI<drBase98?(drNew96>=400u?"pinStrap96":drNew96>=376u?"pinLip96":
+                          drStrap96?"arcStrap96":"arcLip96"):drI<drBase95?(drI<drBase98+90u?"bridge98":"socket98"):drNew95<64u?"slope95":
             drNew95<76u?"rim95":drNew95<106u?"back95":drI<drFirst?"tongue95":drTri<80u?"plate":
             drTri<104u?"ear":drTri<116u?"stop":drTri<132u?"pin":"bow";
-        if(drI>=drBase96&&drI<drBase95)
+        if(drI>=drBase98&&drI<drBase95)
+            drNeed(length(drP-drBridge98.vertices[drI-drBase98].pos)<.00001f,"bridge-registration");
+        if(drI>=drBase96&&drI<drBase98)
             drNeed(length(drP-drSaddles96.vertices[drI-drBase96].pos)<.00001f,"saddle-registration");
         if(drI>=drBase95&&drI<drFirst)
             drNeed(length(drP-drTread95.vertices[drI-drBase95].pos)<.00001f,"tread-registration");
@@ -112,6 +120,27 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
         for(int drA=-1;drA<4;++drA){
             const auto drContact=r.actorFooting(drA);
             drSole95(drA,drContact.submitted,drContact.occluded,drContact.foot);
+        }
+        // Three v96 witnesses. This is an oriented 110 x 220 mm boot
+        // envelope (5 mm centres); keep the independent circular probe too.
+        if(drN==397u||drN==398u||drN==417u){
+            const auto player98=r.actorFooting(-1);
+            const V contact98=player98.foot;
+            const V stride98{std::sin(g.facing),0.f,std::cos(g.facing)};
+            const V cross98{stride98.z,0.f,-stride98.x};
+            for(int m98=-11;m98<=11;++m98)for(int n98=-22;n98<=22;++n98){
+                V p98=contact98+cross98*(.005f*m98)+stride98*(.005f*n98);
+                p98.y=g.movementFloor(p98.x,p98.z);
+                const float plane98=contact98.y+player98.gradeX*(p98.x-contact98.x)+player98.gradeZ*(p98.z-contact98.z);
+                float u98=0.f,v98=0.f;
+                const bool seen98=r.project(p98,u98,v98);
+                drBoot98<<drN<<','<<m98<<','<<n98<<','<<p98.x<<','<<p98.z<<','<<p98.y
+                    <<','<<plane98<<','<<seen98<<','<<u98<<','<<v98<<','<<player98.submitted
+                    <<','<<player98.occluded<<','<<contact98.y<<','<<g.facing<<','<<player98.gradeX
+                    <<','<<player98.gradeZ<<'\n';
+            }
+            drBoot98.flush();
+            r.snapshot((drDir/(std::to_wstring(drN)+L"-sole98.png")).c_str());
         }
         const auto drProject=[&](size_t drId,const char* drPart){
             float drX=0.f,drY=0.f;
@@ -192,6 +221,6 @@ int verifyDockRing94(const std::filesystem::path& drRoot,const std::filesystem::
     drMark("boarding-dialog");
     std::ofstream drEnd(drDir/L"done.txt");
     drArc96.flush();
-    drEnd<<drN<<' '<<drBase96<<' '<<drCount+drExtra95+drExtra96<<'\n';drEnd.close();
+    drEnd<<drN<<' '<<drBase96<<' '<<drCount+drExtra95+drExtra96+drExtra98<<'\n';drEnd.close();
     return drEnd?0:1;
 }

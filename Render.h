@@ -2520,6 +2520,11 @@ class Renderer {
     std::array<CachedTextLayout,24> cachedTextLayouts;
     size_t nextTextLayout=0;
     std::array<ComPtr<ID2D1Bitmap>,2> saltRelief;
+    ComPtr<ID2D1Bitmap> nearby98;
+    std::array<BYTE,36*36*4> nearbyPixels98{};
+    bool reliefDeferred98=false;
+    unsigned nearbyDraws98=0,nearbyUploads98=0,nearbyFallbacks98=0;
+    bool reliefPrepared98=false;
     // Keep CPU rows independent from D2D targets. A resize invalidates
     // saltRelief above, but neither map has to be sampled again.
     struct SaltRaster91 {
@@ -4071,6 +4076,7 @@ class Renderer {
             for(auto& v87:vertices)if(v87.material==92.f)v87.material=924.f;
         playerCelDrawn=sendWorldCels(sheet,vertices);
         actorFeet[0]={playerCelDrawn,false,playerCelDrawn?1.f:0.f,pose.contact,pose.contact.y};
+        actorFeet[0].gradeX=pose.grade.x;actorFeet[0].gradeZ=pose.grade.z;
     }
     bool projectCrewSilhouette(V foot,V eye,float rise,float pivot,D2D1_RECT_F crop,
                                D2D1_RECT_F ink,D2D1_RECT_F& result) const{
@@ -5435,6 +5441,7 @@ class Renderer {
             entry.second.gradedBitmap.Reset();
         }
         for(auto& map:saltRelief)map.Reset();
+        nearby98.Reset();reliefDeferred98=false;reliefPrepared98=false;
     }
     IDWriteTextFormat* font(float size,bool bold,bool heading=false){
         int key=int(size*10)+(bold?10000:0)+(heading?20000:0);
@@ -6716,6 +6723,50 @@ public:
             }
         }
         return true;
+    }
+    // Copy only when the actual pixels differ. A device reset invalidates the
+    // texture, irrespective of whether the CPU copy still happens to match.
+    bool paintNearby98(const std::array<V,36*36>& grid98,float x,float y,float side){
+        std::array<BYTE,36*36*4> pixels98{};
+        const auto byte98=[](float f){return static_cast<BYTE>(std::lround(255.f*sat(f)));};
+        for(size_t i=0;i<grid98.size();++i){
+            const auto& c=grid98[i];
+            pixels98[i*4+0]=byte98(c.z);pixels98[i*4+1]=byte98(c.y);
+            pixels98[i*4+2]=byte98(c.x);pixels98[i*4+3]=255;
+        }
+        if(!nearby98||pixels98!=nearbyPixels98){
+            HRESULT made98=S_OK;
+            if(!nearby98){
+                const auto props98=D2D1::BitmapProperties(
+                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_IGNORE),96,96);
+                made98=overlay->CreateBitmap(D2D1::SizeU(36,36),pixels98.data(),36*4,&props98,&nearby98);
+            }else made98=nearby98->CopyFromMemory(nullptr,pixels98.data(),36*4);
+            if(FAILED(made98)||!nearby98){nearby98.Reset();++nearbyFallbacks98;return false;}
+            nearbyPixels98=pixels98;++nearbyUploads98;
+        }
+        overlay->DrawBitmap(nearby98.Get(),D2D1::RectF(x,y,x+side,y+side),
+            1.f,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        ++nearbyDraws98;
+        return true;
+    }
+    void prefetchSaltRelief98(){
+        if(reliefDeferred98||saltRelief[0]||saltRows91(false)!=SaltRaster91::rows||!overlay)return;
+        // The first regional chart press can now skip its first texture upload.
+        // Never sample terrain again here and never bypass a failed visible load.
+        constexpr UINT w98=SaltRaster91::columns,h98=SaltRaster91::rows;
+        const auto format98=D2D1::BitmapProperties(
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_IGNORE),96,96);
+        ComPtr<ID2D1Bitmap> ready98;
+        if(SUCCEEDED(overlay->CreateBitmap(D2D1::SizeU(w98,h98),saltRaster91[0].pixels.data(),
+                                    w98*4,&format98,&ready98))&&ready98){
+            saltRelief[0]=std::move(ready98);reliefPrepared98=true;
+        }else reliefDeferred98=true;
+    }
+    void writeMapCosts98(const std::filesystem::path& folder) const{
+        std::ofstream mapStats98(folder/L"nearby98.csv");
+        mapStats98.exceptions(std::ios::badbit|std::ios::failbit);
+        mapStats98<<"draws,uploads,fallbacks,region_prewarmed\n"<<nearbyDraws98<<','
+            <<nearbyUploads98<<','<<nearbyFallbacks98<<','<<reliefPrepared98<<'\n';
     }
     void paintSaltRelief(float x,float y,float w,float h,bool strait=false){
         constexpr UINT columns=SaltRaster91::columns,rows=SaltRaster91::rows;

@@ -1380,7 +1380,7 @@ inline void appendDawnPumps(Mesh& m){
     }
 }
 inline void appendDawnMooring94(Mesh& mesh);
-inline void appendDawnSaddles96(Mesh& mesh);
+inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge=nullptr);
 // The aperture follows the folded bow. Its outside cheeks and inner
 // tongue carry a boot while the bronze, pin and both sockets stay visible.
 inline void appendDawnTread95(Mesh& mesh){
@@ -1517,7 +1517,9 @@ inline Mesh makeDawn(){
     footpath({{-10,0,13},{-20,0,15},{-27,0,18},{-22,0,25},{-16,0,32},{-10,0,40},{-6,0,51},{-3,0,59},{0,0,69},{0,0,86}},2.8f,rgb(119,133,160));
     footpath({{-4,0,8},{3,0,9},{14,0,10},{26,0,17},{29,0,27},{29,0,39},{18,0,46},{-4,0,49}},2.4f,rgb(129,129,162));
     appendDawnPumps(m);
-    appendDawnSaddles96(m);
+    Mesh dawnWalkBridge;
+    appendDawnSaddles96(m,&dawnWalkBridge);
+    m.vertices.insert(m.vertices.end(),dawnWalkBridge.vertices.begin(),dawnWalkBridge.vertices.end());
     appendDawnTread95(m);
     appendDawnMooring94(m);
     return m;
@@ -1620,7 +1622,7 @@ inline void appendDawnMooring94(Mesh& mesh){
 // Removable twin ledges with recessed bronze cross-straps. The ledge
 // heels taper into the existing casting. Both ends of each strap are
 // keyed into the ledges; the folded hardware stays below the open grille.
-inline void appendDawnSaddles96(Mesh& mesh){
+inline void appendDawnSaddles96(Mesh& mesh,Mesh* walkBridge){
     const V iron=rgb(57,80,96),edge=rgb(103,140,145),bronze=rgb(183,127,84);
     const V brushed=rgb(217,158,98),shade=rgb(93,80,74);
     const auto point=[](float u,float v,float recess){
@@ -1647,6 +1649,15 @@ inline void appendDawnSaddles96(Mesh& mesh){
         rail(from.a,from.b,to.a,to.b,false);
         rail(from.c,from.d,to.c,to.d,true);
     };
+    // A continuous load-bearing web runs from lip to lip. Its vertices
+    // are the existing recessed inner shoulders, not a fake plane at a
+    // constant world height. Preserve the 532 older triangles and their IDs.
+    const auto bridgeTop98=[&](const Cross96& a,const Cross96& b){
+        // Slightly below the original alternating copper straps, while
+        // touching the same lip side walls. Do not cover the cast braces.
+        const V sink98{0,.00175f,0};
+        if(walkBridge)walkBridge->quad(a.b-sink98,b.b-sink98,b.c-sink98,a.c-sink98,iron);
+    };
     const auto strap=[&](const Cross96& a,const Cross96& b,V finish){
         const V sink{0,.001f,0};
         shipDeckSlab(mesh,mix(a.b,a.a,.28f)-sink,mix(b.b,b.a,.28f)-sink,
@@ -1668,6 +1679,7 @@ inline void appendDawnSaddles96(Mesh& mesh){
     for(int k=1;k<15;++k){
         const auto a=arc(k),b=arc(k+1);
         ledges(a,b,k==1,k==14);
+        bridgeTop98(a,b);
         if(k==1||k==14)continue;
         const auto section=[&](float t){
             return Cross96{mix(a.a,b.a,t),mix(a.b,b.b,t),mix(a.c,b.c,t),mix(a.d,b.d,t)};
@@ -1682,6 +1694,32 @@ inline void appendDawnSaddles96(Mesh& mesh){
             point(u,.196f,recess),point(u,.225f,recess)};
     };
     ledges(pin(.406f),pin(-.406f),true,true);
+    bridgeTop98(pin(.406f),pin(-.406f));
+    // Wrap the socket flares without touching the raised pivot blocks.
+    // Six shoulder panels and a splayed tip on each side, all on the
+    // actual slot boundary. Leave the ear itself visible and uncovered.
+    if(walkBridge)for(float side98:{-1.f,1.f}){
+        const auto cap98=[&](float u,float v){return point(side98*u,v,.0015f);};
+        const auto shoulder98=[&](V a,V b,V c,V d,V paint){
+            if(side98>0.f)walkBridge->quad(d,c,b,a,paint);
+            else walkBridge->quad(a,b,c,d,paint);
+        };
+        const V a98=cap98(.406f,.087f),b98=cap98(.414f,.087f);
+        const V c98=cap98(.55f,-.006f),d98=cap98(.718f,-.006f);
+        const V e98=cap98(.718f,.318f),f98=cap98(.518f,.318f);
+        const V g98=cap98(.518f,.225f),h98=cap98(.406f,.225f);
+        const V p98=cap98(.532f,.009f),q98=cap98(.702f,.009f);
+        const V r98=cap98(.702f,.303f),s98=cap98(.532f,.303f);
+        const V j98=cap98(.532f,.225f);
+        shoulder98(c98,d98,q98,p98,edge);
+        shoulder98(d98,e98,r98,q98,bronze);
+        shoulder98(e98,f98,s98,r98,edge);
+        shoulder98(f98,g98,j98,s98,bronze);
+        shoulder98(g98,h98,a98,b98,iron);
+        shoulder98(b98,p98,j98,g98,edge);
+        if(side98>0.f)walkBridge->tri(p98,c98,b98,iron);
+        else walkBridge->tri(b98,c98,p98,iron);
+    }
     for(int i=-5;i<=5;++i){
         const float u=.078f*static_cast<float>(i);
         strap(pin(u+.012f),pin(u-.012f),i==0?brushed:bronze);

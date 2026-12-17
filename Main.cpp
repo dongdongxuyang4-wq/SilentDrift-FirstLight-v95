@@ -14836,8 +14836,9 @@ private:
                 shoreWindowOpened=shorePost>=0&&!g.shoreRadio.held(shorePost,g.time)&&
                     !g.shoreRadio.ready(shorePost,priorShoreTime)&&g.shoreRadio.ready(shorePost,g.time);
             }
+            audio.drainFallback98();
             if(g.footContact.count>priorFootContact)
-                audio.playFootstep(g.footContact.surface,g.footContact.variant);
+                audio.postFootstep98(g.footContact.surface,g.footContact.variant);
         }
         if(before!=g.s.chapter){
             waypoint=nullptr;
@@ -16243,10 +16244,33 @@ private:
                 const float height96=castHeight(1.f,0);
                 const V body96=foot96+V{0,height96*.5f,0};
                 const float side96=dot(shot96-pivot,right);
-                // Straight back first, then fan out on the same shoulder.
-                for(float slope96:{0.f,-.5f,.5f,-1.f,1.f,-1.5f,1.5f}){
-                    if(slope96!=0.f&&slope96*side96<=0.f)continue;
-                    const V direction96=unit(across96*slope96-flat96);
+                // V98. A hard change from shoulder to centre can briefly clip
+                // both ends of the actor. Try the last clear bearing first, then
+                // its player-relative continuation and a finer same-side fan.
+                // All candidates still pass the identical boom, rock, projection,
+                // motion, terrain and foreground checks below. No history state.
+                const V up98=cross(look96,unit(cross(V{0,1,0},look96)));
+                const V head98=foot96+V{0,height96,0}-shot96;
+                const V sole98=foot96-shot96;
+                const bool cropped98=dot(head98,look96)>.12f&&dot(sole98,look96)>.12f&&
+                    dot(head98,up98)>tan96*dot(head98,look96)&&
+                    dot(sole98,up98)<-tan96*dot(sole98,look96);
+                constexpr float slopes98[]{0.f,-.5f,.5f,-1.f,1.f,-1.5f,1.5f};
+                for(int path98=cropped98?-45:0;path98<7;++path98){
+                    const int pick98=path98<0?-1-((-path98-1)%15):path98;
+                    const int extension98=path98<0?(-path98-1)/15:0;
+                    V direction96{};
+                    if(pick98==-15||pick98==-14){
+                        const V anchor98=pick98==-15?priorLens:priorLens+landingDelta;
+                        const V back98{anchor98.x-shot96.x,0.f,anchor98.z-shot96.z};
+                        if(length(back98)<.001f)continue;
+                        direction96=unit(back98);
+                        if(dot(direction96,flat96)>-.15f)continue;
+                    }else{
+                        const float slope96=pick98<0?float(-pick98)*.0625f*(side96<0.f?-1.f:1.f):slopes98[pick98];
+                        if(slope96!=0.f&&slope96*side96<=0.f)continue;
+                        direction96=unit(across96*slope96-flat96);
+                    }
                     if(floorGap96(shot96+direction96*reach96)<0.f)continue;
                     float low96=0.f,high96=reach96;
                     for(int pass96=0;pass96<11;++pass96){
@@ -16254,6 +16278,10 @@ private:
                         if(floorGap96(shot96+direction96*mid96)<0.f)low96=mid96;
                         else high96=mid96;
                     }
+                    // The first foot-safe point can still touch a tangent.
+                    // Two bounded continuations re-use the full validator.
+                    if(extension98==2)high96=mix(high96,reach96,.35f);
+                    else if(extension98==1)high96=reach96;
                     const V trial96=shot96+direction96*high96;
                     const V arm96=trial96-pivot;
                     if(length(trial96-priorLens)>travelLimit||length(trial96-springStart)>springBudget||
@@ -18916,7 +18944,10 @@ private:
         if(screen!=Screen::Title&&!sailing91)return;
         try{
             const bool harbor91=sailing91&&g.s.chapter==2&&g.s.dispatchChoice;
-            if(r.prepareSaltStep91(harbor91)&&!saltContourReady91)(void)saltContourSegments91();
+            if(r.prepareSaltStep91(harbor91)){
+                if(!saltContourReady91)(void)saltContourSegments91();
+                else if(sailing91&&g.s.chapter==2)r.prefetchSaltRelief98();
+            }
         }catch(const std::bad_alloc&){
             // Speculation is optional. The normal draw path can try again.
             skipMapPrep91=true;
@@ -21493,13 +21524,25 @@ private:
             r.chartFill(build(walk),floorTint);
             r.chartFill(build(link),rgb(65,126,115));
         }else{
-            const float tile=side/cells;
+            // Local terrain is one ordered raster. Re-evaluate every sample
+            // in player space; never freeze a map just because the chapter
+            // stayed the same. Route, bearing, grid and interaction stay live.
+            static_assert(cells==36);
+            std::array<V,cells*cells> planes98{};
+            std::array<bool,cells*cells> solids98{};
             for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
                 const auto p=chart.position((ix+.5f)*sample-radius,(iy+.5f)*sample-radius);
-                if(!g.walk(p.x,p.z))continue;
-                const float level=g.movementFloor(p.x,p.z);
-                const V tone=mix(floorTint,rgb(95,118,128),sat((level+2.f)/19.f));
-                r.panel(x+ix*tile,y+iy*tile,tile+.1f,tile+.1f,tone);
+                const int cell98=iy*cells+ix;
+                solids98[cell98]=g.walk(p.x,p.z);
+                planes98[cell98]=solids98[cell98]?
+                    mix(floorTint,rgb(95,118,128),sat((g.movementFloor(p.x,p.z)+2.f)/19.f)):deep;
+            }
+            if(!r.paintNearby98(planes98,x,y,side)){
+                const float tile=side/cells;
+                for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
+                    const int cell98=iy*cells+ix;
+                    if(solids98[cell98])r.panel(x+ix*tile,y+iy*tile,tile+.1f,tile+.1f,planes98[cell98]);
+                }
             }
         }
         for(int i=1;i<6;i++){
@@ -23627,7 +23670,9 @@ static bool isolatedActionV89(std::wstring_view actionV89){
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
-           actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97";
+           actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
+           actionV89==L"--verify-shield-v98"||actionV89==L"--verify-dock-ring-v98"||
+           actionV89==L"--verify-stability-v98";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
     const bool audioV89=actionV89==L"--verify-music-device-v89";
@@ -23643,7 +23688,10 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const wchar_t* errorNameV91=timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool shieldV98=actionV89==L"--verify-shield-v98";
+    const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
+    const bool timingV98=actionV89==L"--verify-stability-v98";
+    const wchar_t* errorNameV91=(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -23652,12 +23700,19 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v89-AudioRecovery/proof")return 2;
-    }else if(shieldV95||shieldV96){
+    }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98-Shield":
+                                            shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
+    }else if(dockRingV98){
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
+           std::filesystem::path(argvV89[3])!=copyV89)return 2;
+    }else if(timingV98){
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/stability/session"||
+           std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
@@ -23714,14 +23769,15 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     try{
         if(audioV89)return verifyMusicDevice89(rootV89);
         auto renderV89=std::make_unique<Renderer>();
-        const bool dockProbeV95=dockRingV94||dockRingV95||dockRingV96;
+        const bool dockProbeV95=dockRingV94||dockRingV95||dockRingV96||dockRingV98;
         renderV89->init(nullptr,dockProbeV95?1280u:1366u,dockProbeV95?720u:768u);
         auto hostV89=std::make_unique<Desktop>(*renderV89,nullptr,dockProbeV95);
         if(dockProbeV95)return hostV89->verifyDockRing94(rootV89,copyV89);
-        if(shieldV94||shieldV95||shieldV96)return hostV89->verifyShieldV94(rootV89,std::wstring_view(argvV89[3])==L"far");
-        if(timingV95||timingV97){
+        if(shieldV94||shieldV95||shieldV96||shieldV98)return hostV89->verifyShieldV94(rootV89,std::wstring_view(argvV89[3])==L"far");
+        if(timingV95||timingV97||timingV98){
             const int result97=hostV89->verifyStabilityV95(rootV89,copyV89);
-            if(timingV97&&!result97)renderV89->compareLanding97(rootV89/L"proof");
+            if((timingV97||timingV98)&&!result97)renderV89->compareLanding97(rootV89/L"proof");
+            if(timingV98&&!result97)renderV89->writeMapCosts98(rootV89/L"proof");
             return result97;
         }
         if(timingV92||timingV93||timingV94)return hostV89->verifyStabilityV92(rootV89,copyV89);

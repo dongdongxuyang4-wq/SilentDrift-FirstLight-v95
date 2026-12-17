@@ -156,12 +156,71 @@ public:
         if(submitted){lastEffect=sample;playing89=&clip;reserve89->clear();}
         return submitted;
     }
-    bool playFootstep(FootSurface surface,unsigned contact){
+    // The desktop submits contact edges to the native PCM lane. The
+    // synchronous port remains the exact path for A08 and injected ports.
+    void postFootstep98(FootSurface surface,unsigned contact){
+        if(!audible())return;
+        if(focusTape.observe||step89||effects89!=&WavePort89::native()){
+            (void)playFootstep(surface,contact);return;
+        }
+        if(!steps98.joinable()){
+            try{
+                const int gain98=volumePercent;
+                steps98=std::jthread([this,gain98](std::stop_token stop98){
+                    // Only this owner touches the PCM storage and WAVEHDR.
+                    // Its destructor retains buffers if a driver rejects reset.
+                    SoundDeck output98(*effects89);
+                    output98.setVolume(gain98);
+                    for(;;){
+                        Contact98 cmd98{};
+                        {
+                            std::unique_lock lock98(stepLock98);
+                            stepSignal98.wait(lock98,[&]{return stop98.stop_requested()||pending98.ready;});
+                            if(stop98.stop_requested())break;
+                            cmd98=pending98;pending98.ready=false;
+                        }
+                        if(effects89->nowMs()-cmd98.when>130u)continue;
+                        bool needsEffect98=false;
+                        try{
+                            (void)output98.playFootstep(cmd98.surface,cmd98.contact,&needsEffect98);
+                        }catch(...){needsEffect98=true;}
+                        if(needsEffect98){
+                            std::lock_guard lock98(stepLock98);
+                            deferred98=cmd98;
+                        }
+                    }
+                });
+            }catch(const std::system_error&){
+                (void)playFootstep(surface,contact);return;
+            }
+        }
+        {
+            std::lock_guard lock98(stepLock98);
+            // A stalled device must not create a train of overdue sounds.
+            pending98={surface,contact,effects89->nowMs(),true};
+        }
+        stepSignal98.notify_one();
+    }
+    void drainFallback98(){
+        if(!steps98.joinable())return;
+        Contact98 cmd98{};
+        {
+            std::lock_guard lock98(stepLock98);
+            cmd98=deferred98;deferred98.ready=false;
+        }
+        if(cmd98.ready&&audible()&&effects89->nowMs()-cmd98.when<=130u)
+            (void)play(footstepSound(cmd98.surface,cmd98.contact),true);
+    }
+    bool playFootstep(FootSurface surface,unsigned contact,bool* routeEffect98=nullptr){
         if(!audible())return false;
         const Sample sample=footstepSound(surface,contact);
         if(focusTape.observe){++focusTape.steps;return true;}
         const auto now89=effects89->nowMs();
-        if(now89<nextStep89){play(sample,true);return false;}
+        const auto fallback98=[&](){
+            if(routeEffect98)*routeEffect98=true;
+            else (void)play(sample,true);
+        };
+        if(now89<nextStep89){fallback98();return false;}
         if(!step89)step89=std::make_unique<StepOutput89>();
         auto& stream89=*step89;
         if(stream89.retiring&&!releaseStep89()){nextStep89=now89+2000u;return false;}
@@ -169,7 +228,7 @@ public:
             WAVEFORMATEX format{WAVE_FORMAT_PCM,1,EffectRate,EffectRate*2,2,16,0};
             HWAVEOUT opened89=nullptr;
             if(effects89->call(StepOp89::Open,opened89,nullptr,&format)!=MMSYSERR_NOERROR){
-                nextStep89=now89+2000u;play(sample,true);return false;
+                nextStep89=now89+2000u;fallback98();return false;
             }
             stream89.device=opened89;
         }
@@ -206,6 +265,15 @@ public:
         }
     }
     void stop(){
+        if(steps98.joinable()){
+            {
+                std::lock_guard lock98(stepLock98);
+                steps98.request_stop();
+            }
+            stepSignal98.notify_one();
+            steps98.join();
+            pending98={};deferred98={};
+        }
         if(focusTape.observe){++focusTape.stops;return;}
         stopEffect(lastEffect);
         if(step89&&!releaseStep89())nextStep89=effects89->nowMs()+2000u;
@@ -224,6 +292,16 @@ private:
             playing89=reserve89.get();
         }
     }
+    struct Contact98{
+        FootSurface surface{};
+        unsigned contact=0;
+        ULONGLONG when=0;
+        bool ready=false;
+    };
+    std::mutex stepLock98;
+    std::condition_variable stepSignal98;
+    Contact98 pending98{},deferred98{};
+    std::jthread steps98;
     using StepOp89=WavePort89::Op;
     struct StepOutput89{
         HWAVEOUT device=nullptr;
