@@ -884,6 +884,7 @@ struct Talk{
     std::wstring title,body,first,second;
     std::function<void()> accept,alternate;
     Fold128 fold128=Fold128::None;
+    int archiveLeaves132=0; // ephemeral reading surface; never stored in Save
 };
 inline bool bit(uint32_t value,int n){return (value&(1u<<n))!=0;}
 inline bool validArchiveFilm(const Save& data){
@@ -1496,6 +1497,20 @@ public:
         if(s.chapter!=4||!(s.finalArc&ArchiveConsent)||(!preview&&saveFailed))return false;
         return (page==Fold128::West&&!(s.finalArc&ArchiveWest))||
                (page==Fold128::East&&!(s.finalArc&ArchiveEast));
+    }
+    void readFacingLeaves132(int focus){
+        if(s.chapter!=4||(s.finalRecords&3u)!=3u||(!preview&&saveFailed))return;
+        if(focus==0){
+            popup(L"两扇窗之间",L"一张纸上记着雨，另一张纸上留着一截没写完的句子。两页的折痕在装订线下相接。",
+                L"细看抄报纸",[this]{readFacingLeaves132(1);},L"细看未寄的信",[this]{readFacingLeaves132(2);});
+        }else if(focus==1){
+            popup(L"气象抄报纸",L"笔尖沿雨线向下走。纸卷最后一格没有抄进副本，只有一滴慢慢化开的水。",
+                L"把原页各自放回",{},L"翻到信笺",[this]{readFacingLeaves132(2);});
+        }else{
+            popup(L"没有寄出的信",L"「请把我的钥匙拿走。」末笔勾起，刮破了纸。封口没有拆过，那行字却一直向着窗。",
+                L"把原页各自放回",{},L"翻回抄报纸",[this]{readFacingLeaves132(1);});
+        }
+        talk.archiveLeaves132=focus+1;
     }
     void archiveFold128(Fold128 page=Fold128::View){
         if(s.chapter!=4||!(s.finalArc&ArchiveConsent))return;
@@ -3125,8 +3140,7 @@ public:
                 else popup(p.title,std::wstring(p.lines)+L"\n另一页的折痕，正好能和这里接起来。",
                     L"合上航志",{},L"把两页并读",[this]{
                         if((s.finalRecords&3u)!=3u||(!preview&&saveFailed))return;
-                        popup(L"两扇窗之间",L"左页先落下一滴雨。右页那句「请把我的钥匙拿走」，到这里断了墨。\n"
-                            L"把两页分开，雨还在下。信还是没有寄出去。",L"把原页各自放回");
+                        readFacingLeaves132(0);
                     });
             }else popup(p.title,p.lines,L"写入航志",[this,entry]{s.finalRecords|=1u<<entry->index;remember();});
             break;
