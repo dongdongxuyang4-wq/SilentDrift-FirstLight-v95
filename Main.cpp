@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -22618,61 +22618,107 @@ private:
         constexpr int cells=36;
         const float sample=2*radius/cells;
         if(aboard||onGangway){
-            // Sample the real deck tests at the grid vertices, then join the
-            // walkable triangles in one antialiased map fill.
-            using Face=std::array<D2D1_POINT_2F,4>;
-            std::array<std::array<bool,cells+1>,cells+1> walk{};
-            std::array<std::array<bool,cells+1>,cells+1> link{};
-            for(int iy=0;iy<=cells;iy++)for(int ix=0;ix<=cells;ix++){
-                const auto p=chart.position(ix*sample-radius,iy*sample-radius);
-                if(aboard){
-                    const bool ramp=validShipDeckPosition(ShipDeck::Ramp,p.x,p.z);
-                    link[iy][ix]=ramp&&(g.s.shipDeck!=ShipDeck::Lower||p.z<ShipRamp.aft+2.f);
-                    walk[iy][ix]=link[iy][ix]||(g.s.shipDeck==ShipDeck::Lower
-                        ? g.walk(p.x,p.z)&&!lowerShipRampBlocked(p.x,p.z)
-                        : validShipDeckPosition(ShipDeck::Lookout,p.x,p.z));
-                }else{
-                    link[iy][ix]=gangwayContains(p.x,p.z);
-                    walk[iy][ix]=link[iy][ix]||
-                        (p.z<GangwayHatchZ&&hull(p.x,p.z-FlightWorldOrigin.z))||
-                        (p.z>=GangwayShoreZ&&g.walk(p.x,p.z));
-                }
-            }
-            const auto build=[&](const auto& vertices){
-                std::vector<Face> mesh;mesh.reserve(cells*cells*2);
-                const auto add=[&](const std::array<D2D1_POINT_2F,3>& corners,
-                                   const std::array<bool,3>& solid){
-                    Face poly{};unsigned points=0;
-                    for(unsigned i=0;i<3;i++){
-                        const unsigned next=(i+1)%3;
-                        if(solid[i])poly[points++]=corners[i];
-                        if(solid[i]!=solid[next])poly[points++]=D2D1::Point2F(
-                            (corners[i].x+corners[next].x)*.5f,
-                            (corners[i].y+corners[next].y)*.5f);
+            // Only reuse a floor when camera, viewport, deck and every
+            // passage restriction match. Labels, targets, route and player
+            // marker remain live and are never part of the cached floor.
+            const Renderer::ChartView114 key114{
+                {x,y,side,g.s.at.x,g.s.at.z,g.facing},
+                {static_cast<int>(g.s.chapter),static_cast<int>(g.s.shipDeck),int(hatchOpen),int(onGangway),
+                 int(g.aboardRecall()),int(bit(g.s.crew,0)),int(bool(g.s.reactor)),int(g.s.dispatchChoice!=0)}};
+            if(!r.chartAvailable114(key114)){
+                // Sample the real deck tests at the grid vertices, then join the
+                // walkable triangles in one antialiased map fill.
+                using Face=std::array<D2D1_POINT_2F,4>;
+                std::array<std::array<bool,cells+1>,cells+1> walk{};
+                std::array<std::array<bool,cells+1>,cells+1> link{};
+                for(int iy=0;iy<=cells;iy++)for(int ix=0;ix<=cells;ix++){
+                    const auto p=chart.position(ix*sample-radius,iy*sample-radius);
+                    if(aboard){
+                        const bool ramp=validShipDeckPosition(ShipDeck::Ramp,p.x,p.z);
+                        link[iy][ix]=ramp&&(g.s.shipDeck!=ShipDeck::Lower||p.z<ShipRamp.aft+2.f);
+                        walk[iy][ix]=link[iy][ix]||(g.s.shipDeck==ShipDeck::Lower
+                            ? g.walk(p.x,p.z)&&!lowerShipRampBlocked(p.x,p.z)
+                            : validShipDeckPosition(ShipDeck::Lookout,p.x,p.z));
+                    }else{
+                        link[iy][ix]=gangwayContains(p.x,p.z);
+                        walk[iy][ix]=link[iy][ix]||
+                            (p.z<GangwayHatchZ&&hull(p.x,p.z-FlightWorldOrigin.z))||
+                            (p.z>=GangwayShoreZ&&g.walk(p.x,p.z));
                     }
-                    if(points<3)return;
-                    if(points==3)poly[3]=poly[2];
-                    mesh.push_back(poly);
-                };
-                const float tile=side/cells;
-                for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
-                    const float px=x+ix*tile,py=y+iy*tile;
-                    const auto a=D2D1::Point2F(px,py),b=D2D1::Point2F(px+tile,py),
-                               c=D2D1::Point2F(px+tile,py+tile),d=D2D1::Point2F(px,py+tile);
-                    add({a,b,c},{vertices[iy][ix],vertices[iy][ix+1],vertices[iy+1][ix+1]});
-                    add({a,c,d},{vertices[iy][ix],vertices[iy+1][ix+1],vertices[iy+1][ix]});
                 }
-                return mesh;
-            };
-            r.chartFill(build(walk),floorTint);
-            r.chartFill(build(link),rgb(65,126,115));
+                const auto build=[&](const auto& vertices){
+                    std::vector<Face> mesh;mesh.reserve(cells*cells*2);
+                    const auto add=[&](const std::array<D2D1_POINT_2F,3>& corners,
+                                       const std::array<bool,3>& solid){
+                        Face poly{};unsigned points=0;
+                        for(unsigned i=0;i<3;i++){
+                            const unsigned next=(i+1)%3;
+                            if(solid[i])poly[points++]=corners[i];
+                            if(solid[i]!=solid[next])poly[points++]=D2D1::Point2F(
+                                (corners[i].x+corners[next].x)*.5f,
+                                (corners[i].y+corners[next].y)*.5f);
+                        }
+                        if(points<3)return;
+                        if(points==3)poly[3]=poly[2];
+                        mesh.push_back(poly);
+                    };
+                    const float tile=side/cells;
+                    for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
+                        const float px=x+ix*tile,py=y+iy*tile;
+                        const auto solid114=[&](int cell114){return vertices[iy][cell114]&&vertices[iy+1][cell114];};
+                        if(solid114(ix)&&solid114(ix+1)){
+                            // Only coalesce full interior cells. Every mixed
+                            // shoreline triangle retains its original edge rule.
+                            while(ix+1<cells&&solid114(ix+2))++ix;
+                            const float end114=x+static_cast<float>(ix+1)*tile;
+                            mesh.push_back(Face{D2D1::Point2F(px,py),D2D1::Point2F(end114,py),
+                                D2D1::Point2F(end114,py+tile),D2D1::Point2F(px,py+tile)});
+                            continue;
+                        }
+                        const auto a=D2D1::Point2F(px,py),b=D2D1::Point2F(px+tile,py),
+                                   c=D2D1::Point2F(px+tile,py+tile),d=D2D1::Point2F(px,py+tile);
+                        add({a,b,c},{vertices[iy][ix],vertices[iy][ix+1],vertices[iy+1][ix+1]});
+                        add({a,c,d},{vertices[iy][ix],vertices[iy+1][ix+1],vertices[iy+1][ix]});
+                    }
+                    return mesh;
+                };
+                Renderer::DeckGraph114 next114;
+                next114.stamp114=key114;
+                next114.deck114=r.prepareChart114(build(walk));
+                next114.lane114=r.prepareChart114(build(link));
+                if(onGangway||g.s.shipDeck==ShipDeck::Ramp){
+                    // Measure the curved walking lane rather than the flat
+                    // chart or a straight chord between endpoints.
+                    const float aft114=onGangway?GangwayHatchZ:ShipRamp.aft;
+                    const float fore114=onGangway?GangwayShoreZ:ShipRamp.fore;
+                    const float lift114=onGangway?surface(g.s.at.x,GangwayShoreZ)-FlightWorldOrigin.y:ShipLookoutHeight;
+                    const float u114=sat((g.s.at.z-aft114)/(fore114-aft114));
+                    const auto remaining114=[&](float limit114){
+                        constexpr int cuts114=24;
+                        const float dz114=(limit114-u114)*(fore114-aft114)/float(cuts114);
+                        float sum114=0.f,previous114=smooth(u114);
+                        for(int k114=1;k114<=cuts114;++k114){
+                            const float now114=smooth(mix(u114,limit114,float(k114)/float(cuts114)));
+                            const float dy114=(now114-previous114)*lift114;
+                            sum114+=std::sqrt(dz114*dz114+dy114*dy114);
+                            previous114=now114;
+                        }
+                        return static_cast<int>(std::lround(sum114*10.f));
+                    };
+                    next114.back114=remaining114(0.f);
+                    next114.fore114=remaining114(1.f);
+                }
+                r.publishDeckGraph114(std::move(next114));
+            }
+            r.drawDeckGraph114(floorTint,rgb(65,126,115));
         }else{
             // Terrain is frozen while reading. The live route, labels and all
             // controls draw below, independently of this single CPU tile.
             static_assert(cells==36);
             auto& tile106=localRelief106;
             auto& planes98=tile106.tones106;auto& solids98=tile106.walk106;
-            if(!tile106.matches106(g.s,g.facing)){
+            const bool resampled114=!tile106.matches106(g.s,g.facing);
+            if(resampled114){
                 tile106.chapter106=0;
                 for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
                     const auto p=chart.position((ix+.5f)*sample-radius,(iy+.5f)*sample-radius);
@@ -22687,7 +22733,7 @@ private:
                 tile106.archive106=(g.s.finalArc&ArchiveMasts)==ArchiveMasts;
                 tile106.chapter106=g.s.chapter;
             }
-            if(!r.paintNearby98(planes98,x,y,side)){
+            if(!r.paintNearby98(planes98,x,y,side,resampled114)){
                 const float tile=side/cells;
                 for(int iy=0;iy<cells;iy++)for(int ix=0;ix<cells;ix++){
                     const int cell98=iy*cells+ix;
@@ -23023,7 +23069,16 @@ private:
         const bool sea104=g.s.chapter==2&&hatchOpen&&!onGangway&&horizontal(g.s.at,V{0,0,GangwayShoreZ})<18.f;
         if((aboard||onGangway||sea104)&&!g.aboardRecall())
             deckProfile104(column,top+ui(451),hatchOpen,onGangway,sea104);
-        text(L"角色面向朝上   ·   半径 "+std::to_wstring(int(radius))+L" m",
+        if(onGangway||(aboard&&g.s.shipDeck==ShipDeck::Ramp)){
+            const auto metres114=[](int n114){
+                return std::to_wstring(n114/10)+L"."+std::to_wstring(n114%10)+L" m";
+            };
+            const std::wstring aft114=onGangway?L"舰门 ":L"下层 ";
+            const std::wstring fore114=onGangway?L"盐滩 ":L"瞭望台 ";
+            const std::wstring slope114=L"面朝上 · 沿坡  "+aft114+metres114(r.deckGraph114.back114)+
+                L"   /   "+fore114+metres114(r.deckGraph114.fore114);
+            text(slope114,x,top+ui(519),side,ui(24),14,light,true,true);
+        }else text(L"角色面向朝上   ·   半径 "+std::to_wstring(int(radius))+L" m",
             x,top+ui(519),side,ui(24),13,light);
         if(waypoint||(flLead&&flOnDeck()))button(L"清除指引",column,top+ui(513),ui(135),ui(33),[this]{
             if(!waypoint||waypoint==&flightStops()[9])flLead=false;
@@ -24644,14 +24699,14 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v113"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v114"||
         actionV84==L"--verify-bluff-walk-v93"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v113";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v114";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
@@ -24668,7 +24723,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -24900,18 +24955,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v113"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v114"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v113"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v113"||
-           actionV89==L"--verify-stability-v113";
+           actionV89==L"--verify-shield-v114"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v114"||
+           actionV89==L"--verify-stability-v114";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v113";
+    const bool audioV89=actionV89==L"--verify-music-device-v114";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -24924,11 +24979,11 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v113";
+    const bool shieldV98=actionV89==L"--verify-shield-v114";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v113";
-    const bool timingV98=actionV89==L"--verify-stability-v113";
-    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v113-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v114";
+    const bool timingV98=actionV89==L"--verify-stability-v114";
+    const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v114-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
         timingV93?L"v93-error.txt":timingV92?L"v92-error.txt":timingV91?L"v91-error.txt":L"v89-error.txt";
@@ -24936,22 +24991,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -25308,11 +25363,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v113";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v114";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v113/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v114/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}

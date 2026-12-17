@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v113";
+        base/=L"SilentDrift-FirstLight-v114";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v113\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v114\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v113\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v114\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2612,7 +2612,9 @@ class Renderer {
         bool heading=false;
     };
     unsigned long long crownUses100=0,crownBuilds100=0;
-    std::array<CachedTextLayout,24> cachedTextLayouts;
+    // Six route rows alone need up to eighteen independent clips.
+    // Give the map, legends and settings room without an unbounded cache.
+    std::array<CachedTextLayout,64> cachedTextLayouts;
     size_t nextTextLayout=0;
     std::array<ComPtr<ID2D1Bitmap>,2> saltRelief;
     // Two scale-independent contour pens for each geographic extent.
@@ -5570,6 +5572,7 @@ class Renderer {
         for(auto& map:saltRelief)map.Reset();
         for(auto& pair106:contours106)for(auto& contour106:pair106)contour106.Reset();
         deferContours106.fill(false);
+        deckGraph114={};
         nearby98.Reset();reliefDeferred98=false;reliefPrepared98=false;
     }
     IDWriteTextFormat* font(float size,bool bold,bool heading=false){
@@ -7029,7 +7032,13 @@ public:
     }
     // Copy only when the actual pixels differ. A device reset invalidates the
     // texture, irrespective of whether the CPU copy still happens to match.
-    bool paintNearby98(const std::array<V,36*36>& grid98,float x,float y,float side){
+    bool paintNearby98(const std::array<V,36*36>& grid98,float x,float y,float side,bool resampled114=true){
+        if(nearby98&&!resampled114){
+            overlay->DrawBitmap(nearby98.Get(),D2D1::RectF(x,y,x+side,y+side),
+                1.f,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+            ++nearbyDraws98;
+            return true;
+        }
         std::array<BYTE,36*36*4> pixels98{};
         const auto byte98=[](float f){return static_cast<BYTE>(std::lround(255.f*sat(f)));};
         for(size_t i=0;i<grid98.size();++i){
@@ -7302,8 +7311,26 @@ public:
         if(result.empty())result.emplace_back();
         return result;
     }
-    void chartFill(const std::vector<std::array<D2D1_POINT_2F,4>>& faces,V color){
-        if(faces.empty())return;
+    struct ChartView114{
+        std::array<float,6> view114;
+        std::array<int,8> passage114;
+        bool operator==(const ChartView114&) const=default;
+    };
+    struct DeckGraph114{
+        ChartView114 stamp114{};
+        ComPtr<ID2D1Factory> owner114;
+        ComPtr<ID2D1PathGeometry> deck114,lane114;
+        int back114=0,fore114=0;
+    } deckGraph114;
+    void publishDeckGraph114(DeckGraph114&& graph114){
+        graph114.owner114=d2d;
+        deckGraph114=std::move(graph114);
+    }
+    bool chartAvailable114(const ChartView114& view114)const{
+        return deckGraph114.owner114&&deckGraph114.owner114.Get()==d2d.Get()&&deckGraph114.stamp114==view114;
+    }
+    ComPtr<ID2D1PathGeometry> prepareChart114(const std::vector<std::array<D2D1_POINT_2F,4>>& faces){
+        if(faces.empty())return {};
         ComPtr<ID2D1PathGeometry> shape;
         ComPtr<ID2D1GeometrySink> pen;
         must(d2d->CreatePathGeometry(&shape),"Chart geometry");
@@ -7315,8 +7342,16 @@ public:
             pen->EndFigure(D2D1_FIGURE_END_CLOSED);
         }
         must(pen->Close(),"Chart outline");
-        brush->SetColor(D2D1::ColorF(color.x,color.y,color.z,1));
-        overlay->FillGeometry(shape.Get(),brush.Get());
+        return shape;
+    }
+    void drawDeckGraph114(V floor114,V link114){
+        const auto fill114=[&](ID2D1PathGeometry* path114,V color114){
+            if(!path114)return;
+            brush->SetColor(D2D1::ColorF(color114.x,color114.y,color114.z,1.f));
+            overlay->FillGeometry(path114,brush.Get());
+        };
+        fill114(deckGraph114.deck114.Get(),floor114);
+        fill114(deckGraph114.lane114.Get(),link114);
     }
     void line(float x,float y,float toX,float toY,V color,float alpha=1,float thickness=1){
         brush->SetColor(D2D1::ColorF(color.x,color.y,color.z,alpha));overlay->DrawLine(D2D1::Point2F(x,y),D2D1::Point2F(toX,toY),brush.Get(),thickness);
