@@ -291,7 +291,7 @@ inline constexpr ArchiveDecoration archiveDecorations[]={
 };
 inline void drawArchiveProp(Renderer& r,const ArchiveDecoration& prop,float x,float y,float size,float){
     const V anchor121{prop.x,archiveCastGround(prop.x,prop.z),prop.z};
-    r.archiveObject121(prop.cell,anchor121,x,y,size,prop.height,prop.x>0);
+    r.archiveObject121(prop.cell,anchor121,x,y,size,prop.height,prop.x>0,true);
 }
 inline void renderFinishArena(Renderer& r,const Game& game,const ArchiveFinish& beat,float time){
     const V axis=finishAxis(beat),side{axis.z,0,-axis.x};
@@ -2260,7 +2260,13 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
         });
     }else if(g.s.chapter==4){
         for(const auto& prop:archiveDecorations){
-            append({prop.x,archiveCastGround(prop.x,prop.z),prop.z},[&,item=&prop](float x,float y,float pix){
+            // Keep one garden at the landing and a second resting place up
+            // north. The playable witnesses have their own architecture.
+            if(prop.cell==0||prop.cell==3||(prop.cell==1&&prop.z>0.f&&prop.z<64.f))continue;
+            if(prop.cell==2&&prop.z> -10.f&&prop.z<5.f)continue;
+            const V furnishing131{prop.x,archiveCastGround(prop.x,prop.z),prop.z};
+            if(horizontal(g.s.at,furnishing131)>26.f||r.groundOccludes(furnishing131,prop.height*.5f))continue;
+            append(furnishing131,[&,item=&prop](float x,float y,float pix){
                 drawArchiveProp(r,*item,x,y,pix*item->height,clock);
             });
         }
@@ -2509,10 +2515,41 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             else if(item->kind==Kind::WitnessHall||item->kind==Kind::WitnessSource){
                 const bool hall=item->kind==Kind::WitnessHall;
                 const float tall=pix*(hall?5.6f:3.95f),head=y-tall*.58f;
-                r.ellipse(x,y,tall*.39f,tall*.071f,rgb(27,28,58),.52f);
-                r.sprite(Picture::ArchiveProps,hall?0:3,x,y,tall,item->x>0);
+                r.archiveObject121(hall?0:3,at,x,y,tall,hall?5.6f:3.95f,item->x>0);
                 r.ellipse(x,head,pix*.55f,pix*.42f,item->color,.28f);
                 if(hall)person2D(r,x+pix*2.15f,y+pix*.07f,pix,2,clock,0,0,false,false,false,false);
+            }
+            else if(g.s.chapter==4&&item->kind==Kind::ArchiveWitness){
+                // The interactive mark remains exactly on the original floor.
+                // Rain sits on the outboard glass, never on a screen-space card.
+                const bool post131=item->index!=0;
+                const bool filed131=g.visited(*item)&&(g.preview||!g.saveFailed);
+                const float range131=horizontal(g.s.at,at);
+                if(range131>24.f)return;
+                const float falloff131=1.f-smooth((range131-13.f)/11.f);
+                if(!post131){
+                    const float paneX131=-archiveWidth(at.z)-.40f;
+                    for(int drop131=0;drop131<13;++drop131){
+                        const float flow131=clock*(.29f+.09f*float(drop131%4))+.3849f*float(drop131);
+                        const float age131=flow131-std::floor(flow131);
+                        const float z131=at.z-1.24f+.117f*float(drop131);
+                        const float y131=at.y+2.21f-1.19f*age131;
+                        float ax131,ay131,bx131,by131;
+                        const V bead131{paneX131,y131,z131};
+                        if(r.project(bead131,ax131,ay131)&&r.project(bead131+V{0,.08f,.011f},bx131,by131))
+                            r.line(ax131,ay131,bx131,by131,rgb(191,235,247),falloff131*.64f*
+                                smooth(age131*8.f)*smooth((1.f-age131)*5.f),std::clamp(pix*.016f,.75f,1.45f));
+                    }
+                }
+                const float sealX131=post131?archiveWidth(at.z)+1.075f:-archiveWidth(at.z)-.39f;
+                const V seal131{sealX131,at.y+(post131?.52f:1.4f),at.z+(post131?0.f:.72f)};
+                float u131,v131,p131;
+                if(canvasPoint(r,seal131,u131,v131,p131)){
+                    const float badge131=std::clamp(p131*.095f,1.2f,8.f);
+                    r.circle(u131,v131,badge131,post131?rgb(255,205,118):rgb(152,231,234),
+                        falloff131*(filed131?.98f:.64f),filed131);
+                }
+                return;
             }
             else if(g.s.chapter==4&&item->kind==Kind::ArchiveMast&&r.drewArchiveMasts()){
                 // The physical hoist, lamp and socket write depth together with

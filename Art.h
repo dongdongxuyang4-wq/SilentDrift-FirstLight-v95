@@ -1886,6 +1886,176 @@ inline void appendArchiveReceiver127(Mesh& m){
         }
     }
 }
+// A last collection window on the seaward side of the path. The fixed
+// porch stands beyond the walking boundary. An inset brass rail, not a
+// second invisible counter, joins it to the existing interaction point.
+inline void appendLastPost131(Mesh& m){
+    const auto& mail131=archiveStops()[6];
+    const float base131=archiveCastGround(mail131.x,mail131.z),z131=mail131.z;
+    const float x131=archiveWidth(z131)+1.33f;
+    const ArchiveGallery121::Masonry post131{m};
+    const V iron131=rgb(50,52,74),slate131=rgb(71,71,91),red131=rgb(135,60,51),
+        tile131=rgb(175,89,61),trim131=rgb(196,147,83),ivory131=rgb(231,198,148),
+        dim131=rgb(75,62,66),sun131=rgb(255,179,91),glass131=rgb(121,89,77);
+    const auto box131=[&](float a131,float b131,float y0131,float y1131,
+                          float back131,float face131,V tint131,float mat131=115.f){
+        post131.box(x131+a131,x131+b131,base131+y0131,base131+y1131,z131+back131,z131+face131,tint131,mat131);
+    };
+    // Two pilings and a landing, with the old waterline still visible.
+    for(float shore131:{-2.12f,2.12f}){
+        box131(-.63f,1.92f,WATER-base131-1.f,-.44f,shore131-.30f,shore131+.30f,iron131);
+        box131(-.75f,2.04f,WATER-base131+.10f,WATER-base131+.55f,shore131-.39f,shore131+.39f,slate131);
+        box131(-.77f,2.06f,-1.33f,-1.17f,shore131-.4f,shore131+.4f,trim131);
+    }
+    box131(-1.04f,2.49f,-.76f,-.10f,-2.75f,2.75f,slate131);
+    box131(-1.08f,2.54f,-.22f,-.12f,-2.83f,2.83f,trim131);
+    box131(-.08f,2.17f,-.10f,3.07f,-2.35f,2.35f,red131);
+    box131(-.14f,-.07f,.97f,2.81f,-2.04f,2.04f,dim131);
+    box131(-.44f,.10f,.91f,1.07f,-2.41f,2.41f,trim131);
+    box131(-.41f,.11f,.81f,.93f,-2.39f,2.39f,iron131);
+    // Empty letter slot below a wall of irregularly lit pigeonholes.
+    for(int row131=0;row131<3;++row131)for(int col131=0;col131<7;++col131){
+        const float slot131=-1.92f+.56f*float(col131);
+        const float lip131=1.28f+.48f*float(row131);
+        const bool late131=(row131==1&&(col131==0||col131==4))||(row131==2&&col131==6);
+        box131(-.19f,-.145f,lip131,lip131+.403f,slot131,slot131+.489f,
+               late131?sun131:glass131,late131?2.f:115.f);
+        if((row131+col131)%3!=1){
+            box131(-.22f,-.19f,lip131+.02f,lip131+.19f,slot131+.054f,slot131+.42f,
+                row131==1?trim131:ivory131);
+            box131(-.243f,-.216f,lip131+.072f,lip131+.136f,slot131+.175f,slot131+.287f,red131);
+        }
+    }
+    box131(-.21f,-.07f,.32f,.70f,-.89f,.89f,trim131);
+    box131(-.24f,-.20f,.42f,.59f,-.80f,.80f,iron131);
+    for(float postZ131:{-2.28f,2.28f}){
+        box131(-.31f,.09f,-.11f,3.01f,postZ131-.125f,postZ131+.125f,iron131);
+        for(float band131:{.02f,.74f,2.62f,2.9f})
+            box131(-.37f,.16f,band131,band131+.083f,postZ131-.16f,postZ131+.16f,trim131);
+        box131(-.49f,-.30f,1.68f,2.32f,postZ131-.087f,postZ131+.087f,sun131,2.f);
+    }
+    for(int leaf131=0;leaf131<15;++leaf131){
+        const float e131=-2.85f+.38f*float(leaf131);
+        const float up131=3.06f+.045f*float(std::max(0,std::abs(leaf131-7)-3));
+        const V a131{x131-1.12f,base131+up131,z131+e131},b131=a131+V{0,0,.394f};
+        const V ridge131{1.91f,.90f,0};
+        m.quad(a131,b131,b131+ridge131,a131+ridge131,leaf131%3?red131:tile131,115.f);
+        m.quad(a131+ridge131,b131+ridge131,b131+V{3.70f,0,0},a131+V{3.70f,0,0},red131,115.f);
+        box131(-1.13f,-1.02f,up131-.15f,up131+.02f,e131,e131+.40f,trim131);
+        box131(.70f,.92f,up131+.81f,up131+.97f,e131,e131+.40f,iron131);
+    }
+    // A pair of flush guide strips and a folded-envelope tessellation.
+    const auto at131=[&](float x0131,float z0131,float rise131){
+        const float u131=mail131.x+x0131,v131=z131+z0131;
+        return V{u131,archiveCastGround(u131,v131)+rise131,v131};
+    };
+    for(int step131=0;step131<12;++step131){
+        const float a131=.74f+step131*.47f,b131=a131+.445f;
+        for(float rail131:{-.137f,.137f})
+            m.quad(at131(a131,rail131,.048f),at131(a131,rail131+.061f,.048f),
+                at131(b131,rail131+.061f,.048f),at131(b131,rail131,.048f),step131%3?trim131:red131);
+    }
+    const V a131=at131(-.56f,-.37f,.058f),b131=at131(-.56f,.37f,.058f),
+            c131=at131(.56f,.37f,.058f),d131=at131(.56f,-.37f,.058f),point131=at131(0,-.13f,.06f);
+    m.tri(a131,b131,point131,trim131);m.tri(b131,c131,point131,ivory131);
+    m.tri(c131,d131,point131,trim131);m.tri(d131,a131,point131,tile131);
+}
+// The tide-weather reader projects from the cliff, leaving the original
+// reading spot open. The frost-glazed slit faces the player, not the sea.
+inline void appendWeather131(Mesh& m){
+    const auto& stop131=archiveStops()[5];
+    const float rim131=archiveWidth(stop131.z),soil131=archiveCastGround(stop131.x,stop131.z);
+    const float face131=-rim131-.38f;
+    struct WeatherJoinery131 {
+        Mesh& mesh131;
+        void beam(V a131,V b131,float width131,float depth131,V color131)const{
+            const V axis131=unit(b131-a131);
+            const V aSide131=std::abs(axis131.y)>.999f?V{1,0,0}:unit(cross({0,1,0},axis131));
+            const V side131=aSide131*width131,other131=cross(axis131,aSide131)*depth131;
+            const V crossSection131[]={V{}-side131-other131,side131-other131,side131+other131,other131-side131};
+            for(int j131=0;j131<4;++j131){
+                const V p131=crossSection131[j131],q131=crossSection131[(j131+1)%4];
+                mesh131.quad(a131+p131,a131+q131,b131+q131,b131+p131,color131);
+            }
+            mesh131.quad(a131+crossSection131[3],a131+crossSection131[2],a131+crossSection131[1],a131+crossSection131[0],color131);
+            mesh131.quad(b131+crossSection131[0],b131+crossSection131[1],b131+crossSection131[2],b131+crossSection131[3],color131);
+        }
+        void block(V mid131,float w131,float h131,float d131,V color131)const{
+            beam(mid131-V{0,h131,0},mid131+V{0,h131,0},w131,d131,color131);
+        }
+    };
+    const WeatherJoinery131 metal131{m};
+    const V blue131=rgb(47,98,131),ink131=rgb(27,45,65),porcelain131=rgb(188,217,217);
+    const V nickel131=rgb(120,160,172),light131=rgb(153,219,231),slate131=rgb(73,112,137);
+    const auto q131=[&](float d131,float h131,float z131){return V{face131+d131,soil131+h131,stop131.z+z131};};
+    // Seaward supports carry a cantilevered gauge bay, not a freestanding kiosk.
+    for(float z131:{-1.52f,1.52f}){
+        const V root131=q131(-1.03f,0,z131);
+        const V bed131{root131.x,archiveCastGround(root131.x,root131.z),root131.z};
+        metal131.beam(bed131,q131(-1.03f,2.91f,z131),.175f,.145f,ink131);
+        metal131.beam(q131(-1.03f,-.87f,z131),q131(.115f,.13f,z131),.102f,.095f,nickel131);
+        metal131.block(q131(-.88f,.19f,z131),.56f,.092f,.151f,nickel131);
+    }
+    metal131.block(q131(-.51f,.18f,0),.72f,.13f,1.78f,ink131);
+    metal131.block(q131(-.66f,1.42f,0),.49f,1.11f,1.63f,blue131);
+    metal131.block(q131(-.345f,1.54f,0),.3f,.92f,1.43f,ink131);
+    metal131.block(q131(-.32f,2.57f,0),.90f,.106f,1.9f,blue131);
+    metal131.block(q131(-.28f,2.48f,0),.845f,.045f,1.825f,porcelain131);
+    metal131.block(q131(.082f,.58f,0),.128f,.056f,1.42f,nickel131);
+    // A long icy glazed band, three porcelain pressure pipes and a paper
+    // roll make the booth legible as a weather instrument from the path.
+    m.quad(q131(-.034f,.84f,-1.337f),q131(-.034f,2.32f,-1.337f),q131(-.034f,2.32f,1.337f),
+        q131(-.034f,.84f,1.337f),rgb(31,61,81));
+    for(float z131:{-1.42f,1.42f}){
+        metal131.beam(q131(.018f,.58f,z131),q131(.018f,2.48f,z131),.106f,.085f,nickel131);
+        metal131.block(q131(.025f,2.22f,z131),.113f,.052f,.108f,porcelain131);
+    }
+    for(int k131=0;k131<3;++k131){
+        const float z131=-1.03f+.38f*float(k131),mark131=.58f+.17f*float(k131);
+        metal131.beam(q131(.004f,1.02f,z131),q131(.004f,2.08f,z131),.052f,.063f,slate131);
+        metal131.beam(q131(.052f,1.09f,z131),q131(.052f,1.07f+mark131,z131),.036f,.043f,light131);
+        for(int tick131=0;tick131<6;++tick131){
+            const float h131=1.08f+.177f*float(tick131);
+            metal131.beam(q131(.062f,h131,z131+.042f),q131(.062f,h131,z131+(tick131%2?.105f:.14f)),
+                .016f,.012f,porcelain131);
+        }
+        metal131.block(q131(.034f,2.08f,z131),.071f,.039f,.073f,nickel131);
+        metal131.block(q131(.021f,1.02f,z131),.072f,.049f,.074f,porcelain131);
+    }
+    metal131.beam(q131(.026f,2.09f,.32f),q131(.026f,2.09f,1.09f),.105f,.098f,nickel131);
+    metal131.beam(q131(.029f,2.09f,.41f),q131(.029f,2.09f,1.f),.115f,.105f,porcelain131);
+    m.quad(q131(.148f,2.065f,.421f),q131(.148f,2.065f,.997f),q131(.052f,1.105f,.997f),
+        q131(.052f,1.105f,.421f),rgb(215,229,219));
+    for(int grid131=0;grid131<4;++grid131){
+        const float z131=.482f+.147f*float(grid131);
+        metal131.beam(q131(.151f,2.031f,z131),q131(.065f,1.174f,z131),.010f,.010f,nickel131);
+    }
+    float last131=1.7f;
+    for(int seg131=0;seg131<7;++seg131){
+        const float a131=.44f+.077f*float(seg131),b131=a131+.077f;
+        const float next131=1.65f+.185f*std::sin(float(seg131)*1.31f)+.019f*float(seg131);
+        metal131.beam(q131(.16f-.09f*(2.065f-last131),last131,a131),
+            q131(.16f-.09f*(2.065f-next131),next131,b131),.016f,.017f,blue131);
+        last131=next131;
+    }
+    metal131.beam(q131(-.046f,2.298f,-1.28f),q131(-.046f,2.298f,1.28f),.046f,.041f,light131);
+    // Low profile seam: it follows the rendered ground and ends short of
+    // the original interaction feet, not a fence, arrow or new hit surface.
+    const float inner131=stop131.x-.53f,outer131=-rim131+.70f;
+    for(int seg131=0;seg131<9;++seg131){
+        const float a131=mix(outer131,inner131,float(seg131)/9.f);
+        const float b131=mix(outer131,inner131,float(seg131+1)/9.f)-.022f;
+        const auto ground131=[&](float x131,float z131){return V{x131,archiveCastGround(x131,z131)+.034f,z131};};
+        for(float offset131:{-.15f,.15f}){
+            const float z131=stop131.z+.31f+offset131;
+            m.quad(ground131(a131,z131-.048f),ground131(a131,z131+.048f),
+                ground131(b131,z131+.048f),ground131(b131,z131-.048f),seg131%3==0?porcelain131:blue131);
+        }
+        if(seg131%2!=0)continue;
+        m.quad(ground131(a131+.06f,stop131.z+.12f),ground131(a131+.06f,stop131.z+.5f),
+            ground131(a131+.112f,stop131.z+.5f),ground131(a131+.112f,stop131.z+.12f),nickel131);
+    }
+}
 inline Mesh makeArchive(){
     Mesh m;
     constexpr float left=-60.f,front=-38.f,step=1.25f;
@@ -1903,6 +2073,8 @@ inline Mesh makeArchive(){
     appendSeaGallery118(m);
     appendArchiveEntry126(m);
     appendArchiveReceiver127(m);
+    appendWeather131(m);
+    appendLastPost131(m);
     appendArchiveWater126(m);
     for(float z:{-10.5f,43.f,62.f,91.f}){
         const float center=archiveTerrain(0,z);

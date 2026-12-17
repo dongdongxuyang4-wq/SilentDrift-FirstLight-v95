@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v130";
+        base/=L"SilentDrift-FirstLight-v131";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v130\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v131\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v130\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v131\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2571,6 +2571,7 @@ class Renderer {
     bool heroShadeBound=false;
     std::array<CrewFramingSample,4> crewFraming{};
     bool playerCelDrawn=false,crewCelsDrawn=false,shoreCelsDrawn=false;
+    V archiveReader131{};bool archiveDepth131=false;
     ComPtr<ID3D11RasterizerState> raster,shadowRaster;
     ComPtr<ID3D11DepthStencilState> depthOn,depthOff,depthRead;
     ComPtr<ID3D11InputLayout> layout;
@@ -6106,6 +6107,7 @@ public:
         const V origin=liftPosition?(dusk?DawnWorldOrigin:ArchiveWorldOrigin):
             ferry&&dusk?DawnWorldOrigin:outside?V{}:FlightWorldOrigin;
         const V worldPlayer=game.worldPlayerAt();
+        archiveReader131=game.s.at;archiveDepth131=game.s.chapter==4&&!title&&followCamera&&!cinemaCamera;
         const bool linked=game.flightGangwayLinked();
         const bool distantShip=game.s.chapter==2&&!linked&&game.s.shipWalkedAshore;
         const bool upperDeck=!outside&&game.s.shipDeck!=ShipDeck::Lower;
@@ -6982,13 +6984,33 @@ public:
         bool known=false;
     };
     std::array<JointPrint121,4> jointPrints121{};
-    void archiveObject121(int cell121,V anchor121,float x121,float y121,float h121,float rise121,bool flip121=false){
+    void archiveObject121(int cell121,V anchor121,float x121,float y121,float h121,float rise121,bool flip121=false,bool scenic131=false){
         if(h121<=0.f)return;
         auto& atlas121=loadPicture(Picture::ArchiveProps);
         const auto rect121=atlas121.cells.at(cell121);
         const float ch121=std::max(1.f,rect121.bottom-rect121.top);
         const float cw121=std::max(1.f,rect121.right-rect121.left),w121=h121*cw121/ch121;
         if(x121+w121*.92f<0.f||x121-w121*.92f>float(width)||y121+h121*.28f<0.f||y121-h121*1.29f>float(height))return;
+        float opacity131=1.f;
+        if(archiveDepth131){
+            const float range131=horizontal(archiveReader131,anchor121);
+            if(scenic131)opacity131=1.f-smooth((range131-13.f)/13.f);
+            else opacity131=1.f-.57f*smooth((range131-24.f)/30.f);
+            // Flat detail painted after a hardware actor has no depth test.
+            // Use the actor's current projected column, not the screen centre.
+            float tx131,ty131,bx131,by131;
+            if(playerCelDrawn&&project(archiveReader131+V{0,1.86f,0},tx131,ty131)&&
+               project(archiveReader131,bx131,by131)){
+                const float extent131=std::max(10.f,std::abs(by131-ty131));
+                const float dx131=std::abs(.5f*(tx131+bx131)-x121)-w121*.50f;
+                const float dy131=std::max(ty131-y121,(y121-h121)-by131);
+                const float covered131=(1.f-smooth((dx131-extent131*.16f)/(.18f*extent131)))*
+                    (1.f-smooth((dy131+extent131*.06f)/(.17f*extent131)));
+                const bool behind131=layerDistance(anchor121)>layerDistance(archiveReader131);
+                opacity131*=1.f-covered131*(behind131||scenic131?1.f:.83f);
+            }
+            if(opacity131<.012f)return;
+        }
         auto& print121=jointPrints121.at(cell121);
         const int count121=static_cast<int>(print121.heel.size());
         if(!print121.known&&!atlas121.pixels.empty()){
@@ -7049,17 +7071,17 @@ public:
                     const float throw121=cell121==2?.68f:cell121==1?.84f:.97f;
                     const float penX121=dx121*throw121,penY121=dy121*throw121;
                     const float slope121=std::abs(penY121)/std::max(1.f,std::hypot(penX121,penY121));
-                    const float opacity121=.018f+.064f*slope121;
+                    const float opacity121=(.018f+.064f*slope121)*opacity131;
                     line(center121,contact121,center121+penX121,contact121+penY121,shade121,opacity121,
                         std::max(1.f,radius121*2.4f));
                     line(center121,contact121,center121+penX121*.53f,contact121+penY121*.53f,
                         shade121,opacity121*1.27f,std::max(1.f,radius121*2.18f));
                 }
-                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.26f,penumbra121*1.94f);
-                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.62f,penumbra121*.75f);
+                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.26f*opacity131,penumbra121*1.94f);
+                line(center121-radius121,contact121,center121+radius121,contact121,ink121,.62f*opacity131,penumbra121*.75f);
             }
         }
-        sprite(Picture::ArchiveProps,cell121,x121,base121,h121,flip121);
+        sprite(Picture::ArchiveProps,cell121,x121,base121,h121,flip121,0.f,opacity131);
     }
     bool uprightSprite(Picture key,V foot,float halfWidth,float rise,float opacity){
         float lx,ly,rx,ry,cx,cy,tx,ty;

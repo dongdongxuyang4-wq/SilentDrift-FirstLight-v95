@@ -3116,7 +3116,20 @@ public:
                   L"纪绯羽松开手。「那年你签了字，连钥匙放在哪儿都愿意忘掉。这一次呢？」\n送进熔炉，重置权限永久消失。拆分给各站共管，紧急时仍能重置，但每次都要听完受影响者的答复。\n签下后无法更改。",
                   L"结束重置",[this]{finishArchive(1);},L"交给众站共管",[this]{finishArchive(2);});break;
         case Kind::ArchiveWitness:
-            popup(p.title,p.lines,L"写入航志",[this,entry]{s.finalRecords|=1u<<entry->index;remember();});break;
+            if(visited(p)&&(preview||!saveFailed)){
+                const bool pair131=(s.finalRecords&3u)==3u;
+                const wchar_t* where131=p.index?
+                    L"\n分信格还空着。西边气象抄报室的卷纸上，最后一格没有复写。":
+                    L"\n玻璃上的雨痕已经淡了。东边停递窗还压着一页没有寄出的信。";
+                if(!pair131)popup(p.title,std::wstring(p.lines)+where131,L"合上航志");
+                else popup(p.title,std::wstring(p.lines)+L"\n另一页的折痕，正好能和这里接起来。",
+                    L"合上航志",{},L"把两页并读",[this]{
+                        if((s.finalRecords&3u)!=3u||(!preview&&saveFailed))return;
+                        popup(L"两扇窗之间",L"左页先落下一滴雨。右页那句「请把我的钥匙拿走」，到这里断了墨。\n"
+                            L"把两页分开，雨还在下。信还是没有寄出去。",L"把原页各自放回");
+                    });
+            }else popup(p.title,p.lines,L"写入航志",[this,entry]{s.finalRecords|=1u<<entry->index;remember();});
+            break;
         case Kind::WitnessHall:
             witnessHall();break;
         case Kind::WitnessSource:
