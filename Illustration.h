@@ -1614,6 +1614,120 @@ inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,floa
         }
     }
 }
+// The standing and extended guard cels have very different widths.
+// Place each between its painted soles, not by the midpoint of its sword.
+// Only a live physical slash can switch the guard into the attack cel.
+inline void drawBridgeKeeper115(Renderer& r,const Game& g,const Enemy& foe115,
+                                float x115,float y115,float pix115,float clock115,bool full115){
+    const float height115=pix115*BodyUnitsPerMetre*BridgeProxyHeightMetres;
+    if(height115<=0.f)return;
+    const Slash* hit115=nullptr;
+    if(foe115.stun<=0.f&&foe115.charge<=0.f){
+        for(auto it115=g.slashes.rbegin();it115!=g.slashes.rend();++it115)
+            if((it115->phase==21||it115->phase==22)&&it115->life>0.f){
+                hit115=&*it115;break;
+            }
+    }
+    const bool charging115=foe115.charge>0.f&&foe115.stun<=0.f;
+    const bool thrust115=hit115?hit115->phase==22:foe115.pattern==BridgeLunge;
+    const float age115=hit115?std::max(0.f,.44f-hit115->life):1.f;
+    const float hold115=thrust115?.253f:.189f;
+    const bool reaching115=hit115&&age115<hold115;
+    const float bearing115=hit115?hit115->yaw:charging115?foe115.attackBearing:foe115.yaw;
+    const V axis115{std::sin(bearing115),0.f,std::cos(bearing115)};
+    const V spine115=foe115.at+V{0,1.53f,0};
+    float bx115,by115,ax115,ay115;
+    float side115=std::sin(bearing115-g.yaw);
+    if(r.project(spine115,bx115,by115)&&r.project(spine115+axis115,ax115,ay115)&&std::abs(ax115-bx115)>1.5f)
+        side115=std::clamp((ax115-bx115)/std::max(2.f,pix115),-1.f,1.f);
+    const bool flip115=side115<0.f;
+    const float face115=flip115?-1.f:1.f;
+    const float coil115=charging115?smooth(1.f-foe115.charge/std::max(.01f,foe115.warning)):0.f;
+    const float seize115=charging115?smooth((.20f-foe115.charge)/.16f):0.f;
+    float bend115=.009f*std::sin(clock115*1.91f),dip115=.004f*std::sin(clock115*2.52f);
+    if(foe115.stun>0.f){
+        const float recoil115=smooth(foe115.stun/.17f);
+        bend115=-.12f*recoil115;
+        dip115=.065f*recoil115;
+    }else if(charging115){
+        // A thrust compresses low, a sweep winds back high. Neither
+        // animation shortens the original late-gold defensive window.
+        bend115=thrust115?-.035f*coil115+.097f*seize115:-.149f*coil115+.051f*seize115;
+        dip115=thrust115?.107f*coil115-.039f*seize115:-.026f*coil115+.066f*seize115;
+    }else if(reaching115){
+        const float send115=smooth(age115/(thrust115?.071f:.115f));
+        const float brake115=smooth((age115-hold115*.59f)/(hold115*.41f));
+        bend115=(thrust115?mix(.014f,.104f,send115):mix(-.113f,.106f,send115))-.062f*brake115;
+        dip115=thrust115?.054f*(1.f-send115)+.035f*brake115:mix(-.051f,.041f,send115);
+    }else if(hit115){
+        const float settle115=1.f-smooth((age115-hold115)/(.44f-hold115));
+        bend115=settle115*(thrust115?.105f:.072f);
+        dip115=settle115*(thrust115?.107f:.067f);
+    }
+    const auto pose115=reaching115?Picture::BridgeStrike:Picture::BridgeGuard;
+    const float rise115=height115*(reaching115?(thrust115?.78f:.824f):1.f);
+    const float heel115=reaching115?.008f:.005f;
+    const float span115=rise115*r.bridgeCelRatio115(pose115)*(1.f+dip115*.32f);
+    const float centre115=x115+face115*span115*(reaching115?.151f:-.166f);
+    const bool live115=g.bridge.shielded();
+    const float pulse115=g.bridge.phase&&g.bridge.lamps!=BridgeLamps&&g.bridge.exposed>0.f?
+        1.f-smooth(g.bridge.exposed/.76f):0.f;
+    const V hot115=rgb(255,206,123),pale115=rgb(255,241,174),cold115=rgb(136,229,241);
+    contactShadow(r,x115,y115,height115);
+    const float socketY115=y115-1.85f*pix115;
+    if(live115)r.ellipse(x115,socketY115,pix115*1.55f,pix115*1.9f,rgb(230,155,102),.135f);
+    r.plantedCel(pose115,0,centre115,y115,rise115,flip115,heel115,bend115,dip115);
+    // Coordinates follow the same shear, scaling and mirror as the plate.
+    const auto point115=[&](float u115,float v115){
+        const float up115=rise115*(1.f-heel115-v115);
+        return D2D1::Point2F(centre115+face115*((u115-.5f)*span115+bend115*up115),
+                             y115-(1.f-dip115)*up115);
+    };
+    if(charging115||reaching115){
+        const float alpha115=charging115?.39f*coil115+.56f*seize115:1.f-smooth(age115/hold115);
+        const bool ready115=!charging115||foe115.charge<=.20f;
+        const V edge115=ready115?pale115:rgb(244,140,97);
+        const auto eye115=reaching115?point115(.511f,.153f):point115(.746f,.074f);
+        r.ellipse(eye115.x,eye115.y,height115*.023f,height115*.012f,edge115,alpha115*.65f);
+        const auto start115=reaching115?point115(.686f,.363f):point115(.373f,.588f);
+        const auto end115=reaching115?point115(.983f,.333f):point115(.029f,.952f);
+        const float progress115=charging115?sat(.17f+.83f*coil115):1.f;
+        const float tx115=mix(start115.x,end115.x,progress115),ty115=mix(start115.y,end115.y,progress115);
+        r.line(start115.x,start115.y,tx115,ty115,edge115,alpha115,std::max(1.1f,.0074f*height115));
+        if(full115&&ready115){
+            const float glint115=height115*.042f;
+            if(thrust115)r.line(tx115-face115*glint115,ty115,tx115+face115*glint115,ty115,
+                                pale115,alpha115,std::max(1.2f,.007f*height115));
+            else r.ellipse(tx115,ty115,glint115*.83f,glint115*.51f,pale115,alpha115,false);
+        }
+    }
+    if(!live115&&pulse115<=0.f)return;
+    // Each half of the shield belongs to its own emitter. During a
+    // temporary break only the still-powered halves begin to close.
+    if(live115)
+        r.ellipse(x115,socketY115,pix115*1.46f,pix115*1.79f,rgb(255,199,126),.60f,false);
+    const float facing115=std::cos(g.yaw)<0.f?-1.f:1.f;
+    const int cuts115=full115?16:9;
+    for(int n115=0;n115<2;++n115){
+        const bool cut115=bit(g.bridge.lamps,n115);
+        if(!live115&&cut115)continue;
+        const float dir115=(n115?1.f:-1.f)*facing115;
+        const V ink115=cut115?cold115:hot115;
+        const float fill115=cut115?.34f:live115?1.f:std::max(.05f,pulse115);
+        const float mask115=cut115?.43f:live115?.79f:.67f*pulse115;
+        const float angle115=fill115*1.485f;
+        const float rx115=pix115*(live115?1.53f:1.53f+.23f*(1.f-pulse115));
+        const float ry115=pix115*(live115?1.87f:1.87f+.23f*(1.f-pulse115));
+        float px115=x115+dir115*rx115*std::cos(angle115),py115=socketY115-ry115*std::sin(angle115);
+        for(int j115=1;j115<=cuts115;++j115){
+            const float a115=mix(-angle115,angle115,float(j115)/float(cuts115));
+            const float nx115=x115+dir115*rx115*std::cos(a115),ny115=socketY115+ry115*std::sin(a115);
+            if(!cut115||(j115&1))r.line(px115,py115,nx115,ny115,ink115,mask115,std::clamp(pix115*.037f,.95f,2.8f));
+            px115=nx115;py115=ny115;
+        }
+        r.circle(x115+dir115*rx115,socketY115,std::clamp(pix115*.081f,1.9f,5.5f),ink115,mask115,!cut115);
+    }
+}
 inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bool fullFx=true,WorldDressing dressing={}){
     ++g.combatDrawPass;
     r.setWorldArt(g.s.chapter);
@@ -2311,22 +2425,7 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 }
                 drawRegulatorBody(r,x,y,pix,clock,(g.s.dawn&DawnOverload)!=0,enemy->charge);
             }else if(enemy->id==BridgeGuardId){
-                const bool open=!g.bridge.shielded();
-                const float wind=enemy->charge>0?sat(1-enemy->charge/enemy->warning):0.f;
-                const float recover=sat(enemy->recovery/.93f),bob=std::sin(clock*3.8f)*pix*.11f;
-                const bool striking=enemy->charge<=0&&enemy->recovery>.88f;
-                const bool mirror=std::sin((striking||wind>0?enemy->attackBearing:enemy->yaw)-g.yaw)<0;
-                const float center=x+(mirror?-1.f:1.f)*pix*(striking?.67f:-.51f);
-                const float height=pix*BodyUnitsPerMetre*BridgeProxyHeightMetres;
-                contactShadow(r,mix(x,center,.5f),y,height);
-                if(!open)r.ellipse(x,y-pix*1.84f,pix*1.55f,pix*1.9f,rgb(230,155,102),.22f);
-                const auto pose=striking?Picture::BridgeStrike:Picture::BridgeGuard;
-                r.sprite(pose,0,center,y+bob,height*(striking?.79f:1.f+wind*.028f),mirror,
-                    (mirror?-1.f:1.f)*(wind*12.f-recover*5.f));
-                if(!open){
-                    r.ellipse(x,y-pix*1.84f,pix*1.53f,pix*1.87f,rgb(255,191,115),.78f,false);
-                    r.ellipse(x,y-pix*1.84f,pix*(1.39f+.05f*std::sin(clock*5.f)),pix*1.61f,rgb(255,218,149),.42f,false);
-                }
+                drawBridgeKeeper115(r,g,*enemy,x,y,pix,clock,fullFx);
             }else if(enemy->id==CaptainId){
                 const float shift=enemy->stun>0?std::sin(clock*25.f)*1.2f:std::sin(clock*2.5f)*.65f;
                 const float draw=dressing.archiveDuelAge-ArchiveDuelDraw;
