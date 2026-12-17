@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v111";
+        base/=L"SilentDrift-FirstLight-v112";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v111\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v112\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v111\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v112\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -7281,12 +7281,12 @@ public:
     }
     // Preserve the renderer's Chinese punctuation and font fallback rules.
     // Line boundaries are UTF-16 offsets reported by DirectWrite itself.
-    std::vector<std::wstring> dialogueLines(std::wstring_view value,float span,float fontSize){
+    std::vector<std::wstring> dialogueLines(std::wstring_view value,float span,float fontSize,bool bold112=false){
         std::vector<std::wstring> result;
         if(!value.empty()){
             ComPtr<IDWriteTextLayout> readingLayout;
             must(textFactory->CreateTextLayout(value.data(),static_cast<UINT32>(value.size()),
-                font(fontSize,false),std::max(1.f,span),65535.f,&readingLayout),"Dialogue layout");
+                font(fontSize,bold112),std::max(1.f,span),65535.f,&readingLayout),"Dialogue layout");
             DWRITE_TEXT_METRICS metrics{};
             must(readingLayout->GetMetrics(&metrics),"Dialogue metrics");
             std::vector<DWRITE_LINE_METRICS> rows(metrics.lineCount);
