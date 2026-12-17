@@ -89,7 +89,7 @@ public:
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
         MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
-        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,Count};
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -441,13 +441,13 @@ private:
             .68f,.39f,.32f,.49f,.43f,
             .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
             WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
-            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan};
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -456,7 +456,7 @@ private:
         const bool vaultMechanism=sample>=VaultWind&&sample<=VaultRelease;
         const bool beaconSound=sample>=BeaconShoreLights&&sample<=BeaconRadioAnswer;
         const bool incoming105=sample>=WatchShieldL105&&sample<=WatchWoundR105;
-        const int channels=(incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
+        const int channels=(sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
                             isPumpAction(sample)||isMastAction(sample))?2:1;
         const int frameBytes=channels*2;
         wave.reserve(WaveHeaderBytes+size_t(n)*size_t(frameBytes));
@@ -464,6 +464,41 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(sample==ArchiveFolio118){
+            // Two fibers, a short brass catch, then the nearby wooden box.
+            // Unpitched and dry: not a second mast or ship-horn voice.
+            const auto swipe118=[](float t118,float at118,float attack118,float end118){
+                const float age118=t118-at118;
+                return smooth(age118/attack118)*smooth((end118-age118)/(end118-attack118));
+            };
+            const auto knock118=[](float age118,float hz118,float loss118){
+                if(age118<=0.f)return 0.f;
+                return smooth(age118/.0017f)*std::sin(2.f*PI*hz118*age118)*std::exp(-age118*loss118);
+            };
+            float grainL118=0.f,grainR118=0.f,edgeL118=0.f,edgeR118=0.f;
+            for(int i118=0;i118<n;++i118){
+                const float t118=static_cast<float>(i118)/static_cast<float>(rate);
+                const uint32_t tick118=static_cast<uint32_t>(i118);
+                const float rawL118=rand01(tick118*953u+817u)*2.f-1.f,rawR118=rand01(tick118*701u+157u)*2.f-1.f;
+                grainL118+=(rawL118-grainL118)*.34f;grainR118+=(rawR118-grainR118)*.32f;
+                edgeL118+=(grainL118-edgeL118)*.085f;edgeR118+=(grainR118-edgeR118)*.071f;
+                const float fiberL118=grainL118-edgeL118,fiberR118=grainR118-edgeR118;
+                const float paperL118=fiberL118*(.47f*swipe118(t118,.006f,.018f,.105f)+
+                      .24f*swipe118(t118,.037f,.004f,.023f));
+                const float paperR118=fiberR118*(.43f*swipe118(t118,.052f,.021f,.093f)+
+                      .22f*swipe118(t118,.092f,.003f,.019f));
+                const float seat118=t118-.154f;
+                const float latch118=.235f*knock118(seat118,237.f,49.f)+.115f*knock118(seat118,863.f,96.f)
+                    +.068f*knock118(seat118,1329.f,116.f)+.17f*fiberL118*swipe118(t118,.154f,.002f,.013f);
+                const float wood118=.20f*knock118(seat118-.019f,129.f,36.f)+.09f*knock118(seat118-.019f,211.f,45.f);
+                const float tail118=gain*10900.f*smooth((span-t118)/.060f);
+                word(static_cast<uint16_t>(static_cast<int16_t>(
+                    (paperL118+.56f*paperR118+latch118+wood118+.040f*knock118(seat118-.046f,277.f,40.f))*tail118)),2);
+                word(static_cast<uint16_t>(static_cast<int16_t>(
+                    (paperR118+.56f*paperL118+latch118+wood118+.039f*knock118(seat118-.058f,272.f,43.f))*tail118)),2);
+            }
+            return wave;
+        }
         if(incoming105){
             const bool wound105=sample>=WatchWoundL105;
             const int side105=int(sample)-int(wound105?WatchWoundL105:WatchShieldL105)-1;

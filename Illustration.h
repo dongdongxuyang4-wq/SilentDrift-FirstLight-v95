@@ -1451,6 +1451,7 @@ struct WorldDressing {
     float archiveConfluenceAge=-1.f;
     int archiveLatestMast=-1;
     float archiveDuelAge=-1.f;
+    float mailBeat118=-99.f;
 };
 
 // Keep the painted pump body. The two local fittings differ even when
@@ -1515,7 +1516,7 @@ inline void drawCanalPump(Renderer& r,const Game& g,const Stop& pump,float x,flo
 // The same two emblems travel from a waterproof satchel to a signed page.
 // All poses are drawn from existing letters, never inferred from the order
 // in which the player may have reached the two stations.
-inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,float y,float pix,float clock){
+inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,float y,float pix,float clock,float mailBeat118=-99.f){
     const V ink=rgb(35,37,62),deep=rgb(48,50,78),casework=rgb(77,78,109),
         steel=rgb(119,138,162),patina=rgb(64,116,131),brass=rgb(203,153,95),
         trim=rgb(241,196,122),paper=rgb(230,215,187),fold=rgb(147,113,93),
@@ -1523,8 +1524,63 @@ inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,floa
     const uint32_t state=g.s.finalArc;
     const bool taken=(state&ArchiveLettersTaken)!=0, sealed=(state&ArchiveLettersSealed)!=0;
     const bool ward=(state&ArchiveWardReply)!=0, watch=(state&ArchiveWatchReply)!=0;
-    const float span=pix*(site==0?5.20f:4.4f);
-    r.ellipse(x,y,span*(site==0?.344f:.245f),span*.044f,ink,.41f);
+    if(site==0){
+        // Same hand-painted ivory, cinnabar and bronze as the bench and the maple.
+        // Register the new fold mechanism in the perspective of the notice recess.
+        const float rise118=pix*3.54f;
+        const float closing118=mailBeat118>-20.f?1.f:0.f;
+        const float seal118=sealed&&!g.saveFailed?
+            (closing118>0.f?smooth((mailBeat118-.116f)/.143f):1.f):0.f;
+        const float brush118=closing118>0.f?smooth((mailBeat118+.08f)/.24f):1.f;
+        const V gold118=rgb(205,155,82);
+        r.ellipse(x-pix*.27f,y+pix*.04f,rise118*.49f,rise118*.107f,ink,.21f);
+        r.ellipse(x,y-pix*.07f,rise118*.36f,rise118*.06f,ink,.39f);
+        r.ellipse(x-pix*.135f,y-pix*.21f,rise118*.56f,rise118*.22f,gold118,.081f);
+        r.sprite(Picture::ArchiveProps,0,x,y,rise118);
+        for(float side118:{-1.f,1.f}){
+            const float sx118=x+rise118*side118*.32f;
+            const float sy118=y-rise118*(side118<0.f?.52f:.60f);
+            r.ellipse(sx118,sy118,rise118*.104f,rise118*.103f,trim,.095f);
+            r.ellipse(sx118,sy118,rise118*.063f,rise118*.070f,trim,.12f);
+        }
+        Cutout desk118(r,x,y,rise118*.01f);
+        const V empty118{-1,0,0};
+        r.transform(D2D1::Matrix3x2F(1.f,-.25f,0.f,1.f,3.75f,-45.1f)*desk118.root);
+        desk118.p("M -10 -10 L 10 -10 L 10 10 L -10 10 Z",ink,.38f,gold118);
+        desk118.p("M -9.5 -9 L 9.5 -9 L 9.5 8.7 L -9.5 8.7 Z",casework,.32f,fold);
+        desk118.p("M -9 -8 L 9 -8 L 9 8 L -9 8 Z",deep,.34f,steel);
+        for(int lane118=0;lane118<2;++lane118){
+            const bool medical118=lane118==0;
+            const bool arrived118=medical118?ward:watch;
+            const V tint118=medical118?blue:violet;
+            const float cx118=(medical118?-4.35f:4.35f)*(1.f-.16f*brush118*seal118);
+            const float dy118=arrived118&&closing118>0.f?
+                3.15f*(1.f-smooth((mailBeat118-.043f*float(lane118)+.041f)/.138f)):0.f;
+            r.transform(D2D1::Matrix3x2F(1.f,-.25f,0.f,1.f,3.75f+cx118,-45.1f-.25f*cx118-dy118)*desk118.root);
+            if(!taken||arrived118||sealed){
+                desk118.p("M -3.82 -6.8 L 2.85 -6.8 L 3.82 -5.57 L 3.82 5.04 L -3.82 5.04 Z",
+                    arrived118||sealed?paper:patina,.43f,fold);
+                if(arrived118||sealed){
+                    desk118.p("M -2.6 -4.4 L 1.65 -4.4 M -2.6 -3.15 L 2.4 -3.15 M -2.6 -1.9 L .7 -1.9 M -2.6 -.4 L 2.4 -.4",
+                        empty118,.34f,fold);
+                    desk118.p("M -2.7 2.46 Q -.75 .45 -.25 2 L 1.83 1.10 L .78 2.77",empty118,.43f,patina);
+                }else desk118.p("M -3.6 -5.55 L 0 -.98 L 3.55 -5.55",empty118,.38f,tint118);
+            }
+            desk118.p("M -3.98 4 L 3.98 4 L 3.98 7.65 L -3.98 7.65 Z",ink,.38f,gold118);
+            if(medical118)desk118.p("M -1.25 5.83 L 1.25 5.83 M 0 4.51 L 0 7.15",empty118,.81f,tint118);
+            else desk118.p("M -3 5.85 L -1.52 5.85 L -.69 4.86 L .26 6.89 L 1.1 5.13 L 1.74 5.85 L 3 5.85",empty118,.56f,tint118);
+        }
+        if(seal118>0.f){
+            r.transform(D2D1::Matrix3x2F(1.f,-.25f,0.f,1.f,3.75f,-45.1f-2.7f*(1.f-seal118))*desk118.root);
+            desk118.p("M -9 .5 L 9 .5 L 9 2.35 L -9 2.35 Z",gold118,.4f,fold,seal118);
+            desk118.p("M -1.78 1 L 1.56 1 L 1.56 11 L 0 9.97 L -1.78 11 Z",paper,.35f,fold,seal118);
+            desk118.e(0,1.6f,2.46f*seal118,2.54f*seal118,redWax);
+            desk118.p("M -1.46 1.67 L -.3 2.55 L 1.34 .54",empty118,.47f,trim,seal118);
+        }
+        return;
+    }
+    const float span=pix*4.4f;
+    r.ellipse(x,y,span*.245f,span*.044f,ink,.41f);
     Cutout a(r,x,y,span*.01f);
     const V empty{-1,0,0};
     const auto accent=[&](bool medical,float ox,float oy,float scale){
@@ -1535,44 +1591,6 @@ inline void drawLettersFurniture(Renderer& r,const Game& g,int site,float x,floa
         else a.p("M -9 1 L -6 1 L -4 -3 L -1 5 L 2 -6 L 5 2 L 9 2",empty,2.2f,col);
         a.base();
     };
-    if(site==0){
-        // Enamel pigeonholes, side face, toe kick and recessed receipt drawer.
-        a.p("M -28 -5 L -31 -61 L -26 -83 L 24 -83 L 31 -75 L 31 -10 L 25 -5 L 25 0 L 16 0 L 15 -5 L -18 -5 L -18 0 L -28 0 Z",deep,1.6f,ink);
-        a.p("M 24 -78 L 31 -75 L 31 -10 L 24 -6 Z",casework,1,ink);
-        a.p("M -29 -58 L 24 -58 L 24 -6 L -28 -6 Z",casework,1.2f,ink);
-        a.p("M -31 -60 L 23 -60 L 27 -83 L -26 -83 Z",steel,1.4f,ink);
-        a.p("M -35 -84 L -29 -91 L 24 -91 L 32 -85 L 32 -82 L -35 -82 Z",patina,1.45f,ink);
-        a.p("M -34 -83 L 31 -83 M -32 -56 L 25 -56 L 31 -61",empty,1.7f,trim);
-        a.p("M -32 -61 L 25 -61 L 31 -65 L 31 -61 L 25 -55 L -32 -55 Z",brass,1,ink);
-        for(int i=0;i<2;i++){
-            const bool medical=i==0, arrived=medical?ward:watch;
-            const V enamel=medical?blue:violet;
-            const float cx=medical?-15.5f:10.f;
-            r.transform(D2D1::Matrix3x2F::Translation(cx,0)*a.root);
-            a.p("M -10 -78 L 11 -78 L 8 -62 L -13 -62 Z",ink,1.05f,casework);
-            if(!taken&&!sealed){
-                a.p("M -10 -77 L 9 -77 L 7 -63 L -11 -63 Z",medical?patina:casework,1.1f,enamel);
-                a.p("M -10 -77 L -1 -70 L 9 -77 M -2 -70 L -2 -65",empty,1.25f,enamel);
-                a.e(-1,-69,1.45f,1.45f,trim);
-            }else if(arrived&&!sealed){
-                a.p("M -8 -80 L 6 -80 L 8 -77 L 6 -63 L -10 -63 Z",paper,1,fold);
-                a.p("M -6 -76 L 4 -76 M -6 -73 L 2 -73 M -7 -70 L 0 -70",empty,1,fold);
-                a.e(3,-67,2,1.65f,medical?patina:redWax);
-            }else{
-                a.p("M -10 -65 L 7 -65 M -8 -75 L -10 -68 M 8 -75 L 6 -68",empty,1.1f,brass,.64f);
-            }
-            a.p("M -9 -49 L 8 -49 L 8 -34 L -9 -34 Z",deep,1.1f,enamel);
-            accent(medical,cx-.5f,-41.5f,.70f);
-        }
-        a.p("M -24 -30 L 20 -30 L 20 -11 L -24 -11 Z",deep,1.2f,brass);
-        a.p("M -17 -22 L -6 -22 M 2 -22 L 13 -22",empty,2.3f,brass);
-        if(sealed){
-            a.p("M -5 -31 L 2 -31 L 1 -13 L -2 -15 L -5 -13 Z",paper,1,fold);
-            a.e(-1.5f,-22,4.6f,4.6f,redWax);
-            a.p("M -4 -22 L -2 -20 L 1 -24",empty,1.35f,trim);
-        }else a.e(-1.5f,-21.5f,2.55f,2.55f,steel);
-        return;
-    }
     // A common plinth holds a treatment ledger or a listening horn.
     a.p("M -19 0 L -16 -7 L -9 -10 L -9 -48 L 9 -48 L 9 -10 L 16 -7 L 19 0 Z",deep,1.4f,ink);
     a.p("M -9 -45 L -5 -45 L -5 -9 L -9 -9 Z",steel,.6f,ink);
@@ -2149,7 +2167,7 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if((lobby&&r.drewArchiveCounter())||(core&&r.drewArchiveCollector())||
                    (item->kind==Kind::ArchiveEpilogue&&r.drewSeaHorn()))return;
                 if(item->kind==Kind::ReturnLetters&&item->index==0){
-                    drawLettersFurniture(r,g,0,x,y,pix,clock);return;
+                    drawLettersFurniture(r,g,0,x,y,pix,clock,dressing.mailBeat118);return;
                 }
                 const bool kiosk=lobby||item->kind==Kind::ArchiveWitness||item->kind==Kind::ReturnLetters;
                 const float tall=pix*(mast?7.4f:core?3.4f:kiosk?5.2f:3.6f);

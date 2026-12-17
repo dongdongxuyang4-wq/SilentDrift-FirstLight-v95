@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v117";
+        base/=L"SilentDrift-FirstLight-v118";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v117\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v118\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v117\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v118\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -995,6 +995,29 @@ float4 shadeWorldMesh(Pixel i,bool face){
         lit+=float3(.27,.17,.07)*(1-smoothstep(.04,.09,abs(abs(q.x)-4.2)))*(.66+.34*sin(q.y-eyeTime.w*1.7));
         const float ring=length(q-float2(0,73));
         if(ring<16)lit+=float3(.33,.19,.076)*(1-smoothstep(.03,.12,abs(ring-12)));
+        // Spill from the archive windows is fixed to the paving, not the lens.
+        // Keep the outer filing lanes tonally quiet beside the ivory mail desk.
+        if(q.y>71.0&&q.y<98.0&&abs(q.x)<21.0){
+            const float blend118=smoothstep(71.,80.,q.y)*(1.-smoothstep(93.5,98.,q.y))*
+                (1.-smoothstep(16.,21.,abs(q.x)));
+            const float2 desk118=q-float2(4.75,84.10);
+            const float lamp118=exp(-dot(desk118*float2(.33,.47),desk118*float2(.33,.47)));
+            const float2 tree118=(q-float2(10.5,84.7))*float2(.39,.72);
+            const float shade118=exp(-dot(tree118,tree118));
+            const float2 stripe118=float2(q.x+.30*(q.y-94.),q.y-94.);
+            const float2 seam118=abs(frac(stripe118*float2(.31847,.36)+.5)-.5);
+            const float lights118=smoothstep(.025,.135,seam118.x)*
+                smoothstep(.010,.09,seam118.y)*smoothstep(76.,93.,q.y);
+            const float2 path118=abs(desk118*float2(.43,.63));
+            const float margin118=abs(max(path118.x,path118.y)-1.);
+            const float inlay118=1.-smoothstep(.006,.023+fwidth(margin118),margin118);
+            const float beam118=exp(-abs(stripe118.x-4.24)*.69)*smoothstep(79.,94.,q.y);
+            float3 stone118=i.color*float3(.61,.675,.798)*(.83+.27*mottling)*(1.-.14*grout);
+            stone118+=float3(.105,.14,.175)*lights118+float3(.14,.095,.068)*beam118;
+            stone118+=float3(.20,.126,.052)*lamp118+float3(.17,.095,.038)*inlay118;
+            stone118*=1.-shade118*.33;
+            lit=lerp(lit,stone118,blend118);
+        }
     }
     if(i.material==15){
         const float2 q=i.world.xz;
