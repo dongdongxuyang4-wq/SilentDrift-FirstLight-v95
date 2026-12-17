@@ -63,7 +63,12 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
     unsigned bFrame=0,bRevision=0;
     double bSim=0;
     const auto bRequire=[](bool bOk,const char* bReason){if(!bOk)throw std::runtime_error(bReason);};
+    wchar_t frameOpt125[2]={};
+    const bool focus125=roundTrip100&&GetEnvironmentVariableW(L"SILENTDRIFT_FOCUS_RETURN",frameOpt125,2u)==1u&&
+        frameOpt125[0]==L'1';
     const auto bShot=[&](const std::string& bTag){
+        if(focus125&&bTag!="defense-layer"&&bTag!="landing"&&bTag!="lookout-receipt-101"&&
+           bTag!="home-lookout"&&bTag!="failure")return;
         r.snapshot((bProof/(std::to_string(bFrame)+"-"+bTag+".png")).c_str());
     };
     const auto bMark=[&](const std::string& bName){
@@ -95,6 +100,9 @@ void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEas
         if(roundTrip100){v80Fov=0.f;r.heroActionPaint101=0;} // Invalidate diagnostics only, never move the camera.
         frame(bDt);++bFrame;bSim+=bDt;
         if(roundTrip100){
+            // Record composited frames on both sides of the observed handoff, including any nearby shifted action.
+            if(focus125&&((bFrame>=813u&&bFrame<=824u)||
+                (bFrame>=781u&&bFrame<=856u&&r.heroActionPaint101&&!r.drewPlayerInWorld())))bShot("defense-layer");
             if(!shotReceipt101&&!g.saveFailed&&g.saveRevision&&g.s.chapter==1&&g.s.shipWalkedAshore&&
                g.s.shipDeck==ShipDeck::Lookout&&g.checkpoint.shipDeck==ShipDeck::Lookout&&
                g.checkpoint.lookoutSavedThisVisit&&saveNotice>.62f&&saveNotice<.92f){

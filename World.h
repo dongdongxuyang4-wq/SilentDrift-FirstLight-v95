@@ -1758,8 +1758,7 @@ private:
         remember();
     }
     void checkpointReturnLookout(const Input& in){
-        if(preview||s.chapter!=1||s.shipDeck!=ShipDeck::Lookout||s.lookoutSavedThisVisit||
-           aboardRecall()||!s.shipWalkedAshore||!gangwayPermitted(s)||!s.reactor||!talk.title.empty()||
+        if(!returnLookout125()||s.lookoutSavedThisVisit||!talk.title.empty()||
            s.bridgeIntroPending||bridgeReplayRequested||shipRevealRequested||drill.active||arena.active||trial.active)return;
         if(!grounded||vy!=0.f||gliding||climbing||swimming||dash>0.f||s.at.y!=ShipLookoutHeight||
            !ShipLookout.contains(s.at.x,s.at.z,ShipWalkerRadius)||!hull(s.at.x,s.at.z)||!walk(s.at.x,s.at.z))return;
@@ -1945,6 +1944,16 @@ public:
         popup(Survey116::inspect,L"瞭望窗下，两道水线一高一低。铜尺卡在中间，三枚铆钉的下沿都积了一点白盐。",
             L"试着校准铜尺",[this]{measureSurvey116();},L"离开窗边");
     }
+    // The ordinary shore return and the buoy's auxiliary visit are different.
+    // Use the current walkable upper-deck footprint and the existing visit bit;
+    // this remains valid for a title snapshot without a live movement tick.
+    bool returnLookout125() const{
+        return !preview&&s.chapter==1&&s.shipDeck==ShipDeck::Lookout&&s.shipWalkedAshore&&
+            s.reactor&&gangwayPermitted(s)&&!aboardRecall()&&validShipDeckPosition(s.shipDeck,s.at.x,s.at.z);
+    }
+    bool returnLookoutSaved125() const{
+        return returnLookout125()&&s.lookoutSavedThisVisit&&!saveFailed;
+    }
     int part() const{
         if(aboardRecall())return 3;
         if(s.chapter==4)return bit(s.dead,CaptainId)?3:(s.finalArc&ArchiveMasts)==ArchiveMasts?2:s.finalArc&ArchiveConsent?1:0;
@@ -1953,9 +1962,16 @@ public:
         return s.ending?3:countBits(s.echo)>=3?2:s.echo?1:0;
     }
     const wchar_t* partName() const{
+        if(returnLookout125())return L"返舰 · 上层瞭望台";
         return chapterParts[s.chapter-1][part()];
     }
     std::wstring goal() const{
+        if(returnLookout125()){
+            if(returnLookoutSaved125())return L"已回舰 · 自由探索，可回访旧水线";
+            if(saveFailed)return canRetryCheckpoint105()?L"瞭望台存档未写入 · 可在暂停菜单重试":
+                L"已到瞭望台 · 存档尚未确认";
+            return L"已到瞭望台 · 在安全处等待记录";
+        }
         if(const Stop* delivery=archiveLettersRoute()){
             if(s.chapter==4){
                 const auto pair122=s.finalArc&ArchiveBothReplies;
@@ -2290,6 +2306,9 @@ public:
         return -1;
     }
     const Stop* route() const{
+        // Retire automatic objectives here; interaction points and manual pins
+        // remain available, and leaving the upper deck resumes the usual flow.
+        if(returnLookout125())return nullptr;
         if(const Stop* delivery=archiveLettersRoute())return delivery;
         if(const Stop* evidence=shipOrderRoute())return evidence;
         if(const Stop* exit122=archiveSeaExit122())return exit122;

@@ -3431,6 +3431,52 @@ inline Mesh makeShipLookout(){
         mesh.quad({left,y+3.352f,f-.118f},{left,y+3.517f,f-.118f},
                   {right,y+3.517f,f-.118f},{right,y+3.352f,f-.118f},rgb(202,155,91),2.f);
     }
+    // The weather side has a shallow reading edge, not a new console.
+    // Stay under the old port sill and entirely inside its existing footprint;
+    // the open side windows and the forward survey plate are unchanged.
+    {
+        const V weather=rgb(68,102,115),lip=rgb(147,155,142),joint=rgb(40,63,76),
+                brass125=rgb(167,122,77),glaze=rgb(195,182,149),wake=rgb(89,113,114);
+        const auto p125=[&](float x,float h,float z){return V{w+x,y+h,z};};
+        const auto strip125=[&](float z0,float z1,float x0,float h0,float x1,float h1,V c){
+            mesh.quad(p125(x0,h0,z0),p125(x0,h0,z1),p125(x1,h1,z1),p125(x1,h1,z0),c);
+        };
+        for(int bay=0;bay<4;++bay){
+            const float lo=mix(a+.04f,f+.07f,float(bay)/4)+.13f;
+            const float hi=mix(a+.04f,f+.07f,float(bay+1)/4)-.13f;
+            // A folded sheet closes into the old top rail; return the lower
+            // bend to the existing cabin wall so there is no visible gap.
+            strip125(lo,hi,.008f,.575f,.081f,.619f,joint);
+            strip125(lo,hi,.081f,.619f,.120f,.739f,weather);
+            strip125(lo,hi,.120f,.739f,.168f,.783f,lip);
+            strip125(lo,hi,.168f,.783f,.166f,.830f,brass125);
+            strip125(lo,hi,.166f,.830f,.080f,.835f,weather);
+            for(float z:{lo+.080f,hi-.080f}){
+                block(w+.017f,w+.105f,z-.044f,z+.044f,y+.566f,y+.656f,wake,joint);
+                block(w+.090f,w+.115f,z-.033f,z+.033f,y+.648f,y+.697f,lip,weather);
+            }
+            if(bay==1||bay==2){
+                // The two central bays are the frequently held part of the
+                // sill; show hand-worn enamel instead of another sign/arrow.
+                for(int wear=0;wear<3;++wear){
+                    const float r=mix(lo+.25f,hi-.27f,float(wear)/2.f);
+                    strip125(r,r+.094f,.133f,.758f,.158f,.781f,glaze);
+                }
+            }
+        }
+        // A kicked-and-repaired heel plate belongs to the original aft
+        // railing. Its end stops before the ramp opening, and upper sight
+        // lines, feet, raised lamp guides and rail posts are left alone.
+        const float x0=ShipRamp.east+.20f,x1=e-.21f,z=a+.080f;
+        block(x0,x1,z-.056f,z+.043f,y+.004f,y+.145f,weather,joint);
+        block(x0+.016f,x1-.016f,z-.061f,z+.048f,y+.146f,y+.174f,lip,wake);
+        block(x0+.02f,x1-.02f,z+.047f,z+.059f,y+.069f,y+.097f,wake,joint);
+        for(int n=0;n<7;++n){
+            const float x=mix(x0+.093f,x1-.092f,float(n)/6.f);
+            block(x-.037f,x+.037f,z+.039f,z+.066f,y+.014f,y+.131f,joint,weather);
+            block(x-.017f,x+.017f,z+.061f,z+.074f,y+.082f,y+.115f,brass125,wake);
+        }
+    }
     for(size_t k=upperFrame;k<mesh.vertices.size();++k)
         if(mesh.vertices[k].material==0)mesh.vertices[k].material=118;
     const WatchDeckInlays guide{mesh};
