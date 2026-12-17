@@ -1483,6 +1483,175 @@ inline void appendSeaGallery118(Mesh& m){
     stone.box(-11.56f,11.56f,edge+.82f,edge+.885f,94.478f,94.667f,brass);
     stone.box(-11.53f,11.53f,edge+.885f,edge+.911f,94.498f,94.65f,cap);
 }
+inline void appendArchiveAisles122(Mesh& m,float left,float front,float pitch){
+    // Ordinary play: each witness gets a distinct inhabited edge; material and
+    // light narrow the view toward the old arch without putting scenery in it.
+    // This whole pass ends before the control ring's north side and sea gallery.
+    const ArchiveGallery121::Masonry stone{m};
+    const V heel=rgb(48,59,79),umber=rgb(99,83,82),ash=rgb(78,92,111),
+        vellum122=rgb(176,165,141),arch=rgb(158,159,157),nacre=rgb(178,175,160),ink=rgb(46,66,82),
+        bronze=rgb(140,111,84),oxide=rgb(99,127,128),wax=rgb(220,171,112);
+    const auto witness=[&](const Stop& stop,bool west){
+        const float side=west?-1.f:1.f,z=stop.z;
+        const float y=floorAt(4,stop.x,z),half=west?3.49f:3.02f;
+        const float a=z-half,b=z+half;
+        const float x=std::max(archiveWidth(a),std::max(archiveWidth(z),archiveWidth(b)))+.94f;
+        const V roof=west?rgb(71,105,121):rgb(116,91,88);
+        const auto box=[&](float u,float v,float lo,float hi,float start,float end,V c,float mat=0.f){
+            stone.box(side*(x+u),side*(x+v),y+lo,y+hi,start,end,c,mat);
+        };
+        const auto at=[&](float d,float h,float t){return V{side*(x+d),y+h,t};};
+        const auto face=[&](float d,float lo,float hi,float start,float end,V c,float mat=0.f){
+            const V p=at(d,lo,start),q=at(d,lo,end),r=at(d,hi,end),s=at(d,hi,start);
+            if(side>0.f)m.quad(p,q,r,s,c,mat);else m.quad(q,p,s,r,c,mat);
+        };
+        const float top=west?3.87f:3.17f;
+        // Continuous quay, with alternating solid and open furniture-width bays.
+        // The quay footing and gutter are outside the existing navigable rim.
+        box(-.13f,3.35f,WATER-y-.58f,.24f,a-.26f,b+.26f,heel,18.f);
+        box(-.24f,3.47f,.14f,.28f,a-.31f,b+.31f,arch);
+        box(.13f,3.15f,.27f,.43f,a,b,oxide);
+        const int bays=3;
+        for(int n=0;n<=bays;++n){
+            const float t=mix(a,b,float(n)/float(bays));
+            box(-.04f,.47f,.26f,top-.015f,t-.123f,t+.123f,arch);
+            box(-.09f,.53f,.39f,.51f,t-.172f,t+.172f,oxide);
+            box(-.08f,.54f,top-.37f,top-.25f,t-.17f,t+.17f,bronze);
+            box(2.87f,3.23f,.26f,top-.48f,t-.123f,t+.123f,ash);
+            if((west&&n==1)||(!west&&n==2)){
+                box(-.33f,.044f,2.09f,2.55f,t-.135f,t+.135f,bronze);
+                box(-.369f,.023f,2.54f,2.65f,t-.194f,t+.194f,roof);
+                face(-.336f,2.17f,2.47f,t-.084f,t+.084f,wax,2.f);
+            }
+        }
+        box(2.96f,3.25f,.27f,top-.46f,a,b,west?ash:umber);
+        box(-.21f,.44f,top-.24f,top+.05f,a-.08f,b+.08f,roof);
+        box(2.85f,3.25f,top-.64f,top-.34f,a-.08f,b+.08f,roof);
+        // A windward lap of roof overhangs attached columns, with a folded
+        // return to the rear collar. The silhouette is not another flat wall.
+        const auto roofPoint=[&](float t,float u,float seam){
+            return at(mix(-.36f,3.48f,t),top+.29f-.74f*t+seam,u);
+        };
+        for(int k=0;k<9;++k){
+            const float p=mix(a-.26f,b+.26f,float(k)/9.f);
+            const float q=mix(a-.26f,b+.26f,float(k+1)/9.f);
+            const V shade=k%3?roof:roof*1.14f;
+            if(side>0.f)m.quad(roofPoint(0.f,p,0),roofPoint(0.f,q,0),
+                roofPoint(1.f,q,0),roofPoint(1.f,p,0),shade);
+            else m.quad(roofPoint(0.f,q,0),roofPoint(0.f,p,0),
+                roofPoint(1.f,p,0),roofPoint(1.f,q,0),shade);
+            box(-.405f,-.35f,top+.128f,top+.294f,p,q,shade);
+        }
+        box(-.413f,-.354f,top+.133f,top+.185f,a-.27f,b+.27f,bronze);
+        for(float end:{a-.261f,b+.261f}){
+            m.tri(at(-.36f,top+.29f,end),at(3.48f,top-.45f,end),
+                  at(-.36f,top-.45f,end),roof*.79f);
+            box(-.398f,-.336f,top-.16f,top+.14f,end-.036f,end+.036f,oxide);
+        }
+        for(int n=0;n<bays;++n){
+            const float lo=mix(a,b,float(n)/3.f)+.145f,hi=mix(a,b,float(n+1)/3.f)-.145f;
+            box(.19f,2.94f,.54f,.77f,lo,hi,ink);
+            box(.071f,1.07f,.75f,.837f,lo,hi,arch);
+            if(west){
+                // Weather desk: cold light in the narrow cast window and
+                // open background above the hand-height sill. Copper vanes
+                // lean toward the west inlet and drain to the same foundation.
+                box(1.74f,2.34f,.69f,.804f,lo+.04f,hi-.04f,oxide);
+                for(int i=0;i<3;++i){
+                    const float c=mix(lo,hi,.166f+.333f*float(i));
+                    face(2.38f,1.26f,2.32f,c-.171f,c+.171f,rgb(103,147,167),6.f);
+                    box(2.29f,2.56f,1.28f,2.47f,c-.207f,c-.172f,bronze);
+                    box(2.29f,2.56f,1.28f,2.47f,c+.171f,c+.207f,bronze);
+                    face(2.274f,1.60f,1.66f,c-.179f,c+.179f,nacre,6.f);
+                    const V l=at(.23f,2.53f,c-.177f),r=at(.23f,2.53f,c+.177f);
+                    const V r2=at(.87f,2.89f,c+.177f),l2=at(.87f,2.89f,c-.177f);
+                    if(side>0)m.quad(l,r,r2,l2,oxide);else m.quad(r,l,l2,r2,oxide);
+                    box(.855f,1.67f,2.84f,2.91f,c-.064f,c+.064f,bronze);
+                }
+            }else if(n<2){
+                // Stopped mail: a bronze slot set in scrubbable pale tile,
+                // with folded envelopes recessed inside the dead-letter pigeonholes.
+                box(.69f,1.16f,.86f,1.95f,lo,hi,umber);
+                box(.55f,.73f,1.31f,1.43f,lo+.28f,hi-.24f,arch);
+                face(.543f,1.339f,1.408f,lo+.37f,hi-.34f,ink,6.f);
+                for(int i=0;i<5;++i){
+                    const float p=mix(lo,hi,float(i)/5.f)+.03f,q=mix(lo,hi,float(i+1)/5.f)-.03f;
+                    box(.575f,1.09f,.89f,1.13f,p,q,ink);
+                    if(i!=2)face(.564f,.934f,1.063f,p+.037f,q-.047f,
+                        i%2?vellum122:oxide,6.f);
+                }
+                box(.64f,1.13f,1.96f,2.035f,lo,hi,bronze);
+            }else{
+                for(int i=0;i<5;++i){
+                    const float h=.88f+.212f*float(i);
+                    box(.73f,1.24f,h,h+.145f,lo,hi,i%2?ash:umber);
+                }
+                box(.632f,.74f,.87f,1.99f,lo+.086f,lo+.154f,bronze);
+                box(.632f,.74f,.87f,1.99f,hi-.154f,hi-.086f,bronze);
+            }
+        }
+        if(west){
+            // Closed downspout returns to the quay; no wire across the route.
+            const float t=b+.18f;
+            box(-.29f,-.198f,.261f,top+.15f,t-.064f,t+.064f,oxide);
+            for(float h:{.45f,1.54f,2.59f}){
+                box(-.314f,.031f,h,h+.081f,t-.09f,t+.09f,bronze);
+            }
+        }
+    };
+    const auto& stops=archiveStops();
+    witness(stops[5],true);
+    witness(stops[6],false);
+
+    // A small sequence of piers and attached lamps compresses the empty
+    // mid-ground as the two wings meet. Each footing is outside the rim.
+    // The compass-actuated tracks, deck and the existing arches remain intact.
+    constexpr float stations[]={41.7f,46.2f,51.0f,57.15f,60.85f};
+    for(float side:{-1.f,1.f})for(int rank=0;rank<5;++rank){
+        const float z=stations[rank];
+        const float bound=std::max(archiveWidth(z-.32f),std::max(archiveWidth(z),archiveWidth(z+.32f)));
+        const float x=bound+.84f;
+        const float deck=archiveTerrain(side*(archiveWidth(z)-.72f),z);
+        const float h=deck+2.32f+.17f*(rank%3);
+        const auto slab=[&](float a,float b,float lo,float hi,float u,float v,V c,float mat=0.f){
+            stone.box(side*(x+a),side*(x+b),lo,hi,z+u,z+v,c,mat);
+        };
+        slab(-.27f,.84f,WATER-.45f,deck+.364f,-.309f,.309f,heel,18.f);
+        slab(-.35f,.92f,deck+.283f,deck+.473f,-.32f,.33f,arch);
+        slab(-.093f,.48f,deck+.36f,h+.083f,-.183f,.183f,ash);
+        slab(-.151f,.55f,deck+.62f,deck+.706f,-.215f,.215f,oxide);
+        slab(-.167f,.531f,h-.613f,h-.532f,-.218f,.218f,bronze);
+        slab(-.22f,.569f,h-.16f,h+.017f,-.263f,.263f,arch);
+        slab(-.35f,-.03f,h-.465f,h-.10f,-.136f,.136f,ink);
+        slab(-.381f,-.071f,h-.224f,h-.097f,-.073f,.073f,wax,2.f);
+        slab(-.406f,.035f,h-.084f,h-.015f,-.174f,.174f,oxide);
+        if(rank==0||rank==3){
+            slab(.45f,1.31f,deck+.36f,h-1.16f,-.187f,.187f,ink);
+            slab(.39f,1.36f,h-1.17f,h-1.072f,-.201f,.201f,oxide);
+        }
+    }
+    // Small twin enamel inlays on the existing triangles; they are not flags
+    // for interactions, and stop before the active control ring floor.
+    const auto porcelain=[&](float x,float z,bool east){
+        const float l=left+pitch*std::floor((x-left)/pitch);
+        const float f=front+pitch*std::floor((z-front)/pitch);
+        const float a=archiveTerrain(l,f),b=archiveTerrain(l+pitch,f);
+        const float c=archiveTerrain(l,f+pitch),d=archiveTerrain(l+pitch,f+pitch);
+        const auto p=[&](float u,float v,float lift){
+            return V{l+u*pitch,a*(1.f-std::max(u,v))+d*std::min(u,v)+
+              (u>v?b*(u-v):c*(v-u))+lift,f+v*pitch};
+        };
+        const V c0=east?rgb(105,128,133):rgb(121,138,152),c1=rgb(157,147,123);
+        // Stay on the same triangle instead of spanning the terrain diagonal.
+        m.quad(p(.15f,.37f,.013f),p(.15f,.85f,.013f),p(.55f,.85f,.013f),p(.55f,.57f,.013f),c0,6.f);
+        m.tri(p(.205f,.444f,.016f),p(.293f,.71f,.016f),p(.390f,.552f,.016f),c1,6.f);
+        m.tri(p(.325f,.670f,.016f),p(.416f,.813f,.016f),p(.500f,.665f,.016f),nacre,6.f);
+    };
+    for(float z:{30.1f,35.2f,42.7f,46.5f,51.5f,55.1f}){
+        porcelain(-5.4f,z,false);porcelain(5.4f,z,true);
+    }
+}
+
 inline Mesh makeArchive(){
     Mesh m;
     constexpr float left=-60.f,front=-38.f,step=1.25f;
@@ -1495,6 +1664,7 @@ inline Mesh makeArchive(){
         m.quad(tile(x,z),tile(x,z+step),tile(x+step,z+step),tile(x+step,z),stone,14);
     }
     appendArchiveMasts(m,left,front,step);
+    appendArchiveAisles122(m,left,front,step);
     appendStacks118(m);
     appendSeaGallery118(m);
     m.quad({-81,WATER,-59},{-81,WATER,118},{81,WATER,118},{81,WATER,-59},rgb(45,54,99),12);

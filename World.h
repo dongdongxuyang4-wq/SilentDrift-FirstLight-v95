@@ -1956,7 +1956,17 @@ public:
         return chapterParts[s.chapter-1][part()];
     }
     std::wstring goal() const{
-        if(const Stop* delivery=archiveLettersRoute())return L"两塔的回信 · 前往"+std::wstring(delivery->name);
+        if(const Stop* delivery=archiveLettersRoute()){
+            if(s.chapter==4){
+                const auto pair122=s.finalArc&ArchiveBothReplies;
+                return pair122==ArchiveBothReplies?L"回信 2 / 2 · 沿海廊到投信台合卷":
+                    pair122==ArchiveWardReply?L"回信 1 / 2 · 回接驳口，去换班亭":
+                    pair122==ArchiveWatchReply?L"回信 1 / 2 · 回接驳口，去蓝窗":
+                    L"回信 0 / 2 · 海边接驳口可登船";
+            }
+            return L"两塔的回信 · 前往"+std::wstring(delivery->name);
+        }
+        if(archiveSeaExit122())return L"合卷后可沿海廊回接驳口，也可继续探索";
         if(const Stop* evidence=shipOrderRoute())return L"钟响以前 · 前往"+std::wstring(evidence->name);
         if(s.chapter==1){
             if(aboardRecall())return s.recallChoice?L"返岸舷门 · 回到盐海":recallAligned()?L"到舰桥找回开航原声":
@@ -2282,6 +2292,7 @@ public:
     const Stop* route() const{
         if(const Stop* delivery=archiveLettersRoute())return delivery;
         if(const Stop* evidence=shipOrderRoute())return evidence;
+        if(const Stop* exit122=archiveSeaExit122())return exit122;
         if(s.chapter==4){
             const auto& n=archiveStops();
             if(s.finalChoice)return (s.finalArc&ArchiveEpilogueSeen)?nullptr:&n[7];
@@ -3306,17 +3317,42 @@ public:
         if(!replies)return horizontal(s.at,locate(posts[1]))<=horizontal(s.at,locate(posts[2]))?&posts[1]:&posts[2];
         return replies==ArchiveWardReply?&posts[2]:&posts[1];
     }
+    const Stop* archiveSeaExit122() const{
+        // A short, local courtesy guide, never a new objective or saved route.
+        if(preview||s.chapter!=4||!returnBoatAvailable()||!(s.finalArc&ArchiveLettersSealed)||
+           saveFailed||rescue.active||witness.active())return nullptr;
+        const auto& boat122=returnBoatStops()[1];
+        const auto& desk122=archiveLetterStops()[0];
+        if(std::abs(s.at.z-desk122.z)>4.3f||s.at.x<std::min(boat122.x,desk122.x)-2.f||
+           s.at.x>std::max(boat122.x,desk122.x)+2.6f||horizontal(s.at,locate(boat122))<3.25f)return nullptr;
+        return &boat122;
+    }
+    const wchar_t* archiveSeaArrival122() const{
+        if(s.finalArc&ArchiveLettersSealed)return L"回信和原件都入了同一柜。沿海廊走还能去投信台重读，也可以留在岸上走走。";
+        switch(s.finalArc&ArchiveBothReplies){
+        case ArchiveBothReplies:return L"你把两只防水袋拎下船。沿海廊到投信台，把两封回信和原件放进同一档。";
+        case ArchiveWardReply:return L"蓝窗那封已经拿到。乘客原声还没送到换班亭，投信台暂不能合卷。下次船还从这里开。";
+        case ArchiveWatchReply:return L"换班亭那封已经拿到。交接单还没交给白芦笙，投信台暂不能合卷。下次船还从这里开。";
+        default:return L"两份原件还在防水袋里，回信一封也没收。准备好了，再乘船去晨昏带。";
+        }
+    }
     void openArchiveLetters(const Stop& post){
         if(post.index==0){
             if(s.finalArc&ArchiveLettersSealed){
-                popup(post.title,s.finalChoice==1?
+                std::wstring filed122=s.finalChoice==1?
                     L"两张回信与原件一起入柜。晚到的一分钟和恢复的名字都能查到。":
-                    L"两张回信列入下次听证。没人到场的栏还空着，由本人回来再签。",L"合上档案");
+                    L"两张回信列入下次听证。没人到场的栏还空着，由本人回来再签。";
+                filed122+=saveFailed?L"\n存档还没写好，可以在暂停菜单重试。":
+                    L"\n把册子放回柜里。想离岸时，沿海廊回海边接驳口。";
+                popup(post.title,filed122,L"合上档案");
             }else if(!(s.finalArc&ArchiveLettersTaken)){
                 popup(post.title,post.lines,L"带上两份证词",[this]{s.finalArc|=ArchiveLettersTaken;remember();},L"稍后再来");
             }else if((s.finalArc&ArchiveBothReplies)==ArchiveBothReplies){
-                popup(post.title,L"班簿和交接簿各留有一份回信。柜门开了，你可以把它们与原件放在一起。",
-                    L"合卷存档",[this]{s.finalArc|=ArchiveLettersSealed;completeObjective(L"两塔的回信");remember();});
+                popup(post.title,L"摊开两封回信：交接簿里保留了原来的时刻，班簿上补回了那个名字。它们和原件都在投信台上。",
+                    L"合卷存档",[this]{
+                        if(s.chapter!=4||!returnBoatAvailable()||(s.finalArc&(ArchiveLettersTaken|ArchiveBothReplies|ArchiveLettersSealed))!=(ArchiveLettersTaken|ArchiveBothReplies))return;
+                        s.finalArc|=ArchiveLettersSealed;completeObjective(L"两塔的回信");remember();
+                    },L"稍后再合");
             }else{
                 popup(post.title,(s.finalArc&ArchiveWardReply)?L"蓝窗的回信到了。换班亭还等着那段乘客原声。":
                     (s.finalArc&ArchiveWatchReply)?L"换班亭的回信到了。还有一份交接记录要送到蓝窗。":
@@ -3355,16 +3391,19 @@ public:
         s.at.z+=2.05f;
         rebuild();remember();
         returnBoatRequested=true;
-        if(archiveLettersRoute()){
+        if(s.chapter==4&&(s.finalArc&ArchiveLettersTaken)){
+            popup(landing.name,archiveSeaArrival122(),L"踏上岸");
+            return;
+        }
+        if(s.chapter==3&&archiveLettersRoute()){
             const auto pair120=s.finalArc&ArchiveBothReplies;
-            const bool shore120=s.chapter==3;
             const wchar_t* note120=pair120==ArchiveBothReplies?
-                (shore120?L"两封回信还在袋中。想合卷时，从这里乘船回档案环。":L"港灯照着投信台。两封回信都在，去把它们与原件合卷吧。"):
+                L"两封回信还在袋中。想合卷时，从这里乘船回档案环。":
                 pair120==ArchiveWardReply?
-                (shore120?L"蓝窗的回信封好了。只剩一件事：把那段原声送到换班亭。":L"蓝窗的回信还在。等换班亭也回了信，再到投信台合卷。"):
+                L"蓝窗的回信封好了。只剩一件事：把那段原声送到换班亭。":
                 pair120==ArchiveWatchReply?
-                (shore120?L"班簿上有了名字。交接单还在你手里，去蓝窗找白芦笙。":L"换班亭的回信还在。等蓝窗也回了信，再到投信台合卷。"):
-                (shore120?L"远处传来报班声，医院也亮着灯。原声去换班亭，交接单去蓝窗，先去哪里都行。":L"两份证词还在防水袋里。准备好时，再搭船去晨昏带。");
+                L"班簿上有了名字。交接单还在你手里，去蓝窗找白芦笙。":
+                L"远处传来报班声，医院也亮着灯。原声去换班亭，交接单去蓝窗，先去哪里都行。";
             popup(landing.name,note120,L"踏上岸");
             return;
         }

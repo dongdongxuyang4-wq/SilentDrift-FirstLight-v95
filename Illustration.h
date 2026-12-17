@@ -341,33 +341,11 @@ inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,boo
     float ax=0,ay=0,bx=0,by=0;
     const float aSize=heightAt(attacker,ax,ay),bSize=heightAt(defender,bx,by);
     r.panel(0,0,w,h,rgb(17,31,64),.19f+rest*.12f);
-    if(bSize>0)r.ellipse(bx,by,bSize*.31f,bSize*.071f,rgb(14,16,35),.55f);
-    if(aSize>0){
-        r.ellipse(ax,ay,aSize*.29f,aSize*.065f,rgb(14,16,35),echo?(1.f-rest)*.23f:.50f);
-        if(sword&&age<.67f){
-            BladeMotion motion{beat.combo,0,false};
-            motion.age=age<0?motion.contact()*attack:mix(motion.contact(),motion.length(),smooth(age/.66f));
-            if(echo){
-                const int frame=age<0?0:age<.31f?beat.combo:4;
-                r.sprite(Picture::BladePoses,frame,ax,ay+aSize*.025f,aSize,false,age<0?-4.f:4.f,.60f);
-            }else drawBladeMotion(r,ax,ay,aSize,motion,false);
-        }else if(parry&&age<.53f){
-            const int frame=age<0?0:age<.17f?1:2;
-            r.sprite(Picture::DefensePoses,frame,ax,ay+aSize*.058f,aSize*1.05f,false,-recoil*3.f);
-        }else{
-            r.sprite(Picture::Hero,!sword&&!parry&&age<.46f?4:0,ax,ay,aSize,false,-rest*3.f,echo?(1-rest)*.54f:1.f);
-        }
-    }
-    if(echo){
-        float x=0,y=0;
-        const float size=heightAt(beat.hero,x,y);
-        if(size>0&&std::abs(x-ax)>aSize*.22f)r.sprite(Picture::Hero,0,x,y,size,x>bx,0,.90f);
-    }
-    if(bSize>0){
-        if(age<.52f)r.sprite(age<0?Picture::ArchiveStrike:Picture::ArchiveCaptain,0,bx,
-            by+std::sin(recoil*PI)*bSize*.045f,bSize,true,mix(-attack*5.f,14.f*recoil,smooth((age+.07f)/.13f)));
-        else r.sprite(Picture::LastWatchLowered,0,bx,by,bSize*(.93f+std::sin(age*3.4f)*.008f),true,5.f*(1-rest));
-    }
+    float alongX122=0.f,alongY122=0.f,fromX122=0.f,fromY122=0.f;
+    const V aim122=attacker+V{0,1.50f,0};
+    const bool projected122=r.project(aim122,fromX122,fromY122)&&
+        r.project(aim122+axis,alongX122,alongY122);
+    const bool facesLeft122=projected122?alongX122<fromX122:bx<ax;
     if(aSize>0&&bSize>0&&age>-.22f&&age<.72f){
         const float startY=ay-aSize*.57f,endY=by-bSize*.53f;
         const float bloom=age>=0?std::exp(-age*9.f):0;
@@ -380,7 +358,7 @@ inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,boo
                 const float reach=size*(.65f+ring*.45f)*(1+outgoing*.45f);
                 r.ellipse(endX,travelY,reach,reach*.51f,tint,decay*.71f,false);
             }
-            r.line(ax,startY,endX,travelY,tint,decay*.88f,h*(glyph?.003f:.008f));
+            r.line(ax,startY,endX,travelY,tint,decay*.80f,h*(glyph?.003f:.006f));
             r.line(ax,startY,endX,travelY,rgb(239,254,255),decay*.85f,h*.002f);
         }else if(sword||age>=0){
             const float x=mix(ax,bx,.79f),y=mix(startY,endY,.76f);
@@ -393,7 +371,7 @@ inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,boo
                 const float dx=std::cos(arc)*size*(parry?1.33f:2.4f);
                 const float dy=std::sin(arc)*size*(parry?1.33f:1.04f);
                 const float px=x+dx*std::cos(slant)-dy*std::sin(slant),py=y+dx*std::sin(slant)+dy*std::cos(slant);
-                if(i)r.line(lastX,lastY,px,py,tint,decay*.92f,h*(parry?.004f:.007f));
+                if(i)r.line(lastX,lastY,px,py,tint,decay*.78f,h*(parry?.0035f:.005f));
                 lastX=px;lastY=py;
             }
         }
@@ -405,7 +383,70 @@ inline void drawFinishArena(Renderer& r,const ArchiveFinish& beat,float time,boo
             const float tail=size*.20f*(1-recoil*.6f);
             r.line(x-std::cos(angle)*tail,y-std::sin(angle)*tail,x,y,tint,decay*.94f,h*.0026f);
         }
-        r.panel(0,0,w,h,tint,bloom*(fullFx?.20f:.085f));
+        r.panel(0,0,w,h,tint,bloom*(fullFx?.12f:.055f));
+    }
+    // The single bright, directional crease belongs in the empty space
+    // between the figures; the large five-source shapes never cover them.
+    if(aSize>0.f&&bSize>0.f&&age>=-.06f&&age<.27f){
+        const float fromY=ay-aSize*.55f,toY=by-bSize*.53f;
+        const float dx=bx-ax,dy=toY-fromY,span=std::abs(dx);
+        const float aClear=.25f*aSize,bClear=.26f*bSize;
+        if(span>aClear+bClear+5.f){
+            const float end=1.f-bClear/span,begin=aClear/span;
+            const float u=mix(begin,end,.55f+.45f*smooth((age+.06f)/.12f));
+            const float tail=std::max(begin,u-.15f);
+            const float strength=smooth((age+.06f)/.045f)*(1.f-smooth(age/.27f));
+            const float x=ax+dx*u,y=fromY+dy*u;
+            const float spread=std::clamp(h*.007f,2.f,7.f);
+            for(float side122:{-1.f,1.f})
+                r.line(ax+dx*tail,fromY+dy*tail+side122*spread,x,y,tint,strength,
+                       std::clamp(h*.002f,1.f,2.2f));
+        }
+    }
+
+    if(bSize>0.f)r.ellipse(bx,by,bSize*.31f,bSize*.071f,rgb(14,16,35),.55f);
+    if(aSize>0.f)r.ellipse(ax,ay,aSize*.29f,aSize*.065f,rgb(14,16,35),echo?(1.f-rest)*.23f:.50f);
+    float hx122=0.f,hy122=0.f;
+    const float hSize122=echo?heightAt(beat.hero,hx122,hy122):0.f;
+    struct FinishActor122{int slot;float depth;};
+    std::array<FinishActor122,3> cast122{{{0,r.layerDistance(attacker)},{1,r.layerDistance(defender)},
+                                         {2,echo?r.layerDistance(beat.hero):-1.f}}};
+    std::stable_sort(cast122.begin(),cast122.end(),[](const FinishActor122& a,const FinishActor122& b){
+        return a.depth>b.depth;
+    });
+    for(const auto& actor122:cast122){
+        if(actor122.slot==0&&aSize>0.f){
+            if(sword&&age<.67f){
+                BladeMotion motion{beat.combo,0,false};
+                motion.age=age<0?motion.contact()*attack:mix(motion.contact(),motion.length(),smooth(age/.66f));
+                if(echo){
+                    const int frame=age<0?0:age<.31f?beat.combo:4;
+                    r.sprite(Picture::BladePoses,frame,ax,ay+aSize*.025f,aSize,facesLeft122,
+                        (facesLeft122?-1.f:1.f)*(age<0?-4.f:4.f),.60f);
+                }else drawBladeMotion(r,ax,ay,aSize,motion,facesLeft122);
+            }else if(parry&&age<.53f){
+                const int frame=age<0?0:age<.17f?1:2;
+                r.sprite(Picture::DefensePoses,frame,ax,ay+aSize*.058f,aSize*1.05f,facesLeft122,
+                         (facesLeft122?1.f:-1.f)*recoil*3.f);
+            }else{
+                r.sprite(Picture::Hero,!sword&&!parry&&age<.46f?4:0,ax,ay,aSize,facesLeft122,
+                         (facesLeft122?1.f:-1.f)*rest*3.f,echo?(1.f-rest)*.54f:1.f);
+            }
+        }else if(actor122.slot==1&&bSize>0.f){
+            if(age<.52f)r.sprite(age<0?Picture::ArchiveStrike:Picture::ArchiveCaptain,0,bx,
+                by+std::sin(recoil*PI)*bSize*.045f,bSize,!facesLeft122,
+                (facesLeft122?-1.f:1.f)*mix(-attack*5.f,14.f*recoil,smooth((age+.07f)/.13f)));
+            else{
+                const float settle122=smooth((age-.52f)/.34f);
+                const float knee122=std::sin(settle122*PI);
+                r.plantedCel(Picture::LastWatchLowered,0,bx,by,bSize*(.93f+std::sin(age*3.4f)*.008f),
+                             !facesLeft122,0.f,-.078f*(1.f-rest),.035f*knee122);
+            }
+        }else if(actor122.slot==2&&hSize122>0.f){
+            // A translucent echo may cross behind the living hero; don't
+            // hide the hero merely because they share the same screen x.
+            r.sprite(Picture::Hero,0,hx122,hy122,hSize122,hx122>bx,0,.90f);
+        }
     }
 }
 inline void contactShadow(Renderer& r,float x,float foot,float height,float strength=1.f,float lift=0.f){
@@ -2590,15 +2631,30 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 std::cos(a)>.13f,std::sin(a)<0,g.gliding,g.climbing,1.f,false);
         },true,false);
     }
+    if(!title&&g.s.chapter==4&&bit(g.s.dead,CaptainId)&&!g.s.finalChoice){
+        const V ring122=g.locate(archiveStops()[4]);
+        const V key122=ring122+V{0,2.30f+.10f*std::sin(clock*2.6f),0};
+        // Keep the authored key and socket positions. Anchor the fallback
+        // in the world layer instead of painting it over every character.
+        if(!r.drewArchiveKey())append(ring122,[&,key122](float,float,float){
+            float x,y,pix;
+            if(!r.groundOccludes(key122,.22f)&&canvasPoint(r,key122,x,y,pix)&&
+               x>0.f&&x<r.width&&y>0.f&&y<r.height)
+                drawArchiveKey(r,x,y,std::clamp(pix*.38f,6.f,33.f),-.45f,rgb(255,218,141));
+        },true);
+        if(horizontal(g.s.at,ring122)<12.f&&!r.groundOccludes(ring122,.20f)){
+            float x,y,pix;
+            if(canvasPoint(r,ring122+V{0,.105f,0},x,y,pix)){
+                const float half122=std::clamp(pix*.40f,4.f,18.f);
+                const V amber122=rgb(255,209,126);
+                r.ellipse(x,y,half122,half122*.26f,amber122,.34f,false);
+                r.line(x-half122*.32f,y,x+half122*.32f,y,amber122,.56f,1.2f);
+            }
+        }
+    }
     std::stable_sort(layers.begin(),layers.end(),[](const Layer& a,const Layer& b){return a.depth<b.depth;});
     if(!title)sideMarkers(r,g,clock,dressing.dawnAllocationAge,dressing.archiveConfluenceAge,dressing.archiveLatestMast);
     for(const auto& l:layers)l.paint();
-    if(!title&&g.s.chapter==4&&bit(g.s.dead,CaptainId)&&!g.s.finalChoice&&!r.drewArchiveKey()){
-        const V at=g.locate(archiveStops()[4])+V{0,2.30f+.10f*std::sin(clock*2.6f),0};
-        float x,y,pix;
-        if(canvasPoint(r,at,x,y,pix)&&x>0&&x<r.width&&y>0&&y<r.height)
-            drawArchiveKey(r,x,y,std::clamp(pix*.38f,6.f,33.f),-.45f,rgb(255,218,141));
-    }
     if(!title&&g.archiveMastActive(1)){
         const V pad=archiveClockPad();
         float x,y,pix;

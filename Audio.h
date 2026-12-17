@@ -1095,6 +1095,53 @@ public:
         }
     }
 };
+// Independent chapter-four air. Its noise, oscillators and fades belong to
+// the score owner, not the game or a separate audio device.
+class ArchiveAir122 {
+    float wantOpen=0.f,wantHall=0.f,wantShore=0.f,open=0.f,hall=0.f,shore=0.f;
+    float lowL=0.f,lowR=0.f,edgeL=0.f,edgeR=0.f;
+    uint32_t seed=0x6a1ef39bu,cell=0u,gust=0u,tide=0u;
+    static constexpr uint32_t step(double hz) noexcept {return uint32_t(hz*(4294967296.0/32000.0)+.5);}
+    static float wave(uint32_t phase) noexcept {
+        const float x=float(phase>>16)*(1.f/32768.f)-1.f;
+        return -4.f*x*(1.f-std::abs(x));
+    }
+    float noise() noexcept {
+        seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
+        return float(seed>>16)*(1.f/32768.f)-1.f;
+    }
+    static void fade(float& value,float target) noexcept {
+        value+=(target-value)*(target<value?.00030f:.000175f);
+        if(target==0.f&&value<.00005f)value=0.f;
+    }
+public:
+    void set(float openAir,float hallTone,float shoreAir) noexcept {
+        wantOpen=std::clamp(openAir,0.f,1.f);
+        wantHall=std::clamp(hallTone,0.f,1.f);
+        wantShore=std::clamp(shoreAir,0.f,1.f);
+    }
+    bool active() const noexcept {
+        return wantOpen>0.f||wantHall>0.f||wantShore>0.f||open>0.f||hall>0.f||shore>0.f;
+    }
+    void mix(float& left,float& right) noexcept {
+        fade(open,wantOpen);fade(hall,wantHall);fade(shore,wantShore);
+        const float center=noise(),side=noise();
+        const float l=.64f*center+.36f*side,r=.64f*center-.36f*side;
+        lowL+=(l-lowL)*.016f;lowR+=(r-lowR)*.016f;
+        edgeL+=(l-edgeL)*.16f;edgeR+=(r-edgeR)*.16f;
+        cell+=step(49.0);gust+=step(.31);tide+=step(.21);
+        const float weather=open*(.78f+.16f*wave(gust)+.06f*wave(gust*3u+0x22000000u));
+        const float waveLevel=shore*(.74f+.26f*wave(tide+0x18000000u));
+        const float shelter=hall*(114.f*wave(cell)+118.f*wave(cell*3u+0x20000000u)+
+            216.f*(lowL+lowR));
+        const float wash=waveLevel*(.85f+.15f*wave(gust));
+        left+=shelter+weather*(765.f*lowL+806.f*(edgeL-lowL))+
+            wash*(1880.f*lowL+359.f*(edgeL-lowL));
+        right+=shelter+weather*(765.f*lowR+806.f*(edgeR-lowR))+
+            wash*(1880.f*lowR+359.f*(edgeR-lowR));
+    }
+};
+
 // Three names travelling north. An original short score sitting between
 // the 124 BPM glass combat bed and the 85 BPM dawn shoreline, both in Eb.
 // A held note has its own decaying reed, metal rim and sympathetic octave.
@@ -1350,6 +1397,7 @@ class MusicDeck{
 public:
     StationScore station;
     GangwayAir104 gangwayAir104;
+    ArchiveAir122 archiveAir122;
     NightRound109 north109;
     int volume=65;
     // Preserve queued and rejected PCM and the mix cursor across temporary focus loss.
@@ -1614,9 +1662,11 @@ public:
             // Equal-power fades do not bound correlated peaks. Keep both
             // channels linked, with unity response below the last 0.21 dB.
             float scale=gain;
-            if(gangwayAir104.active()){
+            const bool shipAir122=gangwayAir104.active(),ringAir122=archiveAir122.active();
+            if(shipAir122||ringAir122){
                 pair[0]*=gain;pair[1]*=gain;
-                gangwayAir104.mix(pair[0],pair[1]);
+                if(shipAir122)gangwayAir104.mix(pair[0],pair[1]);
+                if(ringAir122)archiveAir122.mix(pair[0],pair[1]);
                 scale=1.f;
             }
             const float peak=std::max(std::abs(pair[0]),std::abs(pair[1]))*scale;
@@ -1708,11 +1758,13 @@ struct ScoreFrame88 {
     unsigned pressure=0;
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
     float hull104=0.f,wind104=0.f,ward120=0.f,watch120=0.f;
+    float open122=0.f,hall122=0.f,shore122=0.f;
     Crossing109 north109{};
     int applyTo(MusicDeck& target)const{
         target.north109.set(north109);
         target.gangwayAir104.set(hull104,wind104);
         target.gangwayAir104.northAir120(ward120,watch120);
+        target.archiveAir122.set(open122,hall122,shore122);
         target.volume=volume;
         target.station.set(explore,distance,pressure,sync,opened);
         target.station.letter.set(carrying,letterRegion);

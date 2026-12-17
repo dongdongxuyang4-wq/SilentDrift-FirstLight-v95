@@ -187,7 +187,7 @@ try {
         Push-Location $cache
         try {
             Invoke-BuildTool 'cl.exe' (@('/nologo', '/c', '/utf-8', '/std:c++20', '/EHsc', '/W4', '/WX',
-                '/O2', '/MT', '/DUNICODE', '/D_UNICODE', '/MP2') + $defines + @($dirtyCode | ForEach-Object FullName))
+                '/O2', '/bigobj', '/MT', '/DUNICODE', '/D_UNICODE', '/MP2') + $defines + @($dirtyCode | ForEach-Object FullName))
         } finally { Pop-Location }
     }
     $staged = Join-Path $cache 'linked.exe'
