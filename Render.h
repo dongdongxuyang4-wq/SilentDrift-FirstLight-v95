@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v138";
+        base/=L"SilentDrift-FirstLight-v139";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v138\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v139\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v138\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v139\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -4826,6 +4826,59 @@ class Renderer {
         });
         shipStationsDrawn=true;
     }
+    void drawGlassBreathInlay(const Game& game){
+        using Visit = Game::GlassBreathVisit;
+        const auto& v = game.glassBreath;
+        if(game.s.chapter!=2 || v.beat==Visit::Off) return;
+        const auto& frame=shoreEchoLayouts()[2].frame;
+        const auto& grid=shoreSurfaceGrid();
+        Mesh mesh;
+        mesh.vertices.reserve(1008);
+        const auto floorPoint=[&](float u,float z,float lift){
+            V a=frame.point(u,0,z);
+            a.y=grid.height(a.x,a.z)+lift;
+            return a;
+        };
+        // The original glass already follows the same grid. Place a hairline
+        // above its actual facets; depth tests in world space, never a HUD overlay.
+        const auto band=[&](float u,float z,float inner,float width,float start,
+                            float arc,int n,V tint,float lift){
+            const auto p=[&](float a,float rad){
+                return floorPoint(u+rad*std::cos(a),z+rad*std::sin(a),lift);
+            };
+            for(int i=0;i<n;++i){
+                const float a=start+arc*float(i)/n,b=start+arc*float(i+1)/n;
+                mesh.quad(p(a,inner),p(b,inner),p(b,inner+width),p(a,inner+width),tint);
+            }
+        };
+        const V chalk=rgb(234,228,195),aqua=rgb(105,220,218),gold=rgb(243,193,119);
+        const float oscill=.5f+.5f*std::sin((game.time-v.started)*3.1f);
+        if(v.beat==Visit::First || v.beat==Visit::Second){
+            const bool second=v.beat==Visit::Second;
+            const float z=second?1.12f:-1.12f;
+            const V tint=mix(second?gold:aqua,chalk,.22f+.22f*oscill);
+            // One notch on near bank, twin notches on far bank: readable without hue.
+            band(0,z,.27f,.075f,.12f,2.f*PI-.26f,20,tint,.090f);
+            if(second)band(0,z,.42f,.055f,PI*.25f,PI*1.5f,16,tint,.090f);
+            if(v.hold>.015f)band(0,z,.18f,.047f,PI*.5f,2.f*PI*sat(v.hold/.27f),14,chalk,.094f);
+        }
+        const float t=game.time-(v.beat==Visit::Answer?v.answerAt:v.firstAt);
+        const bool exhale=v.beat==Visit::Answer;
+        if(t>=0.f && t<(exhale?2.35f:1.55f)){
+            const float life=exhale?2.35f:1.55f;
+            const float k=smooth(t/life);
+            const float centre=exhale?.13f+1.35f*k:1.4f-1.25f*k;
+            const float tail=std::min(1.f,std::max(0.f,(life-t)/.57f));
+            const V tint=mix(rgb(86,134,146),exhale?gold:aqua,tail);
+            // Both responses stay on the sealed glass; the second opens outward.
+            for(int piece=0;piece<3;++piece)
+                band(0,0,centre,.065f*tail+.009f,piece*(2.f*PI/3.f)+.065f,
+                     2.f*PI/3.f-.13f,11,tint,.088f);
+        }
+        if(mesh.vertices.empty())return;
+        uploadWorldVertices(mesh.vertices);
+        bindDraw(celQuad.Get(),static_cast<UINT>(mesh.vertices.size()));
+    }
     void drawShoreRadioLampMeshes(const Game& game,unsigned visible){
         Mesh lamps;
         lamps.vertices.reserve(480);
@@ -6528,6 +6581,7 @@ public:
             const V doorway{TidePostWalls.east,tidePorch().top+1.5f,TidePorch::midZ};
             recordArrival(1,tidePostSize,doorway,horizontal(game.s.at,game.locate(tideStops()[0])),game.s.tideFlags);
         }
+        if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition) drawGlassBreathInlay(game);
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
         if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
         std::vector<Vertex> nearCanopy;

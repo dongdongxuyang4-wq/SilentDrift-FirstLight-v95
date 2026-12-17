@@ -90,7 +90,7 @@ public:
         WestPrime,WestRelay,WestBleed,EastBolts,EastValve,
         MastHeel,MastToe,MastCatch,MastUnwind,MastWestSeal,MastEastSeal,
         MastWestSend,MastEastSend,MastPair,MastUnlock,GuardSeat103,GuardReturn103,
-        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,ArchiveWax127,Count};
+        WatchShieldL105,WatchShieldC105,WatchShieldR105,WatchWoundL105,WatchWoundC105,WatchWoundR105,ArchiveFolio118,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,ArchiveWax127,WellDraw139,WellExhale139,Count};
     static bool isBridgeLamp(Sample id){return id>=BridgePort&&id<=BridgeStarboardLast;}
     static bool isPumpAction(Sample id){return id>=WestPrime&&id<=EastValve;}
     static bool isMastAction(Sample id){return id>=MastHeel&&id<=MastUnlock;}
@@ -357,11 +357,12 @@ private:
     std::jthread steps98;
     // Immutable, per-gain WAVs. The preparer has no device, owner pointer
     // or command queue; asynchronous playback still owns the usual caches.
-    static constexpr std::array<Sample,25> warmCues111{
+    static constexpr std::array<Sample,27> warmCues111{
         DeckSoft,DeckFirm,GuardSeat103,GuardReturn103,Blade,Impact,Perfect,
         WatchShieldC105,WatchWoundC105,WatchShieldL105,WatchShieldR105,
         WatchWoundL105,WatchWoundR105,WadeSoft,WadeFirm,StoneSoft,StoneFirm,
-        SoilSoft,SoilFirm,Ring,Trace,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119
+        SoilSoft,SoilFirm,Ring,Trace,RampSoft119,RampFirm119,LookoutSoft119,LookoutFirm119,
+        WellDraw139,WellExhale139
     };
     struct PreparedEffects111{
         const int volume111;
@@ -449,13 +450,13 @@ private:
             .68f,.39f,.32f,.49f,.43f,
             .23f,.31f,.43f,.25f,.36f,.36f,1.24f,1.24f,.86f,1.43f,.150f,.240f,
             WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,WatchImpact105::shieldSpan,
-            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f,.896f};
+            WatchImpact105::woundSpan,WatchImpact105::woundSpan,WatchImpact105::woundSpan,.387f,.184f,.204f,.159f,.178f,.896f,.800f,1.250f};
         const std::array<float,Count> pitch={310,140,610,280,480,570,73.4f,109,0,0,181,157,132,116,84,74,106,94,0,0,0,0,
             659.26f,659.26f,659.26f,659.26f,587.33f,82.41f,493.88f,
             329.63f,493.88f,329.63f,493.88f,186.f,234.f,151.f,127.f,96.f,
             349.228f,349.228f,391.995f,391.995f,
             146.832f,293.665f,146.832f,176.f,110.f,
-            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f,0.f};
+            293.665f,440.f,587.33f,293.665f,293.665f,440.f,293.665f,440.f,293.665f,146.832f,293.665f,293.665f,0,0,0,0,0,0,0,114.f,104.f,174.f,157.f,0.f,0.f,0.f};
         const float span=duration[sample],freq=pitch[sample];
         constexpr int rate=EffectRate;
         const int n=int(rate*span);
@@ -464,7 +465,7 @@ private:
         const bool vaultMechanism=sample>=VaultWind&&sample<=VaultRelease;
         const bool beaconSound=sample>=BeaconShoreLights&&sample<=BeaconRadioAnswer;
         const bool incoming105=sample>=WatchShieldL105&&sample<=WatchWoundR105;
-        const int channels=(sample==ArchiveWax127||sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
+        const int channels=(sample==WellDraw139||sample==WellExhale139||sample==ArchiveWax127||sample==ArchiveFolio118||incoming105||shipAction||isBridgeLamp(sample)||vaultMechanism||beaconSound||
                             isPumpAction(sample)||isMastAction(sample))?2:1;
         const int frameBytes=channels*2;
         wave.reserve(WaveHeaderBytes+size_t(n)*size_t(frameBytes));
@@ -472,6 +473,44 @@ private:
         const auto tag=[&](const char* name){wave.insert(wave.end(),name,name+4);};
         tag("RIFF");word(36+n*frameBytes,4);tag("WAVE");tag("fmt ");word(16,4);word(1,2);word(channels,2);
         word(rate,4);word(frameBytes*rate,4);word(frameBytes,2);word(16,2);tag("data");word(n*frameBytes,4);
+        if(sample==WellDraw139||sample==WellExhale139){
+            // Banded air through a column plus two damped glass modes, not a voiced breath.
+            const bool drawing139=sample==WellDraw139;
+            const float a139=2.f*.960f*std::cos(2.f*PI*(drawing139?392.f:307.f)/rate);
+            const float b139=2.f*.948f*std::cos(2.f*PI*(drawing139?705.f:641.f)/rate);
+            uint32_t seed139=drawing139?0x1ca4c71fu:0x7636d819u;
+            float fast139=0.f,slow139=0.f,l139=0.f,ll139=0.f,h139=0.f,hh139=0.f;
+            std::array<float,1024> taps139{};
+            for(int i139=0;i139<n;++i139){
+                const float t139=float(i139)/rate;
+                seed139^=seed139<<13;seed139^=seed139>>17;seed139^=seed139<<5;
+                const float air139=float(seed139>>16)*(1.f/32768.f)-1.f;
+                fast139+=(air139-fast139)*.27f;slow139+=(fast139-slow139)*.026f;
+                const float grain139=fast139-slow139;
+                const float low139=.065f*grain139+a139*l139-.9216f*ll139;
+                const float high139=.038f*grain139+b139*h139-.898704f*hh139;
+                ll139=l139;l139=low139;hh139=h139;h139=high139;
+                const float rise139=drawing139?.48f:.14f, fall139=drawing139?.29f:1.07f;
+                const float breath139=smooth(t139/rise139)*smooth((span-t139)/fall139);
+                const float struck139=smooth((t139-(drawing139?.53f:.12f))/.026f)*
+                    (1.f-smooth((t139-(drawing139?.55f:.22f))/(drawing139?.14f:.43f)));
+                const float dry139=breath139*(.24f*grain139+.32f*l139)
+                    +struck139*(.047f*grain139+.16f*h139);
+                const size_t p139=static_cast<size_t>(i139);
+                const float short139=taps139[(p139+1024u-317u)&1023u];
+                const float long139=taps139[(p139+1024u-743u)&1023u];
+                taps139[p139&1023u]=dry139;
+                const float push139=drawing139?.055f:-.042f;
+                const float amp139=12600.f*gain*smooth((span-t139)/.048f);
+                const auto emit139=[&](float x139){
+                    word(static_cast<uint16_t>(static_cast<int16_t>(
+                        std::clamp(x139*amp139,-32767.f,32767.f))),2);
+                };
+                emit139((1.f-push139)*dry139+.095f*short139+.042f*long139);
+                emit139((1.f+push139)*dry139+.041f*short139+.113f*long139);
+            }
+            return wave;
+        }
         if(sample==ArchiveWax127){
             // A wax edge gives twice. One stiff leaf lifts, catches and relaxes.
             // No chime, drawer or latch. Reflect the same sheet, not extra noise.

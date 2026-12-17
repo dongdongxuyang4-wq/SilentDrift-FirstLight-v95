@@ -1132,6 +1132,57 @@ public:
     BridgeRun bridge;
     RegulatorRun regulator;
     ShoreRadioRun shoreRadio;
+
+    // A voluntary revisit; never serialized and never advances an objective.
+    struct GlassBreathVisit {
+        enum Beat { Off, First, Second, Answer } beat = Off;
+        float started = 0, hold = 0, firstAt = -100, answerAt = -100;
+    } glassBreath;
+    V glassBreathStation(int side) const {
+        const auto& glass = shoreEchoLayouts()[2].frame;
+        // Two ends of the existing 1.14--1.22 m band, away from the recorder legs.
+        return glass.point(0, 0, side == 0 ? -1.12f : 1.12f);
+    }
+    void startGlassBreath() {
+        const auto& stop = shoreStops()[2];
+        if (preview || s.chapter != 2 || !visited(stop) || s.hp <= 0 ||
+            horizontal(s.at, locate(stop)) > 3.3f) return;
+        if (time-lastHurt < 3.f) { message(L"先离开交战，再回来听。"); return; }
+        glassBreath = {};
+        glassBreath.beat = GlassBreathVisit::First;
+        glassBreath.started = time;
+        message(L"盐玻璃井 · 先在一道亮刻纹上停步。走出井沿可随时离开。");
+    }
+    void moveGlassBreath(float dt, const Input& in) {
+        using Visit = GlassBreathVisit;
+        auto& v = glassBreath;
+        if (v.beat == Visit::Off) return;
+        const auto& stop = shoreStops()[2];
+        if (preview || s.chapter != 2 || s.hp <= 0 || lastHurt > v.started ||
+            in.attack || in.parry || in.pulse || in.spell || in.shield || in.trace ||
+            in.dodge || horizontal(s.at, locate(stop)) > 3.65f || !visited(stop)) {
+            v = {}; return; // do not consume the player's input or replace combat feedback
+        }
+        if (v.beat == Visit::Answer) {
+            if (time-v.answerAt >= 2.4f) v = {};
+            return;
+        }
+        const int mark = v.beat == Visit::First ? 0 : 1;
+        const V at = glassBreathStation(mark);
+        // Stand briefly, not a frame-perfect step. Lenient for keyboard and sticks.
+        const bool planted = grounded && !swimming && !gliding && !climbing &&
+                             !moving && horizontal(s.at,at) <= .59f;
+        v.hold = planted ? std::min(.30f,v.hold + dt) : 0.f;
+        if (v.hold < .27f) return;
+        v.hold = 0;
+        if (mark == 0) {
+            v.beat = Visit::Second; v.firstAt = time;
+            message(L"一道细纹收向井心。走到另一边的双刻纹，再停一次。");
+        } else {
+            v.beat = Visit::Answer; v.answerAt = time;
+            message(L"第二道波纹从井底舒开。你退了半步，给下一次呼吸留出位置。");
+        }
+    }
     struct WaterStep{V at{};float time=-100.f;};
     static constexpr size_t WaterStepCapacity=6;
     std::array<WaterStep,WaterStepCapacity> waterSteps{};
@@ -1505,6 +1556,7 @@ public:
         yaw=facing=s.chapter==3?-.69f:0.f;pitch=.20f;vy=0;grounded=true;gliding=climbing=swimming=moving=false;
         effects.clear();slashes.clear();target=nullptr;talk={};statusTimer=0;
         combatContacts.fill({});
+        glassBreath = {};
         waterSteps.fill(WaterStep{});waterStepCount=0;footContact={};
         trace={};trial={};arena={};tide={};well={};well.cores=s.wellPlaced;
         relay={};blade={};attackBuffer=riposte=0;bladeContacts=0;
@@ -2961,6 +3013,16 @@ public:
         case Kind::Echo:{
             std::wstring body=p.lines;
             const bool recorded=visited(p);
+            if (s.chapter==2 && p.index==2 && recorded) {
+                if (glassBreath.beat != GlassBreathVisit::Off) {
+                    glassBreath = {};
+                    message(L"你离开刻纹，井面静下来。");
+                    break;
+                }
+                popup(p.title,std::move(body),L"离开",{},L"在玻璃上听一回",
+                      [this]{startGlassBreath();});
+                break;
+            }
             if(!recorded&&p.index==0){
                 if(bit(s.echo,1))body+=(s.side&VaultRead)?
                     L"\n你翻开候船名单。邮局留的那个空位，会等来谁的脚步？":
@@ -4490,6 +4552,7 @@ public:
         updateArena(dt);if(!talk.title.empty())return;
         updateTide(dt);if(!talk.title.empty())return;
         updateWell(dt);
+        moveGlassBreath(dt,in);
         updateRegionalRelay(dt);
         updateDawn(dt);
         updateRescue(dt);if(!talk.title.empty())return;
