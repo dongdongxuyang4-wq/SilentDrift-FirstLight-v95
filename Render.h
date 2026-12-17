@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v146";
+        base/=L"SilentDrift-FirstLight-v147";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v146\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v147\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v146\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v147\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -98,6 +98,7 @@ struct WindowPlayTraceV99 {
 #include <cstdlib>
 #include "Art.h"
 #include "PostalShelf143.h"
+#include "WallPoemArt147.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
@@ -4669,6 +4670,17 @@ class Renderer {
                 shenHead141=toGrille141*speaking141.headTowardSourceM;
                 shenShoulder141=toGrille141*(-speaking141.shoulderAwayM);
             }
+            if(index==WallPoem147::member&&!attendant&&!motion&&game.s.chapter==1&&
+                game.s.shipDeck==ShipDeck::Lower&&game.wallPoem147.responding()&&
+                !bit(game.s.crew,WallPoem147::member)){
+                const V turn147=unit(V{WallPoem147::faceX-at.x,0.f,WallPoem147::z-at.z});
+                const auto& visit147=game.wallPoem147;
+                const float focus147=smooth((visit147.progress-.77f)/.23f);
+                // Upper-body response only; position, stance and planted feet retain the station.
+                shenHead141=turn147*(.052f*focus147);
+                shenShoulder141=turn147*(-.035f*focus147);
+            }
+
             appendWorldCel(vertices,sheet,cell,at+origin+V{0,soleHeight,0},eye+origin,
                 height,false,0.f,pivot,useSight?2.f+opacity:opacity,(art.ground||fixedStance)?nullptr:motion,flow,dressView,
                 XMFLOAT4{},celGrade86,shenHead141,shenShoulder141);
@@ -4943,6 +4955,27 @@ class Renderer {
             bindDraw(celQuad.Get(),static_cast<UINT>(small143.vertices.size()));
         }
     }
+    std::array<ComPtr<ID3D11Buffer>,3> wallPoemMeshes147;
+    std::array<UINT,3> wallPoemCounts147{};
+    void drawWallPoem147(const Game& game,V origin){
+        if(game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower||
+            horizontal(game.s.at,{WallPoem147::faceX,0.f,WallPoem147::z})>22.f)return;
+        const float progress147=game.wallPoem147.progress;
+        // Closed/fully open plates and their sculpture share one static draw each.
+        // Rebuild only the rotating cover during a transition, never the engraved body.
+        const unsigned mesh147=progress147<=0.f?0u:progress147>=1.f?2u:1u;
+        if(wallPoemMeshes147[mesh147])bindDraw(wallPoemMeshes147[mesh147].Get(),wallPoemCounts147[mesh147]);
+        if(mesh147!=1u)return;
+        static thread_local Mesh movingLid147;
+        movingLid147.vertices.clear();
+        WallPoem147::appendLid(movingLid147,origin,game.wallPoem147.angle());
+        if(!movingLid147.vertices.empty()){
+            uploadWorldVertices(movingLid147.vertices);
+            bindDraw(celQuad.Get(),static_cast<UINT>(movingLid147.vertices.size()));
+        }
+    }
+
+
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
         if(!listen141.live||game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower)return;
@@ -6119,6 +6152,17 @@ public:
             return mesh;
         };
         ship=staticBuffer(inWorld(makeShip()),shipSize);
+        // Build once with the hull on this renderer's device; buffers share its lifetime.
+        Mesh poem147;
+        WallPoem147::appendFixture(poem147,FlightWorldOrigin);
+        wallPoemMeshes147[1]=staticBuffer(poem147,wallPoemCounts147[1]);
+        const size_t poemBackSize147=poem147.vertices.size();
+        WallPoem147::appendLid(poem147,FlightWorldOrigin,0.f);
+        wallPoemMeshes147[0]=staticBuffer(poem147,wallPoemCounts147[0]);
+        poem147.vertices.resize(poemBackSize147);
+        WallPoem147::appendLid(poem147,FlightWorldOrigin,WallPoem147::openAngle);
+        wallPoemMeshes147[2]=staticBuffer(poem147,wallPoemCounts147[2]);
+
         bridgeMeridian=staticBuffer(inWorld(makeBridgeMeridian()),bridgeMeridianCount);
         bridgeGuides=staticBuffer(inWorld(makeBridgeGuides()),bridgeGuideCount);
         shipExterior=staticBuffer(inWorld(makeShipExterior()),shipExteriorSize);
@@ -6689,6 +6733,7 @@ public:
         }
         if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition){
             drawGlassBreathInlay(game);
+            drawWallPoem147(game,origin);
             drawThirdKnockGrille141(game,origin);
             drawPostalShelf143(game);
         }

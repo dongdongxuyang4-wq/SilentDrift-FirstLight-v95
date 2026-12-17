@@ -10,6 +10,7 @@
 #include <vector>
 #include "ShipDecks.h"
 #include "ThirdKnockStory141.h"
+#include "WallPoem147.h"
 // Stability collector only. No clock, allocation or persisted state in normal play.
 struct CheckpointObserver95 {
     virtual void boundary(unsigned stage,uint32_t revision) noexcept=0;
@@ -332,7 +333,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -1216,6 +1217,45 @@ public:
             closePostalSort143();
     }
 
+    // A wall-mounted inspection cover. Only local Game state, no Save fields/callbacks.
+    WallPoem147::Visit wallPoem147;
+    static const Stop& wallPoemStop147(){
+        static const Stop stop{Kind::WallPoem147,0,WallPoem147::faceX,WallPoem147::z,
+            WallPoem147::prompt,WallPoem147::title,L"",{.76f,.66f,.42f}};
+        return stop;
+    }
+    bool wallPoemAllowed147() const {
+        return !preview&&s.chapter==1&&s.shipDeck==ShipDeck::Lower&&!aboardRecall()&&
+            !firstWatch&&s.hp>0.f&&grounded&&!swimming&&!gliding&&std::abs(s.at.y)<.53f;
+    }
+    float wallPoemGap147() const {
+        return horizontal(s.at,{WallPoem147::faceX,0.f,WallPoem147::z});
+    }
+    bool wallPoemReach147() const {
+        return wallPoemAllowed147()&&s.at.x<=WallPoem147::graspLimitX&&wallPoemGap147()<=WallPoem147::reach&&
+            std::abs(s.at.z-WallPoem147::z)<.71f;
+    }
+    const Stop* wallPoemTarget147() const {
+        if(wallPoem147.progress>.03f||wallPoem147.lifting||!wallPoemReach147()||time-lastHurt<.55f)return nullptr;
+        return &wallPoemStop147();
+    }
+    void startWallPoem147(){
+        if(wallPoemTarget147()&&talk.title.empty())wallPoem147.lift(time);
+    }
+    void stopWallPoem147(){wallPoem147={};}
+    void stepWallPoem147(float dt,const Input& in){
+        auto& visit=wallPoem147;
+        if(!visit.lifting&&visit.progress<=0.f)return;
+        // Retreating closes the lid. At the radial skin of the prop, close
+        // immediately so the cover never swings through the player.
+        if(!wallPoemAllowed147()||s.at.x>WallPoem147::graspLimitX){stopWallPoem147();return;}
+        if(!talk.title.empty()||lastHurt>visit.began||in.attack||in.parry||in.pulse||in.spell||
+           in.trace||in.dodge||in.jump||in.interact||wallPoemGap147()>WallPoem147::releaseGap||
+           time-visit.began>WallPoem147::maxWatch)visit.release();
+        visit.step(dt);
+    }
+
+
     // One optional pre-restart listen at the actual stationary radio operator.
     // The beat is local presentation, never a Save field or the recruit action.
     struct ThirdKnock141 {
@@ -1652,6 +1692,7 @@ public:
             (!bit(s.crew,0)&&cut(-8.1f)&&!ShipServicePassage.contains(s.at.x,s.at.z));
     }
     void rebuild(bool regionalTravel=false){
+        stopWallPoem147();
         cancelThirdKnock141();
         closePostalSort143();
         firstWatch=false;
@@ -3358,6 +3399,7 @@ public:
             },garden?(dawnGarden138.phase==DawnGarden138::Phase::Watered?L"看看苗槽":L"给花圃引水"):L"",garden?std::function<void()>{[this]{startDawnGarden138();}}:std::function<void()>{});
             break;
         }
+        case Kind::WallPoem147: startWallPoem147(); break;
         case Kind::PostalSort143:
             operatePostalSort143(p);
             break;
@@ -4702,6 +4744,7 @@ public:
         updateWell(dt);
         moveGlassBreath(dt,in);
         updateSaltDuet145(in);
+        stepWallPoem147(dt,in);
         stepThirdKnock141(in);
         updatePostalSort143(in);
         updateRegionalRelay(dt);
@@ -4734,9 +4777,10 @@ public:
             if(const Stop* garden=dawnGardenTarget138())target=garden;
         if(!target||target==&shoreStops()[1])
             if(const Stop* postal143=postalTarget143())target=postal143;
+        if(!target)target=wallPoemTarget147();
         if(in.interact&&!handleWellCore()){
             if(target){
-                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143)||
+                if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143&&target->kind!=Kind::WallPoem147)||
                    !(in.attack||in.parry||in.pulse||in.spell||in.trace))interact(*target);
             }
             else if(!in.attack&&!in.parry&&!in.pulse&&!in.spell&&nearSurvey116())openSurvey116();
