@@ -2600,19 +2600,30 @@ public:
                     L"主角：忘记的地方呢？\n白芦笙：空着。我会去问当时在场的人。",L"回到走廊");
             });
     }
+    void wardVisitHandoff123(){
+        // Read the player's real deliveries; visiting the ward is never a receipt.
+        if(s.chapter!=3||s.rescueStage!=4||saveFailed||rescue.active||witness.active())return;
+        const auto* next123=archiveLettersRoute();
+        if(!next123)return;
+        const auto replies123=s.finalArc&ArchiveBothReplies;
+        if(next123->kind==Kind::ReturnBoat)message(L"回信已齐 · 从曙线接驳口回档案环");
+        else if(replies123==ArchiveWardReply)message(L"还差换班亭 · 把乘客原声送过去");
+        else if(replies123==ArchiveWatchReply)message(L"还差蓝窗 · 把交接单带给白芦笙");
+        else message(L"两份原件还在 · 蓝窗和换班亭任选一处");
+    }
     // The desk at the hospital can still answer by radio. Only the
     // player standing at the north landing can move the actual screen.
     void rescueFollowup(bool atWindow110=false){
-        if(s.rescueStage!=4)return;
+        if(s.chapter!=3||s.rescueStage!=4)return;
         popup(L"北岸 · 到达以后",s.rescueRoute==1?
             L"接诊员：他们从西堤到的。一个人问能不能坐到窗边，说路上看见了海，进屋反而想再看一眼。\n"
             L"主角：另外两个人呢？\n接诊员：在休息。探视先等他们醒来。":
             L"接诊员：他们从内轨到的。有个人一直在问检修闸的声响。我们把房门轻轻关上，他才睡着。\n"
             L"主角：我能进去看看吗？\n接诊员：等他们醒来，我替你问一声。",
-            L"让他们先休息",{},L"问交接单上的名字",[this,atWindow110]{
+            L"让他们先休息",[this]{wardVisitHandoff123();},L"问交接单上的名字",[this,atWindow110]{
                 popup(L"北岸 · 签收处",L"接诊员把三份交接单摊在桌上。边角还留着转运时压出的折痕。\n"
                     L"接诊员：到达的时间记在这里。原来的名册怎么写，得拿两份放在一起看。\n"
-                    L"主角：原件留好。我去问白芦笙。",L"收好自己的副本",{},
+                    L"主角：原件留好。我去问白芦笙。",L"收好自己的副本",[this]{wardVisitHandoff123();},
                     atWindow110?(s.rescueRoute==1?L"去看西边那扇窗":L"听一听走廊的门"):L"",
                     [this,atWindow110]{if(atWindow110)wardReturn110();});
             });
@@ -2632,15 +2643,15 @@ public:
                 L"\n帘子被铜环卡住，只露出一条天光。窗里有人压低声音：「能不能把海借给我一小会儿？我还没看完。」",
                 L"把帘环拨过接缝",[this]{
                     popup(vista110,L"铜环滑了过去。远处的渡船拐了个弯，灯在水面上拉出一根细线。\n"
-                        L"「就停在这儿。等它走到窗框那边，我就睡。」",L"轻轻退回走廊");
-                },L"让他先休息");
+                        L"「就停在这儿。等它走到窗框那边，我就睡。」",L"轻轻退回走廊",[this]{wardVisitHandoff123();});
+                },L"让他先休息",[this]{wardVisitHandoff123();});
         }else{
             popup(latch110,std::wstring(post110)+
                 L"\n门舌碰到铁框，轻轻响了三声。接诊员一直扶着门：「他一听见这个，就以为又要过闸了。」",
                 L"垫好软布，托住门舌",[this]{
                     popup(quiet110,L"你慢慢松开手。门缝里的光收成一线。你们等了几秒，第四声没来。\n"
-                        L"接诊员把一直端在手里的茶放下了。「这回我也能坐一会儿了。」",L"把脚步放轻");
-                },L"先不打扰");
+                        L"接诊员把一直端在手里的茶放下了。「这回我也能坐一会儿了。」",L"把脚步放轻",[this]{wardVisitHandoff123();});
+                },L"先不打扰",[this]{wardVisitHandoff123();});
         }
     }
     const wchar_t* reunionLines(int member) const{
@@ -3006,10 +3017,10 @@ public:
                     pair120==ArchiveWatchReply?L"船已经靠岸。换班亭的名字写回去了，蓝窗还没收到交接记录。现在回去只能先放着。":
                     pair120==ArchiveBothReplies?L"班簿和交接簿的回信都在袋里。接驳船回到档案环，就能把它们和原件合卷。":
                     L"两个防水袋还没拆封。可以先去蓝窗，也可以先去换班亭。";
-                popup(p.title,note120,L"登船",[this]{crossReturnBoat();},L"留在这里");
+                popup(p.title,note120,L"登船",[this,from123=3+p.index]{crossReturnBoat(from123);},L"留在这里");
                 break;
             }
-            popup(p.title,p.lines,L"登船",[this]{crossReturnBoat();},L"留在这里");break;
+            popup(p.title,p.lines,L"登船",[this,from123=3+p.index]{crossReturnBoat(from123);},L"留在这里");break;
         case Kind::ReturnLetters:
             if(visible(p))openArchiveLetters(p);
             break;
@@ -3383,13 +3394,36 @@ public:
                 L"蓝窗已接诊 · 把原声送到换班亭":L"名字已归还 · 把交接单送到蓝窗");
         });
     }
-    void crossReturnBoat(){
-        if((s.chapter!=3&&s.chapter!=4)||!returnBoatAvailable()||rescue.active||witness.active())return;
-        s.chapter=s.chapter==3?4:3;
-        const auto& landing=returnBoatStops()[s.chapter-3];
-        s.at=locate(landing);
-        s.at.z+=2.05f;
-        rebuild();remember();
+    void crossReturnBoat(int expectedOrigin123=0){
+        const int origin123=s.chapter;
+        if((origin123!=3&&origin123!=4)||!returnBoatAvailable()||(expectedOrigin123&&origin123!=expectedOrigin123)){
+            message(L"这班接驳已经变动 · 请到本岸接驳口重新登船");return;
+        }
+        if(rescue.active||witness.active()){
+            message(rescue.active?L"先暂停或完成当前转运，再乘接驳船":L"先结束手上的证词护送，再乘接驳船");return;
+        }
+        const auto& start123=returnBoatStops()[origin123-3];
+        const V pier123=locate(start123);
+        if((!preview||expectedOrigin123)&&(horizontal(s.at,pier123)>=3.15f||std::abs(s.at.y-pier123.y)>=3.1f)){
+            message(L"请靠近本岸接驳口再登船");return;
+        }
+        Save arrival123=s;
+        arrival123.chapter=origin123==3?4:3;
+        const auto& landing=returnBoatStops()[arrival123.chapter-3];
+        const float landZ123=landing.z+2.05f;
+        arrival123.at={landing.x,floorAt(arrival123.chapter,landing.x,landZ123),landZ123};
+        // Do not reset the playable shore, update the in-memory checkpoint,
+        // or launch the crossing until the ordinary archive write succeeds.
+        arrival123.shipDeck=ShipDeck::Lower;
+        if(!preview&&!storeCheckpoint(arrival123)){
+            popup(start123.name,L"靠岸位置没有写进存档。船未开，你和已收的回信还在原来的渡口。",
+                L"再试登船",[this,origin123]{crossReturnBoat(origin123);},L"留在这里");
+            return;
+        }
+        if(!preview)saveFailed=retryable105=false;
+        s=arrival123;
+        rebuild();
+        checkpoint=s;
         returnBoatRequested=true;
         if(s.chapter==4&&(s.finalArc&ArchiveLettersTaken)){
             popup(landing.name,archiveSeaArrival122(),L"踏上岸");

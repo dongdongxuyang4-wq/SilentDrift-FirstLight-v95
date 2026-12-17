@@ -1095,6 +1095,48 @@ public:
         }
     }
 };
+// The ferry has an unpitched foley bed, not a second horn or score.
+class FerryBed123 {
+    float rope=0.f,wash=0.f,berth=0.f,toRope=0.f,toWash=0.f,toBerth=0.f;
+    float hull=0.f,foamL=0.f,foamR=0.f,creak=0.f;
+    uint32_t seed=0xb716d09du,roll=0u,stretch=0u;
+    static constexpr uint32_t step(double hz) noexcept {return uint32_t(hz*(4294967296.0/32000.0)+.5);}
+    static float tilt(uint32_t phase) noexcept {
+        const float x=float(phase>>16)*(1.f/32768.f)-1.f;
+        return -4.f*x*(1.f-std::abs(x));
+    }
+    float noise() noexcept {
+        seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
+        return float(seed>>16)*(1.f/32768.f)-1.f;
+    }
+    static void ease(float& value,float target) noexcept {
+        value+=(target-value)*(target<value?.00051f:.00025f);
+        if(target==0.f&&value<.00005f)value=0.f;
+    }
+public:
+    void set(float knot,float water,float fender) noexcept {
+        toRope=std::clamp(knot,0.f,1.f);toWash=std::clamp(water,0.f,1.f);
+        toBerth=std::clamp(fender,0.f,1.f);
+    }
+    bool active() const noexcept {
+        return rope>0.f||wash>0.f||berth>0.f||toRope>0.f||toWash>0.f||toBerth>0.f;
+    }
+    void mix(float& left,float& right) noexcept {
+        ease(rope,toRope);ease(wash,toWash);ease(berth,toBerth);
+        roll+=step(.62);stretch+=step(5.35);
+        const float center=noise(),side=.45f*noise();
+        hull+=(center-hull)*.009f;creak+=(center-creak)*.11f;
+        foamL+=(.55f*center+side-foamL)*.067f;
+        foamR+=(.55f*center-side-foamR)*.067f;
+        const float passage=wash*(.83f+.17f*tilt(roll));
+        const float slack=rope*(.73f+.27f*tilt(stretch))*
+            (869.f*(creak-hull)+255.f*(center-creak));
+        const float thud=berth*(1730.f*hull+204.f*(creak-hull));
+        left+=.85f*slack+.92f*thud+passage*(1090.f*hull+1000.f*(foamL-.55f*hull));
+        right+=slack+thud+passage*(1090.f*hull+1000.f*(foamR-.55f*hull));
+    }
+};
+
 // Independent chapter-four air. Its noise, oscillators and fades belong to
 // the score owner, not the game or a separate audio device.
 class ArchiveAir122 {
@@ -1398,6 +1440,7 @@ public:
     StationScore station;
     GangwayAir104 gangwayAir104;
     ArchiveAir122 archiveAir122;
+    FerryBed123 ferryBed123;
     NightRound109 north109;
     int volume=65;
     // Preserve queued and rejected PCM and the mix cursor across temporary focus loss.
@@ -1663,10 +1706,12 @@ public:
             // channels linked, with unity response below the last 0.21 dB.
             float scale=gain;
             const bool shipAir122=gangwayAir104.active(),ringAir122=archiveAir122.active();
-            if(shipAir122||ringAir122){
+            const bool boatAir123=ferryBed123.active();
+            if(shipAir122||ringAir122||boatAir123){
                 pair[0]*=gain;pair[1]*=gain;
                 if(shipAir122)gangwayAir104.mix(pair[0],pair[1]);
                 if(ringAir122)archiveAir122.mix(pair[0],pair[1]);
+                if(boatAir123)ferryBed123.mix(pair[0],pair[1]);
                 scale=1.f;
             }
             const float peak=std::max(std::abs(pair[0]),std::abs(pair[1]))*scale;
@@ -1759,12 +1804,14 @@ struct ScoreFrame88 {
     bool explore=false,opened=false,carrying=false,letterRegion=false,prefetch=false;
     float hull104=0.f,wind104=0.f,ward120=0.f,watch120=0.f;
     float open122=0.f,hall122=0.f,shore122=0.f;
+    float rope123=0.f,wash123=0.f,berth123=0.f;
     Crossing109 north109{};
     int applyTo(MusicDeck& target)const{
         target.north109.set(north109);
         target.gangwayAir104.set(hull104,wind104);
         target.gangwayAir104.northAir120(ward120,watch120);
         target.archiveAir122.set(open122,hall122,shore122);
+        target.ferryBed123.set(rope123,wash123,berth123);
         target.volume=volume;
         target.station.set(explore,distance,pressure,sync,opened);
         target.station.letter.set(carrying,letterRegion);

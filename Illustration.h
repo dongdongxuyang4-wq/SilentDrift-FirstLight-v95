@@ -1501,8 +1501,103 @@ struct WorldDressing {
     int archiveLatestMast=-1;
     float archiveDuelAge=-1.f;
     float mailBeat118=-99.f;
+    bool castingOff123=false;
 };
 
+// The two routes used to share the illustration of a tower-sized transit
+// ring. The rope cleat and the dispatch lantern belong to the actual shore.
+inline void quay123(Renderer& r,const Game& g,const Stop& port,float x,float y,float pix,float clock){
+    if(pix<2.f)return;
+    const bool letters123=port.kind==Kind::ReturnBoat;
+    const bool selected123=g.target==&port;
+    const float h123=pix*(letters123?1.32f:.90f);
+    const V iron123=rgb(43,57,78),cap123=rgb(134,156,161),stone123=rgb(128,129,133);
+    const V patina123=rgb(73,99,110),ivory123=rgb(218,209,178),brass123=rgb(192,144,83);
+    const V amber123=selected123?rgb(255,219,136):letters123?rgb(164,232,237):rgb(196,193,232);
+    float shade123=1.f;
+    float px123,py123;
+    if(r.project(g.s.at,px123,py123)&&r.layerDistance(g.s.at)>r.layerDistance(g.locate(port))&&
+       std::abs(py123-y)<pix*2.9f)
+        shade123=mix(.34f,1.f,smooth((std::abs(px123-x)/pix-.42f)/.88f));
+    r.line(x-pix*.46f,y,x+pix*.47f,y,rgb(27,34,59),shade123*.56f,std::max(1.3f,pix*.13f));
+    r.line(x+pix*.27f,y,x+pix*.68f,y-pix*.17f,rgb(40,40,63),shade123*.30f,pix*.17f);
+    Cutout post123(r,x,y,h123*.01f);
+    const float span123=letters123?1.f:1.38f;
+    post123.root=D2D1::Matrix3x2F::Scale(span123,1.f)*post123.root;
+    post123.base();
+    post123.p("M -44 -6 L -42 -14 L -19 -22 L 39 -19 L 45 -8 L 33 -1 L -30 0 Z",stone123,1.4f,iron123,shade123);
+    post123.p("M -42 -14 L -22 -21 L 40 -19 L 22 -11 L -26 -10 Z",ivory123,.9f,iron123,shade123);
+    post123.p("M -22 -13 L -18 -56 L 19 -56 L 22 -15 L 9 -10 Z",patina123,1.5f,iron123,shade123);
+    post123.p("M 7 -12 L 7 -55 L 19 -56 L 22 -15 Z",iron123,.9f,iron123,shade123);
+    post123.p("M -23 -23 L 22 -25 L 21 -19 L -23 -16 Z",brass123,1.f,iron123,shade123);
+    if(!letters123){
+        post123.p("M -35 -68 L -32 -78 L 31 -79 L 37 -71 L 34 -58 L 15 -58 L 13 -36 L -15 -36 L -16 -57 L -35 -57 Z",iron123,1.5f,iron123,shade123);
+        post123.p("M -32 -77 L -25 -83 L 33 -82 L 37 -71 L -34 -68 Z",cap123,1.4f,iron123,shade123);
+        post123.p("M -27 -54 Q 0 -47 21 -55 L 24 -42 Q 1 -34 -28 -42 Z",brass123,1.1f,iron123,shade123);
+        post123.p("M -24 -51 Q -3 -44 21 -52 M -20 -45 Q -2 -38 21 -46",clear,2.5f,ivory123,shade123);
+        post123.p("M -12 -69 L 13 -70 L 13 -62 L -12 -61 Z",amber123,1.f,iron123,shade123);
+    }else{
+        post123.p("M -22 -57 L -24 -79 L -8 -94 L 11 -94 L 23 -79 L 21 -57 L 12 -50 L -15 -50 Z",iron123,1.5f,iron123,shade123);
+        post123.p("M -27 -79 L -18 -93 L -4 -99 L 16 -95 L 26 -82 L 26 -78 Z",cap123,1.6f,iron123,shade123);
+        post123.p("M -16 -77 L 15 -77 L 15 -58 L -16 -58 Z",amber123,1.5f,brass123,shade123);
+        post123.p("M -15 -76 L -1 -66 L 14 -76 M -15 -59 L -6 -68 M 13 -59 L 4 -68",clear,1.9f,patina123,shade123);
+        post123.p("M -20 -56 L 20 -56 L 24 -49 L -24 -49 Z",brass123,1.f,iron123,shade123);
+        post123.e(0,-67,32,21,amber123,shade123*(.091f+.024f*std::sin(clock*2.6f)));
+    }
+}
+// The maintenance craft has a raised bow and a transparent strip below the
+// keel. Use the ink contour, not the bottom of its atlas, on the two saddles.
+inline void restFerry123(Renderer& r,const Game& g,V at,float x,float y,float pix,float clock){
+    const float h123=pix*2.53f;
+    if(h123<3.f)return;
+    const V ahead123=r.contactCameraForward();
+    const V side123=unit(V{ahead123.z,0.f,-ahead123.x});
+    const V plinth123=rgb(49,61,77),cap123=rgb(132,149,149),brace123=rgb(152,112,79);
+    const V seal123=rgb(41,40,64),rope123=rgb(203,169,116);
+    V base123{at.x,wardGround(at.x,at.z),at.z};
+    float cx123,cy123;
+    if(!r.project(base123,cx123,cy123)){cx123=x;cy123=y;}
+    struct Rest123{float side,keel,footX=0.f,footY=0.f;};
+    std::array<Rest123,2> pair123{{{-.45f,.118f},{.47f,.172f}}};
+    float imageY123=cy123+h123*.118f-pix*.19f;
+    for(auto& strut123:pair123){
+        V place123=base123+side123*(strut123.side*2.53f);
+        place123.y=wardGround(place123.x,place123.z);
+        if(!r.project(place123,strut123.footX,strut123.footY)){
+            strut123.footX=cx123+h123*strut123.side;strut123.footY=cy123;
+        }
+        imageY123=std::min(imageY123,strut123.footY+strut123.keel*h123-pix*.135f);
+    }
+    float opacity123=1.f,hx123,hy123;
+    if(r.layerDistance(g.s.at)>r.layerDistance(at)&&r.project(g.s.at,hx123,hy123)){
+        const float horizontal123=smooth((1.20f-std::abs(hx123-cx123)/h123)/.42f);
+        const float vertical123=smooth((hy123-imageY123+h123)/(.41f*h123))*
+            smooth((imageY123+h123*.78f-hy123)/(.29f*h123));
+        opacity123-=.70f*horizontal123*vertical123;
+    }
+    const float alpha123=opacity123;
+    const float half123=pix*.277f;
+    const auto& a123=pair123[0];const auto& b123=pair123[1];
+    r.line(a123.footX,a123.footY,b123.footX,b123.footY,seal123,.18f*alpha123,pix*.235f);
+    r.line(a123.footX,a123.footY-pix*.048f,b123.footX,b123.footY-pix*.048f,plinth123,.90f*alpha123,pix*.075f);
+    for(const auto& rod123:pair123){
+        const float sx123=rod123.footX,sy123=rod123.footY;
+        const float tx123=cx123+rod123.side*h123,ty123=imageY123-rod123.keel*h123;
+        r.line(sx123-half123,sy123,sx123+half123,sy123,seal123,.68f*alpha123,pix*.105f);
+        r.line(sx123-half123,sy123-pix*.052f,sx123+half123,sy123-pix*.052f,cap123,.96f*alpha123,pix*.082f);
+        for(float edge123:{-1.f,1.f}){
+            r.line(sx123+edge123*half123*.80f,sy123-pix*.07f,tx123+edge123*half123*.28f,
+                ty123-pix*.034f,plinth123,alpha123,pix*.106f);
+            r.line(sx123+edge123*half123*.81f,sy123-pix*.07f,tx123+edge123*half123*.30f,
+                ty123-pix*.021f,brace123,alpha123,pix*.054f);
+        }
+        r.line(tx123-half123,ty123-pix*.012f,tx123+half123,ty123-pix*.012f,seal123,alpha123,pix*.123f);
+        r.line(tx123-half123,ty123+pix*.018f,tx123+half123,ty123+pix*.018f,rope123,.82f*alpha123,pix*.044f);
+    }
+    r.sprite(Picture::MaintenanceFerry,0,cx123,imageY123,h123,true,0,alpha123);
+    const float light123=.135f+.035f*std::sin(clock*1.42f);
+    r.ellipse(cx123-pix*.92f,imageY123-pix*1.32f,pix*.22f,pix*.19f,dawnFerryTint(g.s.ending),light123*alpha123);
+}
 // Keep the painted pump body. The two local fittings differ even when
 // the lamp colour is lost against the sky at a shallow camera angle.
 inline void drawCanalPump(Renderer& r,const Game& g,const Stop& pump,float x,float y,float pix,float clock,bool title){
@@ -1826,6 +1921,54 @@ inline void drawBridgeKeeper115(Renderer& r,const Game& g,const Enemy& foe115,
         r.circle(x115+dir115*rx115,socketY115,std::clamp(pix115*.081f,1.9f,5.5f),ink115,mask115,!cut115);
     }
 }
+struct RescueSight123{
+    float x=0.f,foot=0.f,height=0.f,depth=0.f;
+    bool worldHero=false;
+};
+inline void drawRescueRaider123(Renderer& r,const Enemy& foe,float x,float foot,float pix,
+                                float clock,const RescueSight123& hero){
+    const float h=pix*1.88f;
+    const bool winds=foe.charge>0.f&&foe.stun<=0.f;
+    // These are only a read of the original wind-up and follow-through.
+    const float wind=winds?smooth(1.f-foe.charge/.58f):0.f;
+    const float follow=(!winds&&foe.recovery>.70f&&foe.stun<=0.f)?
+        1.f-smooth((1.02f-foe.recovery)/.32f):0.f;
+    const float stagger=foe.stun>0.f?smooth(foe.stun/.16f):0.f;
+    const V heading{std::sin(foe.yaw),0.f,std::cos(foe.yaw)};
+    const V axisBase=foe.at+V{0,1.f,0};
+    float sx,sy,ex,ey;
+    const float side=r.project(axisBase,sx,sy)&&r.project(axisBase+heading,ex,ey)?
+        std::clamp((ex-sx)/std::max(pix*.45f,2.f),-1.f,1.f):0.f;
+    const float recoil=stagger*std::sin(clock*22.f);
+    const float lean=side*(-.082f*wind+.12f*follow)*h;
+    const float bob=pix*(.064f*std::sin(clock*4.9f+foe.id)-.36f);
+    const float bodyX=x+lean,bodyFoot=foot+bob+h*(.055f*wind-.046f*follow);
+    const float foeDepth=r.layerDistance(foe.at);
+    const float d=hero.depth-foeDepth;
+    const float front=r.usesPlayLayerDepth()?smooth((d+.09f)/.24f):
+        smooth((foot-hero.foot+2.f)/5.f);
+    const float overlapX=smooth((hero.height*.23f+h*.57f-std::abs(bodyX-hero.x))/std::max(3.f,h*.28f));
+    const float overlapY=smooth((std::min(hero.foot,bodyFoot)-std::max(hero.foot-hero.height,bodyFoot-h))/
+        std::max(3.f,h*.39f));
+    // If the hero was already drawn in the world pass even a back raider can
+    // cover that silhouette. Fade the shared pixels by reducing only the
+    // raider's cel, never the hero or the original ground warning.
+    const float cover=hero.height>0.f?overlapX*overlapY*(hero.worldHero?1.f:front):0.f;
+    const float opacity=1.f-.86f*cover;
+    r.ellipse(x,foot,pix*.73f,pix*.18f,rgb(40,39,62),.34f*(1.f-.54f*cover));
+    r.sprite(Picture::Scenery,8,bodyX,bodyFoot,h,false,side*(8.4f*wind-11.f*follow)+3.f*recoil,opacity);
+    if(winds||follow>.01f){
+        const float away=hero.height>0.f&&cover>.10f?(bodyX<hero.x?-1.f:1.f):(side<0.f?-1.f:1.f);
+        const float px=bodyX+away*h*(.22f+.29f*cover),py=bodyFoot-h*.56f;
+        const float width=std::clamp(h*.039f,1.2f,2.9f);
+        const V ink=rgb(33,34,54);
+        const V warm=winds?mix(rgb(225,121,106),rgb(255,211,143),wind):rgb(225,150,122);
+        const float lit=(winds?(.36f+.59f*wind):.42f*follow)*(1.f-.32f*cover);
+        const float hook=h*(.103f+.06f*follow);
+        r.line(px,py,px-away*hook,py+h*.032f,ink,lit,width+1.35f);
+        r.line(px,py,px-away*hook,py+h*.032f,warm,lit,width);
+    }
+}
 inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bool fullFx=true,WorldDressing dressing={}){
     ++g.combatDrawPass;
     r.setWorldArt(g.s.chapter);
@@ -2001,52 +2144,115 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
     }else if(g.s.chapter==3){
         static const std::vector<ScenicProp> basalt=[]{
             std::vector<ScenicProp> out;
-            for(uint32_t i=0;i<168;i++){
-                const float x=mix(-53,53,rand01(113+i*87)),z=mix(-37,99,rand01(771+i*89));
-                const float y=dawnTerrain(x,z);
-                if(y<1.25f||std::abs(x)<5||z>69&&std::abs(x)<15)continue;
-                bool close=false;
-                for(const Stop& stop:dawnStops())if(std::hypot(x-stop.x,z-stop.z)<4.2f){close=true;break;}
-                if(!close&&x<0.f&&z>=-35.f&&z<54.f){
-                    // Keep the rescue and letter approaches open. Use the low
-                    // contour for salt sedge, leave a few tall solitary trees.
-                    for(const Stop& stop120:rescueStops())if(std::hypot(x-stop120.x,z-stop120.z)<4.3f)close=true;
-                    if(std::hypot(x+13.7f,z+15.6f)<3.6f||std::hypot(x+37.1f,z-44.9f)<3.6f)close=true;
-                    if(!close){
-                        const bool tidal120=y<WATER+.87f;
-                        const float shape120=rand01(443u+i*37u);
-                        if(tidal120||shape120<.68f){
-                            const float kind120=tidal120||shape120<.29f?1.f:2.f;
-                            out.push_back({{x,wardGround(x,z),z},mix(.46f,1.12f,rand01(i+31)),kind120,false});
-                        }else out.push_back({{x,wardGround(x,z),z},mix(1.83f,3.32f,rand01(i+31)),0,false});
+            out.reserve(116);
+            constexpr float lane[][2]={{0,-29},{-7,-24},{-15,-20},{-18,-17},{-9,-12},{-4,-6},
+                {-4,8},{-10,13},{-20,15},{-27,18},{-22,25},{-16,32},{-10,40},{-6,51},{-3,59},{0,69}};
+            constexpr float east[][2]={{-4,8},{3,9},{14,10},{26,17},{29,27},{29,39},{18,46},{-4,49}};
+            const auto clearSite123=[&](float x,float z,float margin){
+                const V p{x,0,z};
+                const auto fromLine=[&](V a,V b){
+                    a.y=b.y=0.f;
+                    const V d=b-a;
+                    return horizontal(p,a+d*sat(dot(p-a,d)/std::max(.01f,dot(d,d))));
+                };
+                const auto inLane=[&](const auto& path){
+                    for(size_t i=1;i<std::size(path);++i)
+                        if(fromLine({path[i-1][0],0,path[i-1][1]},{path[i][0],0,path[i][1]})<margin)return true;
+                    return false;
+                };
+                if(inLane(lane)||inLane(east))return false;
+                for(int route=1;route<=2;++route)
+                    for(int k=1;k<5;++k)
+                        if(fromLine(rescuePoint(route,k-1),rescuePoint(route,k))<margin+.29f)return false;
+                for(const Stop& site:dawnStops())if(std::hypot(x-site.x,z-site.z)<margin+2.2f)return false;
+                for(const Stop& site:rescueStops())if(std::hypot(x-site.x,z-site.z)<margin+1.87f)return false;
+                for(const Stop& site:returnBoatStops())if(std::hypot(x-site.x,z-site.z)<margin+2.05f)return false;
+                for(const Stop& site:archiveLetterStops())if(std::hypot(x-site.x,z-site.z)<margin+1.26f)return false;
+                return std::abs(x)<53.5f;
+            };
+            const auto plant=[&](float x,float z,float h,float variety,bool tree){
+                const float y=wardGround(x,z);
+                if(y<WATER+.015f||!clearSite123(x,z,tree?3.65f:1.47f))return;
+                out.push_back({{x,y,z},h,variety,tree});
+            };
+            // Four signature purple willows survive; no rows of matching trees.
+            // Taller dark trees break the ridgeline; the low warm ones sit at the
+            // outer edge of specific groups rather than in evenly spaced scatter.
+            constexpr float silhouettes[][4]={
+                {-29.2f,-20.8f,3.27f,0},{-34.9f,-22.9f,4.44f,3},{-39.2f,-21.8f,2.64f,3},
+                {-47.4f,-14.9f,3.20f,4},{-36.3f,-6.3f,3.99f,3},{-44.9f,9.18f,4.31f,0},
+                {-36.8f,10.1f,2.98f,4},{-34.4f,22.2f,3.62f,3},{-43.9f,30.3f,4.44f,3},
+                {-48.0f,28.1f,2.53f,4},{-49.1f,48.5f,3.15f,0},{-31.0f,53.1f,3.04f,3},
+                {14.1f,-19.5f,3.51f,4},{19.7f,-16.1f,4.83f,3},{23.0f,-16.75f,2.41f,4},
+                {34.8f,-6.2f,3.83f,3},{42.3f,5.78f,3.1f,0},{46.2f,11.8f,3.76f,3},
+                {44.0f,20.2f,2.95f,4},{37.4f,23.9f,4.38f,3},{38.0f,46.4f,3.13f,3},
+                {46.7f,44.85f,2.84f,4},{25.4f,56.4f,3.13f,3}
+            };
+            for(const auto& loc:silhouettes)plant(loc[0],loc[1],loc[2],loc[3],true);
+            constexpr float bankX[]={-48.f,-36.f,-28.f,-18.7f,-7.5f,9.3f,15.3f,23.f,37.f,49.f};
+            for(int inlet=0;inlet<2;++inlet)for(int bank:{-1,1})for(size_t group=0;group<std::size(bankX);++group){
+                const uint32_t grain=static_cast<uint32_t>(113*inlet+group*31+(bank>0?327:0));
+                if(rand01(grain+44)<.25f)continue;
+                const int count=group%3==1?2:3;
+                for(int k=0;k<count;++k){
+                    const float x=bankX[group]+(k-1.f)*.84f+(rand01(grain+k*59)-.5f)*.46f;
+                    const float center=inlet?(35.f+std::sin(x*.079f)*7.1f):(1.2f+std::sin(x*.084f)*4.1f);
+                    // Follow the actual rendered contour, skip dry banks and
+                    // break at established lamp and rescue approach lines.
+                    if(wardGround(x,center)>WATER+.19f)continue;
+                    const float target=WATER+.19f+.31f*rand01(grain+k*37+12);
+                    float a=0.f,b=13.f;
+                    if(wardGround(x,center+bank*b)<target)continue;
+                    for(int j=0;j<9;++j){
+                        const float c=(a+b)*.5f;
+                        if(wardGround(x,center+bank*c)<target)a=c;else b=c;
                     }
-                    continue;
+                    const float z=center+bank*(b+.14f*rand01(grain+102+k*19));
+                    const float size=mix(.46f,1.04f,rand01(grain+k*53+51));
+                    plant(x,z,size,1.f,false);
                 }
-                if(!close)out.push_back({{x,y,z},mix(1.2f,4.2f,rand01(i+31)),0,false});
+            }
+            // The high dry shoulder keeps space between compact, wind-sheared
+            // shrubs; it is deliberately barer than the low ribbon of salt reeds.
+            constexpr float shoulders[][2]={{-11.6f,-29.5f},{-17.4f,-28.1f},{-24.9f,-25.1f},{-24.7f,-22.8f},
+                {-30.6f,-15.0f},{-31.1f,-13.2f},{-41.f,-5.1f},{-39.f,10.8f},{37.f,34.2f},
+                {13.6f,-13.5f},{25.f,-7.1f},{40.2f,10.2f},{40.7f,13.4f},{51.0f,27.f},
+                {-37.f,45.f},{-38.1f,47.1f},{25.9f,48.4f},{23.8f,47.5f}};
+            for(size_t i=0;i<std::size(shoulders);++i)
+                plant(shoulders[i][0],shoulders[i][1],mix(.52f,1.08f,rand01(107u+29u*uint32_t(i))),2.f,false);
+            for(uint32_t i=0;i<168;i+=3){
+                const float x=mix(-53.f,53.f,rand01(113u+i*87u)),z=mix(-37.f,99.f,rand01(771u+i*89u));
+                if(z<69.f||std::abs(x)<15.f)continue;
+                plant(x,z,mix(1.25f,3.11f,rand01(i+313u)),i%2?3.f:4.f,true);
             }
             return out;
         }();
         for(const auto& p:basalt)append(p.at,[&,item=&p](float x,float y,float pix){
             const float h=pix*item->size;
-            r.ellipse(x,y,h*.31f,h*.10f,rgb(27,28,63),.39f);
-            if(item->hue>0.f){
-                if(h<4.f)return;
-                Cutout tuft120(r,x,y,h*.025f,std::sin(item->at.x*2.f+item->at.z)<0.f);
-                const V pen120=rgb(43,59,78);
-                if(item->hue<1.5f){
-                    tuft120.p("M -17 0 L -34 -15 L -16 -8 L -22 -24 L -9 -9 L -4 -37 L 0 -12 L 16 -31 L 9 -9 L 28 -16 L 14 0 Z",rgb(71,117,117),1.35f,pen120);
-                    tuft120.p("M -14 -1 L -20 -15 L -5 -5 L 8 -21 L 6 -6 L 25 -11 L 11 -1 Z",rgb(131,158,129),.9f,pen120);
-                    tuft120.p("M -7 -3 L -12 -28 M 2 -3 L 12 -35 M 10 -2 L 26 -21",clear,1.65f,rgb(199,164,107));
-                    tuft120.p("M -12 -25 L -16 -34 L -13 -37 L -10 -29 Z M 11 -30 L 12 -40 L 17 -43 L 15 -34 Z M 23 -18 L 27 -26 L 32 -27 L 29 -21 Z",rgb(216,192,150),.91f,pen120);
-                }else{
-                    tuft120.p("M -36 -1 L -31 -11 L -19 -13 L -10 -29 L 15 -32 L 24 -18 L 19 -12 L 31 -11 L 36 -2 L 13 1 Z",rgb(61,79,102),1.54f,pen120);
-                    tuft120.p("M -19 -13 L -10 -29 L 15 -32 L 6 -23 L -4 -21 L -7 -9 Z M 3 -6 L 16 -14 L 30 -11 L 22 -7 Z",rgb(131,150,159),1.f,pen120);
-                    tuft120.p("M -20 -14 L -10 -29 L 15 -32 M -34 -6 L -29 -11 L -18 -12 M 17 -14 L 28 -12",clear,1.95f,rgb(193,187,148));
-                    tuft120.p("M -4 -4 L -8 -15 L 0 -8 L 2 -22 L 6 -9 L 16 -16 L 6 -3 Z",rgb(155,115,78),1.f,pen120);
-                }
+            if(h<4.f||r.groundOccludes(item->at,item->size))return;
+            const bool mirror=std::sin(item->at.x*2.f+item->at.z)<0.f;
+            const float alpha=mix(.61f,.90f,smooth((h-5.f)/25.f));
+            const V dark=rgb(38,49,70);
+            r.ellipse(x+h*.035f,y-h*.004f,h*(item->tree?.30f:.24f),
+                h*(item->tree?.061f:.043f),dark,.24f*alpha);
+            if(item->tree){
+                const bool willow=item->hue<.5f;
+                r.sprite(willow?Picture::DawnProps:Picture::Scenery,willow?0:(item->hue>3.5f?1:0),
+                    x,y,h,mirror,std::sin(clock*.84f+item->at.z)*.45f,alpha);
                 return;
             }
-            r.sprite(Picture::DawnProps,0,x,y,h,item->at.x>0,std::sin(clock*.9f+item->at.z)*.39f,.89f);
+            Cutout tuft(r,x,y,h*.025f,mirror);
+            const V pen=rgb(48,63,73);
+            if(item->hue<1.5f){
+                tuft.p("M -22 0 L -34 -11 L -22 -9 L -17 -18 L -13 -9 L -7 -31 L -3 -16 L 2 -30 L 6 -12 L 16 -24 L 13 -7 L 27 -13 L 22 -4 L 32 -7 L 27 -1 Z",rgb(70,109,110),1.22f,pen,alpha);
+                tuft.p("M -18 -2 L -19 -12 L -11 -8 L -10 -23 L -5 -9 L 8 -17 L 6 -7 L 20 -13 L 12 -3 L 22 -2 Z",rgb(118,143,126),.8f,pen,alpha);
+                tuft.p("M -11 -4 L -16 -28 L -21 -35 M 1 -4 L 3 -31 L 6 -41 M 13 -3 L 22 -24 L 29 -30",clear,1.47f,rgb(159,145,106),alpha);
+                tuft.p("M -24 -34 L -24 -41 L -20 -42 L -18 -35 L -20 -32 Z M 3 -41 L 5 -47 L 9 -47 L 9 -41 L 5 -38 Z M 27 -30 L 30 -36 L 33 -36 L 32 -31 L 28 -28 Z",rgb(211,187,131),.72f,pen,alpha);
+            }else{
+                tuft.p("M -30 -2 L -29 -10 L -20 -12 L -21 -19 L -13 -18 L -10 -25 L -3 -22 L 2 -32 L 9 -30 L 14 -23 L 22 -22 L 25 -16 L 21 -11 L 33 -10 L 33 -3 L 17 0 Z",rgb(87,104,100),1.24f,pen,alpha);
+                tuft.p("M -21 -16 L -15 -19 L -11 -24 L -7 -20 L 2 -27 L 1 -20 L -6 -15 L -11 -14 Z M 3 -22 L 8 -29 L 11 -26 L 15 -25 L 18 -20 L 11 -18 L 5 -19 Z M 14 -10 L 23 -13 L 31 -9 L 26 -6 Z",rgb(140,138,108),.73f,pen,alpha);
+                tuft.p("M -18 -2 L -11 -8 L -4 -13 M -6 -2 L 5 -15 L 10 -22 M 7 -2 L 17 -8 L 24 -8",clear,1.12f,rgb(171,146,107),alpha);
+            }
         });
     }else if(g.s.chapter==4){
         for(const auto& prop:archiveDecorations){
@@ -2063,6 +2269,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
     g.forStops([&](const Stop& p){
         if(!g.visible(p))return;
         V at=g.locate(p);
+        if(g.s.chapter==3&&(p.kind==Kind::DawnFerry||p.kind==Kind::ReturnBoat))
+            at.y=wardGround(at.x,at.z);
         if(g.s.chapter==4&&(p.kind==Kind::ArchiveEpilogue||p.kind==Kind::ReturnLetters||
             p.kind==Kind::ArchiveWitness))at.y=archiveCastGround(at.x,at.z);
         append(at,[&,item=&p,at](float x,float y,float pix) {
@@ -2335,7 +2543,10 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if(item->kind==Kind::ReturnLetters&&(item->index==1||item->index==2)){
                     drawLettersFurniture(r,g,item->index,x,y,pix,clock);return;
                 }
-                const int cell=(item->kind==Kind::DawnFerry||item->kind==Kind::ReturnBoat||item->kind==Kind::ReturnLetters)?4:item->kind==Kind::DawnWard?2:
+                if(item->kind==Kind::DawnFerry||item->kind==Kind::ReturnBoat){
+                    quay123(r,g,*item,x,y,pix,clock);return;
+                }
+                const int cell=(item->kind==Kind::ReturnLetters)?4:item->kind==Kind::DawnWard?2:
                     item->kind==Kind::DawnTower?3:
                     (item->kind==Kind::DawnLink||item->kind==Kind::ArchiveLift)?4:0;
                 const float height=pix*(cell==2?6.2f:cell==3?6.7f:cell==4?4.4f:3.5f);
@@ -2400,9 +2611,10 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
             }
         });
     }
-    if(g.s.chapter==3||(g.s.chapter==2&&g.visible(shoreStops()[10]))){
+    if(!dressing.castingOff123&&(g.s.chapter==3||(g.s.chapter==2&&g.visible(shoreStops()[10])))){
         const V berth=dressing.movingFerry?*dressing.movingFerry:dawnFerryPosition(g.s.chapter,g.s.chapter==3?1.f:0.f);
-        append(berth,[&](float x,float y,float pix){
+        append(berth,[&,berth](float x,float y,float pix){
+            if(g.s.chapter==3&&!dressing.movingFerry){restFerry123(r,g,berth,x,y,pix,clock);return;}
             const float bob=std::sin(clock*2.4f)*pix*.065f;
             const bool mirrored=g.s.chapter==3;
             const V tint=dawnFerryTint(g.s.ending);
@@ -2524,8 +2736,18 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 person2D(r,x,y,pix,i+1,clock,horizontal(at,g.s.at)>2.5f?g.stride+i:0,0,true,false,false,false);
             },false,true,castHeight(1.f,i+1));
         }
+        const bool ambush123=g.s.chapter==3&&g.rescue.active&&g.rescue.ambush;
+        RescueSight123 sight123;
+        if(ambush123){
+            float pix123;
+            if(canvasPoint(r,g.s.at,sight123.x,sight123.foot,pix123)){
+                sight123.height=castHeight(pix123,0);
+                sight123.depth=r.layerDistance(g.s.at);
+                sight123.worldHero=r.drewPlayerInWorld();
+            }
+        }
         for(const auto& e:g.enemies)if(e.hp>0&&!g.shipGuardBehindDoor(e)&&(!dressing.hideRegulator||e.id!=RegulatorId))
-            append(e.at,[&,enemy=&e](float x,float y,float pix){
+            append(e.at,[&,enemy=&e,ambush123,sight123](float x,float y,float pix){
             if(r.groundOccludes(enemy->at,enemy->boss?3.8f:2.5f))return;
             if(enemy->id==RiftKeeperId){
                 const float h=pix*4.65f;
@@ -2575,6 +2797,8 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                     r.ellipse(x,y-pix*2.7f,pix*1.4f,pix*.33f,rgb(255,226,135),.37f);
                     r.line(x-pix*.9f,y-pix*2.7f,x+pix*.9f,y-pix*2.7f,rgb(255,244,201),.96f,3.f);
                 }
+            }else if(ambush123&&Game::isRescueRaider(*enemy)){
+                drawRescueRaider123(r,*enemy,x,y,pix,clock,sight123);
             }else if(enemy->boss){
                 person2D(r,x,y,pix,9,clock,0,enemy->charge>0?.17f:0.f,false,false,false,false);
             }else{
@@ -2600,7 +2824,7 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if(enemy->charge>0)r.ellipse(x,y-height*.73f,pix*.65f,pix*.53f,rgb(251,167,111),.28f);
             }
         });
-        if(!dressing.movingFerry)append(g.s.at,[&](float x,float y,float pix) {
+        if(!dressing.movingFerry&&!dressing.castingOff123)append(g.s.at,[&](float x,float y,float pix) {
             if(r.drewPlayerInWorld())return;
             float fx,fy;
             const float height=castHeight(pix,0);

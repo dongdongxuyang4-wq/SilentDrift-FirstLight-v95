@@ -1886,53 +1886,107 @@ inline Mesh makeDawn(){
         const int a=j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;
         m.vertices.insert(m.vertices.end(),{grid[a],grid[d],grid[e],grid[a],grid[e],grid[b]});
     }
-    // Tide memory on the west inlet and hospital channel. Clip to the
-    // actual two terrain triangles, not a horizontal stripe across the path.
-    // Small decal bias only; no new walkable surface or collision.
+    // Keep both low banks on the real ground triangles. A wet clay apron,
+    // broken shell crest and a drier slate shoulder replace the hard paint edge.
     {
-        auto tide120=[&](const Vertex& a,const Vertex& b,const Vertex& c){
+        const auto tintBank123=[&](const Vertex& a,const Vertex& b,const Vertex& c,int key){
             const float mx=(a.pos.x+b.pos.x+c.pos.x)/3.f,mz=(a.pos.z+b.pos.z+c.pos.z)/3.f;
-            const float lo=std::min(a.pos.y,std::min(b.pos.y,c.pos.y));
-            const float hi=std::max(a.pos.y,std::max(b.pos.y,c.pos.y));
-            if(mx>-6.f||mx<-54.f||mz<-12.f||mz>42.f||lo>WATER+.95f||hi<WATER-.05f)return;
+            if(mx<-54.f||mx>53.f||mz<-32.f||mz>54.f)return;
+            const float area=smooth((mx+54.f)/6.f)*smooth((53.f-mx)/7.f)*
+                smooth((mz+32.f)/6.f)*smooth((54.f-mz)/7.f);
+            if(area<.01f)return;
+            const auto contour=[](V p){
+                return p.y-WATER+.075f*std::sin(.83f*p.x+.61f*p.z)+
+                    .037f*std::sin(2.18f*p.x-.73f*p.z);
+            };
+            const float va=contour(a.pos),vb=contour(b.pos),vc=contour(c.pos);
+            const float lo=std::min(va,std::min(vb,vc)),hi=std::max(va,std::max(vb,vc));
+            struct Point{Vertex v;float d;};
             const auto layer=[&](float bottom,float top,V tint,float strength){
                 if(lo>=top||hi<=bottom)return;
-                std::array<Vertex,8> poly={a,b,c},next{};
+                std::array<Point,8> ring={Point{a,va},Point{b,vb},Point{c,vc}},next{};
                 int n=3;
-                for(int pass=0;pass!=2;++pass){
-                    const float level=pass?top:bottom;
+                for(int pass=0;pass<2;++pass){
+                    const float edge=pass?top:bottom;
                     int count=0;
                     for(int k=0;k<n;++k){
-                        const Vertex& l=poly[k]; const Vertex& r=poly[(k+1)%n];
-                        const bool left=pass?l.pos.y<=level:l.pos.y>=level;
-                        const bool right=pass?r.pos.y<=level:r.pos.y>=level;
-                        if(left)next[count++]=l;
-                        if(left!=right&&l.pos.y!=level&&r.pos.y!=level){
-                            const float f=(level-l.pos.y)/(r.pos.y-l.pos.y);
-                            next[count++]={mix(l.pos,r.pos,f),unit(mix(l.normal,r.normal,f)),
-                                           mix(l.color,r.color,f),11.f,0.f};
+                        const Point& l=ring[k];const Point& r=ring[(k+1)%n];
+                        const bool in=pass?l.d<=edge:l.d>=edge,out=pass?r.d<=edge:r.d>=edge;
+                        if(in)next[count++]=l;
+                        if(in!=out&&l.d!=edge&&r.d!=edge){
+                            const float t=(edge-l.d)/(r.d-l.d);
+                            next[count++]={{mix(l.v.pos,r.v.pos,t),unit(mix(l.v.normal,r.v.normal,t)),
+                                mix(l.v.color,r.v.color,t),11.f,0.f},edge};
                         }
                     }
-                    poly=next;n=count;if(n<3)return;
+                    if(count<3)return;
+                    ring=next;n=count;
                 }
                 for(int k=0;k<n;++k){
-                    Vertex& v=poly[k];
-                    const float wear=.81f+.15f*std::sin(v.pos.x*2.74f+v.pos.z*1.23f);
-                    v.color=mix(v.color,tint,strength*wear);
-                    v.pos.y+=.012f;
+                    const V p=ring[k].v.pos;
+                    const float shell=.66f+.30f*smooth(.45f+.49f*noise(p.x*2.28f,p.z*3.21f));
+                    // Salt crust breaks into scattered patches where the bank is steep.
+                    const float relief=.71f+.29f*sat(ring[k].v.normal.y);
+                    ring[k].v.color=mix(ring[k].v.color,tint,area*strength*shell*relief);
+                    ring[k].v.pos.y+=.010f;
                 }
-                for(int k=2;k<n;++k)m.vertices.insert(m.vertices.end(),{poly[0],poly[k-1],poly[k]});
+                for(int k=2;k<n;++k)m.vertices.insert(m.vertices.end(),{ring[0].v,ring[k-1].v,ring[k].v});
             };
-            layer(WATER-.05f,WATER+.31f,rgb(42,79,91),.92f);
-            layer(WATER+.31f,WATER+.38f,rgb(195,202,174),.95f);
-            layer(WATER+.38f,WATER+.74f,mz>15.f?rgb(156,122,96):rgb(94,138,140),.72f);
+            layer(-.12f,.25f,rgb(52,95,101),.93f);
+            layer(.25f,.45f,rgb(138,154,138),.87f);
+            layer(.45f,.87f,mz<13.f?rgb(105,128,131):rgb(135,126,105),.68f);
+            // Fractured shell/slate impressions, flush to one real triangle;
+            // these are not rocks with a second collision surface.
+            const bool approach=mx<-6.9f&&mx>-24.3f&&mz>-31.4f&&mz<-24.25f&&
+                                mz<(-.57f*mx-31.70f)-1.7f;
+            const bool scarceSilt=hi>.28f&&lo<1.0f&&mz>-11.5f&&mz<52.f;
+            if((!approach&&!scarceSilt)||key%7>1)return;
+            const float v=rand01(static_cast<uint32_t>(key)*2269u+801u);
+            const auto at=[&](float u,float w,float lift){return a.pos*(1.f-u-w)+b.pos*u+c.pos*w+V{0,lift,0};};
+            const float a0=.14f+.12f*v,c0=.14f+.091f*(1.f-v);
+            const float len=.25f+.144f*v;
+            const V face=mix(rgb(68,100,110),rgb(140,151,138),v);
+            m.quad(at(a0,c0,.018f),at(a0+len,c0+.031f,.018f),
+                   at(a0+len*.76f,c0+.132f,.018f),at(a0+.058f,c0+.105f,.018f),face,11.f);
+            m.tri(at(a0+.022f,c0+.027f,.021f),at(a0+len*.86f,c0+.051f,.021f),
+                  at(a0+.084f,c0+.081f,.021f),rgb(166,164,141),11.f);
         };
         for(int j=0;j<nz;++j)for(int i=0;i<nx;++i){
             const int a=j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;
-            tide120(grid[a],grid[d],grid[e]);tide120(grid[a],grid[e],grid[b]);
+            tintBank123(grid[a],grid[d],grid[e],a*2);
+            tintBank123(grid[a],grid[e],grid[b],a*2+1);
         }
     }
-    m.quad({-63,WATER,-48},{-63,WATER,108},{65,WATER,108},{65,WATER,-48},rgb(40,58,99),12);
+    // The dock keeps its original water quad material and ferry datum.
+    // In the two inland channels reuse the depth-graded shore shader in
+    // the wet cells only. The old checker-like gleam is not laid over it.
+    {
+        constexpr int row0=20,row1=63;
+        constexpr float z0=startZ+step*row0,z1=startZ+step*row1;
+        const V open=rgb(40,58,99);
+        m.quad({-63,WATER,-48},{-63,WATER,z0},{65,WATER,z0},{65,WATER,-48},open,12.f);
+        m.quad({-63,WATER,z1},{-63,WATER,108},{65,WATER,108},{65,WATER,z1},open,12.f);
+        const V glaze=rgb(61,114,128),up{0,1,0};
+        auto wet=[&](const Vertex& ground){
+            return Vertex{{ground.pos.x,WATER,ground.pos.z},up,glaze,16.f,0.f,
+                std::clamp(WATER-ground.pos.y,-.25f,3.15f),0.f};
+        };
+        const auto deep=[&](float x,float z){return Vertex{{x,WATER,z},up,glaze,16.f,0.f,2.9f,0.f};};
+        for(int j=row0;j<row1;++j){
+            for(int i=0;i<nx;++i){
+                const int a=j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;
+                if(std::min(std::min(grid[a].pos.y,grid[b].pos.y),
+                            std::min(grid[d].pos.y,grid[e].pos.y))>WATER+.017f)continue;
+                const Vertex u=wet(grid[a]),v=wet(grid[b]),w=wet(grid[d]),x=wet(grid[e]);
+                m.vertices.insert(m.vertices.end(),{u,w,x,u,x,v});
+            }
+            const int l=j*(nx+1),r=l+nx,l1=l+nx+1,r1=r+nx+1;
+            const Vertex a=wet(grid[l]),b=wet(grid[l1]),c=wet(grid[r]),d=wet(grid[r1]);
+            const auto l0=deep(-63.f,a.pos.z),l2=deep(-63.f,b.pos.z);
+            const auto r0=deep(65.f,c.pos.z),r2=deep(65.f,d.pos.z);
+            m.vertices.insert(m.vertices.end(),{l0,l2,b,l0,b,a,c,d,r2,c,r2,r0});
+        }
+    }
     const auto footpath=[&](std::initializer_list<V> points,float width,V hue){
         const std::vector<V> path(points);
         std::vector<V> offset;
