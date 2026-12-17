@@ -347,6 +347,7 @@ struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V co
 #include "Recall.h"
 #include "Bridge.h"
 #include "ShoreRadio.h"
+#include "SaltDuet145.h"
 #include "GardenStory138.h"
 #include "ShipOrder.h"
 #include "ShoreBeacon.h"
@@ -1133,6 +1134,30 @@ public:
     BridgeRun bridge;
     RegulatorRun regulator;
     ShoreRadioRun shoreRadio;
+    SaltDuet145::Run saltDuet145; // No save fields, unlocks, radio flags, or rewards.
+    void stopSaltDuet145()noexcept{saltDuet145.active=false;}
+    void toggleSaltDuet145(){
+        if(saltDuet145.active){stopSaltDuet145();return;}
+        if(preview||s.chapter!=2||s.hp<=0||!grounded||swimming||climbing||gliding||
+           time-lastHurt<1.20f||std::hypot(s.at.x-SaltDuet145::poleX,s.at.z-SaltDuet145::poleZ)>2.65f)return;
+        ++saltDuet145.number;
+        saltDuet145.started=time;
+        saltDuet145.active=true;
+        // No generic toast: it can overwrite the real shore objective.
+    }
+    void updateSaltDuet145(const Input& in){
+        if(!saltDuet145.active)return;
+        if(preview||s.chapter!=2||s.hp<=0||swimming||climbing||gliding||
+            in.attack||in.parry||in.pulse||in.spell||in.shield||in.trace||in.dodge||
+            lastHurt>saltDuet145.started||time-saltDuet145.started>=SaltDuet145::duration||
+            std::hypot(s.at.x-SaltDuet145::poleX,s.at.z-SaltDuet145::poleZ)>SaltDuet145::range){
+            stopSaltDuet145();return;
+        }
+        // Hostile wind-up near the pole must take priority even before a hit.
+        for(const auto& foe:enemies)if(foe.hp>0&&foe.charge>0.f&&horizontal(foe.at,s.at)<5.5f){
+            stopSaltDuet145();return;
+        }
+    }
 
     struct PostalSort143 {
         enum class Phase { Off, Turn, Press, Seen };
@@ -1638,6 +1663,7 @@ public:
         dawnPassagePending=false;
         archivePassagePending=false;
         dawnGarden138={};dawnGardenCue138.clear();dawnGardenCueUntil138=0.f;
+        stopSaltDuet145();
         if(!regionalTravel)for(auto& parked:residentEnemies)parked.reset();
         const bool restoredResidents=restoreResidents();
         if(s.chapter!=1)s.shipDeck=ShipDeck::Lower;
@@ -2866,20 +2892,27 @@ public:
     void interactShoreRadio(const Stop& p){
         if(!visible(p))return;
         if(p.index==0){
+            const auto polePage145=[&](std::wstring title,std::wstring body,std::wstring first,
+                                      std::function<void()> normal={}){
+                // The normal primary action, title, and body remain verbatim.
+                // Only a deliberate secondary selection can start a new mix.
+                popup(std::move(title),std::move(body),std::move(first),std::move(normal),
+                    saltDuet145.active?L"合上本地双声":L"试听 · 一岸两声",[this]{toggleSaltDuet145();});
+            };
             if(!(s.side&ShoreRadioStarted)){
-                popup(p.title,p.lines,L"查找两座天线",[this]{startShoreRadio124();});
+                polePage145(p.title,p.lines,L"查找两座天线",[this]{startShoreRadio124();});
             }else if(s.side&ShoreRadioResult){
-                popup(p.title,s.side&ShoreRadioPublic?
+                polePage145(p.title,s.side&ShoreRadioPublic?
                     L"西坡的回铃响过，公共频道里传来东岸的声音。\n「有人能借我一根伞骨吗？」":
                     L"盐脊的报时声里，夜班人问：「第七码头，你还醒着吗？」\n「我在。你慢慢说。」",L"继续探索");
             }else if((s.side&ShoreRadioTones)==ShoreRadioTones){
-                popup(p.title,L"回铃和报时声对上了。两段呼号已经收齐。\n去第七码头值班台，回应那声「渡口还开着」。",L"跟着回铃走");
+                polePage145(p.title,L"回铃和报时声对上了。两段呼号已经收齐。\n去第七码头值班台，回应那声「渡口还开着」。",L"跟着回铃走");
             }else if(s.side&ShoreRadioWest){
-                popup(p.title,L"盐海短波：还差盐脊转发塔的报时声。\n往东北看，塔顶立着三支瓷管。",L"继续查找");
+                polePage145(p.title,L"盐海短波：还差盐脊转发塔的报时声。\n往东北看，塔顶立着三支瓷管。",L"继续查找");
             }else if(s.side&ShoreRadioEast){
-                popup(p.title,L"盐海短波：还差西坡转发塔那声回铃。\n往西北看，塔顶挂着两只铜铃。",L"继续查找");
+                polePage145(p.title,L"盐海短波：还差西坡转发塔那声回铃。\n往西北看，塔顶挂着两只铜铃。",L"继续查找");
             }else{
-                popup(p.title,p.lines,L"继续查找");
+                polePage145(p.title,p.lines,L"继续查找");
             }
             return;
         }
@@ -4668,6 +4701,7 @@ public:
         updateTide(dt);if(!talk.title.empty())return;
         updateWell(dt);
         moveGlassBreath(dt,in);
+        updateSaltDuet145(in);
         stepThirdKnock141(in);
         updatePostalSort143(in);
         updateRegionalRelay(dt);

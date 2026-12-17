@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v144";
+        base/=L"SilentDrift-FirstLight-v145";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v144\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v145\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v144\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v145\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -2679,6 +2679,7 @@ class Renderer {
     }
     ComPtr<ID2D1RenderTarget> overlay;
     ComPtr<ID2D1SolidColorBrush> brush;
+    ComPtr<ID2D1BitmapBrush> bridgePaneBrush145;
     struct FadeSlot {
         std::array<float,5> stops{};
         ComPtr<ID2D1LinearGradientBrush> stroke;
@@ -3490,10 +3491,18 @@ class Renderer {
             }
             return game.movementFloor(anchor.x,anchor.z);
         };
-        const auto surfaceAt=[&](V anchor,float y0){
+        const auto receiverY=[&](V anchor,bool postalInk){
+            const float physical=floorY(anchor);
+            if(!postalInk)return physical;
+            const float raster=shoreSurfaceGrid().height(anchor.x,anchor.z);
+            // In this narrow dry work lane, use the same visible triangulated
+            // bank as the rack feet. Do not seat a contact in open water.
+            return raster>WATER+.04f&&std::abs(raster-physical)<.31f?raster:physical;
+        };
+        const auto surfaceAt=[&](V anchor,float y0,bool postalInk=false){
             constexpr float dx=.135f;
             const auto grade=[&](V step){
-                const float a=floorY(anchor+step)-y0,b=y0-floorY(anchor-step);
+                const float a=receiverY(anchor+step,postalInk)-y0,b=y0-receiverY(anchor-step,postalInk);
                 if(std::abs(a)>.28f||std::abs(b)>.28f){
                     const float smallGrade=std::abs(a)<std::abs(b)?a:b;
                     return std::abs(smallGrade)>.28f?0.f:smallGrade/dx;
@@ -3550,9 +3559,9 @@ class Renderer {
                 (std::max(support.pivot,1.f-support.pivot)+.13f)+.10f);
         }
         const auto add=[&](V anchor,float radius,float strength=1.f,float castHeightMetres=0.f,
-                           V centreOffset=V{},const char* kind="single"){
-            const float y0=floorY(anchor);
-            const XMFLOAT4 plane=surfaceAt(anchor,y0);
+                           V centreOffset=V{},const char* kind="single",bool postalInk=false){
+            const float y0=receiverY(anchor,postalInk);
+            const XMFLOAT4 plane=surfaceAt(anchor,y0,postalInk);
             const V receiverAt{anchor.x,y0,anchor.z};
             const bool boot=castHeightMetres>0.f||(airContactManaged&&contactSlot==0);
             if(!airContactManaged||contactSlot!=0)
@@ -3663,7 +3672,12 @@ class Renderer {
             add(game.s.at,.81f+.25f*std::min(lift,2.4f),.56f*fade,0.f,V{},"air");
         }
         if(drawPlayer&&!wet){
+            const bool postalInk=game.s.chapter==2&&game.grounded&&!game.swimming&&
+                !game.climbing&&!game.gliding&&
+                (horizontal(game.s.at,Game::postalFoot143(0))<=.68f||
+                 horizontal(game.s.at,Game::postalFoot143(1))<=.68f);
             heroShadowSupport=support.contact;
+            if(postalInk)heroShadowSupport.y=receiverY(support.contact,true);
             const bool restingFront=support.picture==Picture::HeroFrontRest;
             if(restingFront||(support.picture==Picture::HomewardRest&&support.cell==0)){
                 const V bodyView=unit(V{eye.x-game.s.at.x,0,eye.z-game.s.at.z});
@@ -3672,12 +3686,12 @@ class Renderer {
                 const float toeSpan=support.height*(restingFront?86.f/1503.f:60.f/1188.f);
                 V shoeOffset=alongBoot*toeSpan;
                 shoeOffset.y=std::clamp(dot(shoeOffset,support.grade),-.22f,.22f);
-                const bool leftMark=add(support.contact-shoeOffset,.236f,.91f,support.height,alongBoot*toeSpan,"first");
-                const bool rightMark=add(support.contact+shoeOffset,.236f,.91f,support.height,alongBoot*(-toeSpan),"second");
+                const bool leftMark=add(support.contact-shoeOffset,.236f,.91f,support.height,alongBoot*toeSpan,"first",postalInk);
+                const bool rightMark=add(support.contact+shoeOffset,.236f,.91f,support.height,alongBoot*(-toeSpan),"second",postalInk);
                 heroShadeBound=leftMark||rightMark;
             }else heroShadeBound=add(support.contact,.39f,.94f,support.height,
-                                     V{game.s.at.x-support.contact.x,0,game.s.at.z-support.contact.z});
-            add(V{game.s.at.x,support.contact.y,game.s.at.z},.91f,.48f,0.f,V{},"diffuse");
+                                     V{game.s.at.x-support.contact.x,0,game.s.at.z-support.contact.z},"single",postalInk);
+            add(V{game.s.at.x,support.contact.y,game.s.at.z},.91f,.48f,0.f,V{},"diffuse",postalInk);
             if(heroShadeBound&&support.height>.1f){
                 // Bind the exact crop chosen by playerFooting for this draw.
                 // Keep the AO contacts, replace only their old tapered body.
@@ -3694,7 +3708,7 @@ class Renderer {
                 castWorld.y=support.foot.y+origin.y;
                 V castFoot=support.contact;
                 castFoot.y=support.foot.y;
-                data.castPlane[0]=surfaceAt(castFoot,floorY(castFoot));
+                data.castPlane[0]=surfaceAt(castFoot,receiverY(castFoot,postalInk),postalInk);
                 data.playerCastBase={castWorld.x,castWorld.y,castWorld.z,support.height};
                 data.playerCastUV={castU0,castV0,castU1-castU0,castV1-castV0};
                 data.playerCastFit={castPivot,1.f/castSpan,support.height/castSpan,support.pivot};
@@ -4968,6 +4982,23 @@ class Renderer {
             appendShoreRadioLights(lamps,stop,tint,phase,tower&&!recorded,
                 stop.index==3&&recorded&&(game.s.side&ShoreRadioPublic),
                 tower&&!recorded&&game.shoreRadio.held(stop.index-1,game.time));
+            if(stop.index==0&&game.saltDuet145.active){
+                // The display is part of the existing sloped receiver glass.
+                // A long horizontal bar is copper, three uprights are porcelain.
+                const float pan=SaltDuet145::blend(game.s.at.x,game.s.at.z);
+                const auto mark=[&](float x0,float x1,float z0,float z1,V color){
+                    const auto on=[&](float x,float z){return housing(x,.815f+(.42f-z)*(.227f/.375f),z);};
+                    lamps.quad(on(x0,z1),on(x1,z1),on(x1,z0),on(x0,z0),color,3.f);
+                };
+                const V amber=rgb(252,215,151),pale=rgb(209,246,246),off=rgb(82,104,112);
+                mark(-.40f,-.064f,.248f,.279f,off);
+                mark(-.40f,-.40f+.322f*(.61f-.36f*pan),.243f,.279f,amber);
+                for(int i=0;i<3;++i){
+                    const float voiceX=.13f+.079f*i,barEdge=.298f;
+                    mark(voiceX,voiceX+.032f,barEdge-.115f,barEdge,off);
+                    mark(voiceX,voiceX+.032f,barEdge-(.058f+.021f*i)*(.68f+.32f*pan),barEdge,pale);
+                }
+            }
         }
         if(!lamps.vertices.empty()){
             uploadWorldVertices(lamps.vertices);
@@ -5766,6 +5797,7 @@ class Renderer {
     }
     ComPtr<ID2D1Bitmap> linChannelBitmap;
     void resetPictures(){
+        bridgePaneBrush145.Reset();
         discardLanding97();
         linChannelBitmap.Reset();
         coastBitmap.Reset();coastUploaded.reset();
@@ -7305,6 +7337,50 @@ public:
         float w=art.width*s,h=art.height*s;
         float x=(width-w)*.5f+slide,y=(height-h)*.5f+lift;
         overlay->DrawBitmap(prepare(art),D2D1::RectF(x,y,x+w,y+h),opacity,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    }
+    // The existing painted bridge still carries the actors and the steps.
+    // Only the interior of two known outer panes samples a second time.
+    // The masks stop short of the painted mullions, portraits and blade.
+    void bridgeWindowDepth145(float t,float zoom,float slide,float lift,bool detailed){
+        auto& plate=loadPicture(Picture::Bridge);
+        if(plate.width!=1672u||plate.height!=941u)return;
+        if(!bridgePaneBrush145){
+            const auto opts=D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP,D2D1_EXTEND_MODE_CLAMP,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            if(FAILED(overlay->CreateBitmapBrush(prepare(plate),&opts,nullptr,bridgePaneBrush145.GetAddressOf())))return;
+        }
+        const float scale=std::max(float(width)/1672.f,float(height)/941.f)*zoom;
+        const float left=.5f*(float(width)-1672.f*scale)+slide;
+        const float top=.5f*(float(height)-941.f*scale)+lift;
+        D2D1_MATRIX_3X2_F old{};overlay->GetTransform(&old);
+        transform(D2D1::Matrix3x2F(scale,0,0,scale,left,top));
+        constexpr const char* port145="M 154 103 L 249 149 L 220 210 L 122 177 Z";
+        constexpr const char* center145="M 686 435 L 751 461 L 733 506 L 672 493 Z";
+        const float advance=smooth(t/5.7f),pass=smooth((t-1.27f)/2.42f);
+        const float pulse=smooth((t-2.32f)/.35f)*(1.f-smooth((t-2.67f)/.84f));
+        const float finish=smooth((t-3.13f)/1.22f);
+        const auto outside=[&](const char* mask,float dx,float dy,float opacity){
+            bridgePaneBrush145->SetOpacity(opacity);
+            bridgePaneBrush145->SetTransform(D2D1::Matrix3x2F::Translation(dx,dy));
+            overlay->FillGeometry(cached(mask),bridgePaneBrush145.Get());
+        };
+        // Negative deck drift is distinct from the outward motion in the panes.
+        // A one-pixel offset can't produce a fast flicker in reduced effects.
+        const float drift=detailed?1.f:.34f;
+        outside(port145,(-3.f+10.f*advance)*drift,(1.1f-2.6f*pass)*drift,.66f);
+        outside(center145,(-2.2f+7.6f*advance)*drift,(.8f-1.9f*pass)*drift,.62f);
+        const V glaze=rgb(128,199,240),ember=rgb(255,173,100),warm=rgb(255,207,143);
+        // Far pane edges, then existing console housings and stair lips.
+        // Keep the light off the people, all captions and the order cassette.
+        line(153,105,248,150,glaze,.13f+.15f*pass,1.45f);
+        line(685,436,750,462,glaze,.11f+.18f*pass,1.35f);
+        line(673,493,732,506,glaze,.12f+.14f*finish,1.25f);
+        line(670,517,748,533,ember,.12f+.51f*pulse,2.1f);
+        line(752,534,779,540,warm,.14f+.30f*pulse,1.4f);
+        line(911,553,941,556,ember,.12f+.22f*finish,1.6f);
+        line(1140,708,1220,698,warm,.11f+.19f*finish,1.6f);
+        line(1434,693,1487,686,warm,.10f+.22f*finish,1.65f);
+        transform(old);
     }
     // Use the original 1672 x 941 hospital illustration and its actual
     // zoom transform. The vehicle beacon, ward windows and quay reflections

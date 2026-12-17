@@ -13,6 +13,7 @@
 #include "Assets.h"
 #include "World.h"
 #include "GardenMusic138.h"
+#include "SaltDuet145.h"
 
 // Shared by music and the independent footstep channel. A review port may
 // substitute the endpoints only. Buffer ownership and recovery stay in the decks.
@@ -1576,6 +1577,7 @@ class MusicDeck{
 public:
     StationScore station;
     GardenMusic138 garden138;
+    SaltDuet145::Bus saltDuet145;
     GangwayAir104 gangwayAir104;
     ArchiveAir122 archiveAir122;
     FerryBed123 ferryBed123;
@@ -1826,6 +1828,7 @@ public:
     size_t trackFrame(MusicCue id)const{return size_t(id)<TrackCount?cueSampleOffsets[size_t(id)]/2:0;}
     void mixSamples(int16_t* output,int count,float desired){
         if(!output||count<=0||cue==MusicCue::Count)return;
+        const bool mixSaltDuet145=saltDuet145.active();
         for(int i=0;i<count;++i){
             float pair[2]{};
             if(fadeIn){
@@ -1838,6 +1841,7 @@ public:
                 if(--fadeIn==0)finishFade();
             }else mixTrack(size_t(cue),pair,1.f);
             if(garden138.active())garden138.mix(pair[0],pair[1]);
+            if(mixSaltDuet145)saltDuet145.mix(pair[0],pair[1]);
             station.mix(pair[0],pair[1]);
             if(north109.active())north109.mix(pair[0],pair[1]);
             gain+=(desired-gain)*.00065f;
@@ -1947,12 +1951,14 @@ struct ScoreFrame88 {
     Crossing109 north109{};
     GardenMusic138::Stage garden138=GardenMusic138::Stage::Off;
     bool gardenQuiet138=false;
+    SaltDuet145::MixFrame saltDuet145{};
     unsigned refreshBanks124=0;
     int applyTo(MusicDeck& target)const{
         // The owner may clear a stale open failure, never a running sample head.
         target.station.retryUnmapped124(refreshBanks124);
         target.north109.set(north109);
         target.garden138.set(garden138,gardenQuiet138);
+        if(saltDuet145.play||target.saltDuet145.active())target.saltDuet145.set(saltDuet145);
         target.gangwayAir104.set(hull104,wind104,lookoutPane136);
         target.gangwayAir104.northAir120(ward120,watch120);
         target.archiveAir122.set(open122,hall122,shore122);

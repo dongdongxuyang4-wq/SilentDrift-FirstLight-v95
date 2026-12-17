@@ -4,8 +4,22 @@ namespace PostalShelf143 {
     inline constexpr float x=32.66f,z=34.08f;
     inline float ground(float xx,float zz){return shoreSurfaceGrid().height(xx,zz);}
     inline V point(float u,float y,float v,float bed){return {x+u,bed+y,z+v};}
+    inline constexpr float northGrip=1.075f,southGrip=-1.10f;
+    inline void linkage(Mesh& m,V a,V b,float size,V tone){
+        const V axis=unit(b-a);
+        if(length(axis)<.5f)return;
+        const V crosswise=unit(cross(axis,std::abs(axis.y)>.93f?V{1,0,0}:V{0,1,0}))*size;
+        const V thick=unit(cross(axis,crosswise))*size;
+        const V corner[]{crosswise+thick,crosswise-thick,thick*(-1.f)-crosswise,thick-crosswise};
+        for(int i=0;i<4;++i){
+            const V l=corner[i],r=corner[(i+1)%4];
+            m.quad(a+l,b+l,b+r,a+r,tone*(i%2?.76f:1.f),18.f);
+        }
+        m.quad(a+corner[0],a+corner[1],a+corner[2],a+corner[3],tone*.81f,18.f);
+        m.quad(b+corner[3],b+corner[2],b+corner[1],b+corner[0],tone,18.f);
+    }
     inline Mesh makeFixture(){
-        Mesh m;m.vertices.reserve(450);
+        Mesh m;m.vertices.reserve(1050);
         const float y=ground(x,z);
         const V iron=rgb(38,60,73),oldJade=rgb(67,117,115),brass=rgb(185,132,82),
                 paper=rgb(229,214,171),stone=rgb(99,117,127);
@@ -26,15 +40,25 @@ namespace PostalShelf143 {
         q(-.266f,.118f,-.80f,.80f,1.51f,1.58f,brass,iron);
         q(-.043f,.06f,-.538f,-.51f,.89f,1.48f,brass,iron);
         q(-.043f,.06f,.51f,.538f,.89f,1.48f,brass,iron);
-        for(float u:{-.47f,.47f}){
-            const float zz=u<0?-1.075f:1.08f;
-            const float terminal=ground(x+.105f,z+zz)-y;
-            q(-.025f,.223f,zz-.13f,zz+.13f,terminal-.16f,terminal+.12f,stone,iron);
-            q(.026f,.093f,zz-.03f,zz+.03f,terminal+.08f,1.01f,brass,iron);
-            q(.008f,.139f,zz-.09f,zz+.09f,1.00f,1.06f,paper,oldJade);
-            q(.055f,.222f,zz-.045f,zz+.045f,1.06f,1.09f,brass,iron);
+        // Keep the old posts and sorting board. These two pinned rods carry
+        // the actual controls out to dry players' reach, rather than a second copy.
+        for(float end:{southGrip,northGrip}){
+            const float inner=end<0?-.74f:.74f;
+            linkage(m,point(-.035f,.79f,inner,y),point(1.0f,1.045f,end,y),.067f,iron);
+            linkage(m,point(.09f,.91f,inner,y),point(1.0f,1.075f,end,y),.033f,brass);
+            q(.94f,1.05f,end-.059f,end+.059f,1.005f,1.119f,brass,iron);
         }
-        // Real paper corners on either side; the centre stays an empty slot.
+        // A shallow, south-facing cubby on one braced extension. The
+        // retaining arm and knee stay connected to the original frame.
+        linkage(m,point(.025f,.83f,-.69f,y),point(1.53f,.84f,-.68f,y),.096f,oldJade);
+        linkage(m,point(.17f,.43f,-.63f,y),point(1.56f,.77f,-.67f,y),.071f,iron);
+        linkage(m,point(.19f,.48f,-.605f,y),point(.19f,.77f,-.555f,y),.041f,brass);
+        q(.98f,1.67f,-.94f,-.58f,.69f,.780f,brass,iron);
+        q(.98f,1.67f,-.94f,-.58f,1.216f,1.29f,brass,iron);
+        q(.98f,1.039f,-.94f,-.58f,.77f,1.23f,oldJade,iron);
+        q(1.611f,1.67f,-.94f,-.58f,.77f,1.23f,oldJade,iron);
+        q(1.039f,1.611f,-.665f,-.58f,.76f,1.235f,rgb(42,48,54),iron);
+        // Old paper belongs to the rack, not to the vacant cubby.
         for(float v:{-.443f,.443f}){
             const auto p=[&](float zz,float h){return point(-.031f,h,v+zz,y);};
             m.quad(p(-.108f,.934f),p(-.108f,1.18f),p(.099f,1.16f),p(.115f,.934f),paper,18.f);
@@ -43,50 +67,53 @@ namespace PostalShelf143 {
     }
     inline void appendMotion(Mesh& m,float tongue,float reveal,bool armed){
         const float y=ground(x,z);
-        const V frame=rgb(117,151,144),dark=rgb(24,39,49),bronze=rgb(188,127,66),ivory=rgb(247,220,166);
-        const float open=smooth(sat(tongue));
-        const float down=smooth(sat(reveal));
-        const auto side=[&](float extent,float lift,float front,std::array<V,4>& box){
-            const float cosine=std::cos(1.39f*open),sine=std::sin(1.39f*open);
-            const float here=.052f+sine*.102f;
-            box[0]=point(front,.94f+lift,-extent,y);
-            box[1]=point(front,.94f+lift,extent,y);
-            box[2]=point(here+front,.94f+lift+.57f*cosine,extent,y);
-            box[3]=point(here+front,.94f+lift+.57f*cosine,-extent,y);
+        const V brass=rgb(199,144,83),wood=rgb(81,107,105),ivory=rgb(243,215,153);
+        const float open=smooth(sat(tongue)),down=smooth(sat(reveal));
+        const auto world=[&](float u,float h,float v){return point(u,h,v,y);};
+        const auto handle=[&](V pivot,V tip,float span,V ink){
+            linkage(m,pivot,tip,.033f,rgb(43,61,66));
+            linkage(m,tip-V{0,0,span},tip+V{0,0,span},.039f,ink);
         };
-        std::array<V,4> f{};
-        side(.468f,0.f,.038f,f);
-        m.quad(f[0],f[3],f[2],f[1],frame,18.f);
-        m.quad(f[1],f[2],f[3],f[0],dark,18.f);
-        for(float zSide:{-1.f,1.f}){
-            const float seam=zSide*.42f;
-            const V a=point(.04f,.958f,seam-.018f,y),b=point(.04f,.958f,seam+.018f,y);
-            const V d=point(.090f+.102f*std::sin(1.39f*open),.948f+.57f*std::cos(1.39f*open),seam-.018f,y);
-            const V c=d+V{0,0,.036f};
-            m.quad(a,d,c,b,bronze,18.f);
+        const float turn=1.28f*open;
+        const V pivot=world(.994f,1.078f,northGrip);
+        const V finger=world(1.05f,1.078f+.26f*std::cos(turn),northGrip+.13f*std::sin(turn));
+        // Real pivot plate beside the north grip. Its sides stay attached
+        // through the twist; a contrasting diagonal identifies its motion
+        // without a billboard or an extra gameplay interaction.
+        const V lift{0,.284f*std::cos(turn),.176f*std::sin(turn)};
+        const V across{.122f,0,0};
+        const V deep=unit(cross(across,lift))*.015f;
+        const V plateLeft=pivot-across+deep,plateRight=pivot+across+deep;
+        const V upperRight=plateRight+lift,upperLeft=plateLeft+lift;
+        const V opposite=deep*(-2.f);
+        const V verdigris=rgb(61,111,111), edgeMetal=rgb(203,156,92);
+        m.quad(plateLeft,plateRight,upperRight,upperLeft,verdigris,18.f);
+        m.quad(upperLeft+opposite,upperRight+opposite,plateRight+opposite,plateLeft+opposite,verdigris*.82f,18.f);
+        linkage(m,plateLeft,upperLeft,.013f,edgeMetal);linkage(m,plateRight,upperRight,.013f,edgeMetal);
+        linkage(m,upperLeft,upperRight,.014f,edgeMetal);
+        linkage(m,plateLeft+lift*.28f,plateRight+lift*.72f,.011f,edgeMetal);
+        handle(pivot,finger,.062f,mix(brass,ivory,open));
+        handle(world(.994f,1.078f,southGrip),
+               world(1.05f+.014f*down,1.306f-.204f*down,southGrip),
+               .077f,armed?mix(brass,ivory,.30f+.44f*down):brass);
+        // The physical slot door retreats into the fascia as the pressure
+        // arm lowers. No image, letter or name fills the opening.
+        const float coverTop=mix(1.209f,.782f,down);
+        if(coverTop>.789f){
+            const V a=world(1.04f,.783f,-.947f),b=world(1.61f,.783f,-.947f),
+                    c=world(1.61f,coverTop,-.947f),d=world(1.04f,coverTop,-.947f);
+            m.quad(a,b,c,d,wood,18.f);m.quad(d,c,b,a,wood,18.f);
         }
-        // The light comes up inside the inset, not on a world-space billboard.
-        const float warm=down;
-        const float left=-.354f,right=.354f;
-        const auto p=[&](float off,float zz,float yy){return point(off,yy,zz,y);};
-        if(warm>.01f){
-            m.quad(p(-.019f,left,.93f),p(-.019f,left,1.46f),p(-.019f,right,1.46f),p(-.019f,right,.93f),
-                mix(dark,rgb(77,68,54),warm),18.f);
-            for(float sign:{-1.f,1.f}){
-                const float z0=sign*.280f,z1=sign*.299f;
-                m.quad(p(-.016f,std::min(z0,z1),.96f),p(-.016f,std::min(z0,z1),1.415f),
-                       p(-.016f,std::max(z0,z1),1.415f),p(-.016f,std::max(z0,z1),.96f),mix(frame,ivory,warm),2.f);
-            }
-            m.quad(p(-.014f,-.288f,1.392f),p(-.014f,-.288f,1.419f),p(-.014f,.288f,1.419f),p(-.014f,.288f,1.392f),
-                   mix(frame,ivory,warm),2.f);
+        if(down>.01f){
+            const V glow=mix(rgb(112,91,67),ivory,down*.80f);
+            const auto rim=[&](float a,float b,float lo,float hi,float depth){
+                const V u=world(a,lo,depth),v=world(b,lo,depth),w=world(b,hi,depth),q=world(a,hi,depth);
+                m.quad(u,v,w,q,glow,2.f);m.quad(q,w,v,u,glow,2.f);
+            };
+            rim(1.060f,1.087f,.79f,1.185f,-.735f);
+            rim(1.565f,1.592f,.79f,1.185f,-.735f);
+            rim(1.085f,1.572f,.79f,.816f,-.736f);
+            rim(1.085f,1.572f,1.159f,1.185f,-.736f);
         }
-        const float latchY=1.10f-.17f*down;
-        const auto lever=[&](float v,float zSide,V color){
-            const V base=point(.108f,1.047f,v,y),top=point(.212f,latchY,v,y);
-            m.quad(base+V{0,0,-.024f},top+V{0,0,-.041f},top+V{0,0,.041f},base+V{0,0,.024f},color,18.f);
-            const float y0=top.y-.018f,y1=top.y+.018f;
-            m.quad({top.x,y0,top.z-zSide},{top.x,y1,top.z-zSide},{top.x,y1,top.z+zSide},{top.x,y0,top.z+zSide},color,armed?2.f:18.f);
-        };
-        lever(-1.075f,.073f,mix(bronze,ivory,down));
     }
 }
