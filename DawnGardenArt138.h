@@ -2,13 +2,13 @@
 // Silent Drift v138, "Unlit Nursery": local Dawn coordinates. Include after Art.h.
 // Display only. Interactive coordinates and history belong to the game caller.
 namespace DawnGardenArt138 {
-inline constexpr V valveStep{-25.f,0.f,70.4f},bedStep{-20.f,0.f,73.1f};
-inline constexpr V along{.880f,0.f,.475f},bank{-.475f,0.f,.880f};
+using Layout=DawnGarden138;
+inline constexpr V valveStep{Layout::valveX,0.f,Layout::valveZ},bedStep{Layout::bedX,0.f,Layout::bedZ};
+inline constexpr V along{Layout::alongX,0.f,Layout::alongZ},bank{Layout::bankX,0.f,Layout::bankZ};
 inline constexpr V valve{valveStep.x+bank.x*.90f,0.f,valveStep.z+bank.z*.90f};
-// Keep the old E landing unchanged. Give the tray the other half of the
-// shot by running the lever on a short real linkage from its work side.
-inline constexpr V bed{bedStep.x+bank.x*.90f+along.x*1.85f,0.f,bedStep.z+bank.z*.90f+along.z*1.85f};
-inline constexpr V serviceFoot{bedStep.x+bank.x*.29f+along.x*.16f,0.f,bedStep.z+bank.z*.29f+along.z*.16f};
+inline constexpr V bed{Layout::trayX,0.f,Layout::trayZ};
+inline constexpr V serviceFoot{bed.x+along.x*Layout::endAlong+bank.x*Layout::gripSide,0.f,
+                               bed.z+along.z*Layout::endAlong+bank.z*Layout::gripSide};
 inline V on(V p,float rise){p.y=wardGround(p.x,p.z)+rise;return p;}
 inline V point(V at,float u,float v,float y){return at+along*u+bank*v+V{0,y,0};}
 inline constexpr int stoneR=83,stoneG=83,stoneB=104;
@@ -124,9 +124,15 @@ inline Mesh makeDawnGardenFixed138(){
     box(m,b,-.99f,.94f,-.098f,.099f,.16f,.19f,grout,rock);
     box(m,on(serviceFoot,0),-.17f,.19f,-.14f,.14f,-.12f,.165f,stone,rock);
     rod(m,on(serviceFoot,.115f),handleBase(),.094f,body);
-    const V linkage=point(b,-1.125f,-.325f,.36f);
-    rod(m,handleBase()-V{0,.071f,0},linkage,.036f,brass);
-    rod(m,handleBase()-bank*.10f,handleBase()+bank*.10f,.076f,brass);
+    // The one end grip still operates the original divider through a
+    // low continuous linkage pinned to the outside of the old tray.
+    const V endPin=point(b,.96f,-.468f,.208f),inletPin=point(b,-.968f,-.468f,.208f);
+    rod(m,handleBase()-V{0,.071f,0},endPin,.032f,brass);
+    rod(m,endPin,inletPin,.023f,brass,6);
+    rod(m,inletPin,point(b,-.968f,-.410f,.228f),.024f,brass,6);
+    for(float u:{-.76f,-.08f,.65f})
+        rod(m,point(b,u,-.478f,.208f),point(b,u,-.406f,.208f),.015f,brass*.80f,6);
+    rod(m,handleBase()-along*.10f,handleBase()+along*.10f,.076f,brass);
     pipe(m);
     return m;
 }
@@ -145,9 +151,9 @@ inline void appendDawnGardenState138(Mesh& m,bool valveOpen,bool watered,float f
     rod(m,collar()+main*.14f,collar()+main*.27f,.062f,grip);
     // Press lever lies back after the physical action; no strobing light or phantom plant.
     const bool pressed=watered||flow01>.36f;
-    const V p=handleBase(),tip=p+along*(pressed?.275f:.112f)+V{0,pressed?.052f:.255f,0};
+    const V p=handleBase(),tip=p-bank*(pressed?.275f:.112f)+V{0,pressed?.052f:.255f,0};
     rod(m,p,tip,.037f,iron);
-    rod(m,tip-bank*.105f,tip+bank*.105f,.047f,grip);
+    rod(m,tip-along*.105f,tip+along*.105f,.047f,grip);
     for(int i=0;i<9;++i){
         const float u=-.98f+i*.216f,right=u+.214f;
         V dry=mix(rgb(98,77,75),rgb(130,103,91),rand01(138901u+31u*i));

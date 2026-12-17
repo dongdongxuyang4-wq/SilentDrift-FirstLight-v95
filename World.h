@@ -645,13 +645,19 @@ struct DawnGarden138{
     enum class Phase{Idle,ToValve,ToBed,Watering,Watered};
     Phase phase=Phase::Idle;
     float since=0.f;
-    static constexpr float boardX=-22.f,boardZ=71.f,valveX=-25.f,valveZ=70.4f,bedX=-20.f,bedZ=73.1f;
+    static constexpr float boardX=-22.f,boardZ=71.f,valveX=-25.f,valveZ=70.4f;
+    // One tray, one end lever, and one existing E stop. Keep its stance
+    // separate from the tray centre so ordinary approach opens a side view.
+    static constexpr float alongX=.880f,alongZ=.475f,bankX=-.475f,bankZ=.880f;
+    static constexpr float trayX=-20.f+bankX*.90f+alongX*1.85f,trayZ=73.1f+bankZ*.90f+alongZ*1.85f;
+    static constexpr float endAlong=1.68f,workSide=-1.04f,gripSide=-.46f;
+    static constexpr float bedX=trayX+alongX*endAlong+bankX*workSide,bedZ=trayZ+alongZ*endAlong+bankZ*workSide;
     static constexpr float reach=1.50f,range=14.f,waterTime=1.25f;
 };
 inline const auto& dawnGardenStops138(){
     static const std::array<Stop,2> list={{
         {Kind::DawnGarden138,0,DawnGarden138::valveX,DawnGarden138::valveZ,L"花圃水栓",L"扳开水栓",L"",{.62f,.84f,.81f}},
-        {Kind::DawnGarden138,1,DawnGarden138::bedX,DawnGarden138::bedZ,L"花圃苗槽",L"压柄引水",L"",{.70f,.91f,.72f}}
+        {Kind::DawnGarden138,1,DawnGarden138::bedX,DawnGarden138::bedZ,L"苗槽另一头的铜柄",L"压柄引水",L"",{.70f,.91f,.72f}}
     }};
     return list;
 }
@@ -3392,7 +3398,7 @@ public:
                 L"\n本班回执：八站先供电。其余三十八站按备用电能维持的时长排班。":
                 L"\n本班回执：四十六站各报一次表读数。守夜人用缩写给下一班留位置。";
             const bool garden=p.index==2&&dawnGardenAllowed138();
-            if(garden)body+=L"\n先沿细铜管找到水栓，再回到苗槽压下手柄。可以随时离开，不影响原来的任务。";
+            if(garden)body+=L"\n先沿细铜管找到水栓，再绕苗槽外沿走到另一头，压下铜柄。可以随时离开，不影响原来的任务。";
             popup(p.title,std::move(body),visited(p)?L"收好记录":L"写进航志",[this,entry]{
                 if(!bit(s.dawnArchive,entry->index)&&entry->index==1)s.shield=100;
                 s.dawnArchive|=1u<<entry->index;remember();

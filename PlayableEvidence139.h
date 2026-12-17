@@ -70,7 +70,9 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     const Stop& valve=dawnGardenStops138()[0];
     const Stop& bed=dawnGardenStops138()[1];
     const V readPoint{board.x,0,board.z-.40f};
-    const V bedPoint{bed.x+.67f,0,bed.z+.28f};
+    const V bedPoint{bed.x,0,bed.z};
+    const V oldSide{-19.3461f,0,73.42065f};
+    const V grip=DawnGardenArt138::serviceFoot;
     const auto open=[&](const char* stage){
         require(g.target==&board,"Original flowerbed reading marker missing");
         tap(e);
@@ -98,7 +100,7 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     require(g.dawnGarden138.phase==Phase::Idle&&readRaw()==original&&g.saveRevision==revision,"Leaving the optional route did not cancel cleanly");
     record("04-left-optional","WASD");
     walk(readPoint);open("05-reopen");
-    walk(bedPoint);face(DawnGardenArt138::bed);
+    walk(oldSide);walk(bedPoint);face(grip);
     const V before=g.s.at,eyeBefore=eye;
     const float yawBefore=g.yaw;
     tap(e);step();
@@ -111,7 +113,11 @@ void verifyGardenPlay139(const std::filesystem::path& root){
     tap(e);step();
     require(live()&&g.dawnGarden138.phase==Phase::ToBed,"Native E did not open the physical valve");
     record("08-valve-open","E");
-    walk(bedPoint);face(DawnGardenArt138::bed);
+    walk({-23.60f,0,68.65f});walk({-19.90f,0,69.05f});walk(oldSide);
+    require(g.target!=&bed&&g.dawnGarden138.phase==Phase::ToBed,
+        "Former side unexpectedly offers the relocated handle");
+    record("08a-previous-side-no-lever","ordinary-valid-route");
+    walk(bedPoint);face(grip);
     require(g.target==&bed&&horizontal(g.s.at,before)<.46f&&g.grounded&&std::abs(wrap(g.yaw-yawBefore))<.14f,
         "Native tray is unavailable or camera comparison cannot be aligned by input");
     record("08b-feed-at-closed-divider","ordinary-walk-before-press");

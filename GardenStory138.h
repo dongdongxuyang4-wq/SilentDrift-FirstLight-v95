@@ -14,7 +14,7 @@ namespace GardenStory138 {
         case Beat::DryLever:
             return {L"扳片抬起来，又落了回去。槽底没有水。", 3.0f};
         case Beat::ValveOpened:
-            return {L"水沿旧痕走到槽口，被扳片挡住了。", 3.1f};
+            return {L"水停在槽口。沿槽外走到另一头，压下铜柄。", 3.1f};
         case Beat::TrayWatered:
             return alongside
                 ? Cue{L"林照夜：「到了。你看最小的那棵。」", 3.1f}
