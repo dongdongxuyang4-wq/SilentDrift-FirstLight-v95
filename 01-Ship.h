@@ -334,9 +334,34 @@
         const auto v72Game=[&](){return screen==Screen::Play&&!g.preview&&g.talk.title.empty()&&g.s.hp>0.f;};
         const auto bridgeSigned=g.saveRevision;
         bRequire(g.s.bridgeIntroPending,"Missing confrontation checkpoint marker");
-        for(int filmN=0;filmN<600&&cinema==Cutscene::Confrontation;++filmN)v72Tick();
+        constexpr std::array<float,4> bridgeWindows146{.95f,2.65f,4.10f,5.90f};
+        unsigned bridgeImage146=0;
+        std::ofstream bridgeProof146;
+        if(roundTrip100){
+            bridgeProof146.open(bProof/L"bridge-confrontation.csv");
+            bridgeProof146.exceptions(std::ios::failbit|std::ios::badbit);
+            bridgeProof146<<"frame,pid,scene,seconds,pending,revision,png\n";
+        }
+        for(int filmN=0;filmN<600&&cinema==Cutscene::Confrontation;++filmN){
+            v72Tick();
+            if(roundTrip100&&bridgeImage146<bridgeWindows146.size()&&
+               cinema==Cutscene::Confrontation&&cineTime>=bridgeWindows146[bridgeImage146]){
+                const auto png=std::to_string(bFrame)+"-bridge-confrontation-"+std::to_string(++bridgeImage146)+".png";
+                r.snapshot((bProof/png).c_str());
+                bridgeProof146<<bFrame<<','<<GetCurrentProcessId()<<",confrontation,"<<cineTime<<','
+                    <<g.s.bridgeIntroPending<<','<<g.saveRevision<<','<<png<<'\n';
+            }
+        }
         bRequire(cinema==Cutscene::None&&v72Game()&&!g.s.bridgeIntroPending&&g.saveRevision==bridgeSigned+1u,
                  "Live confrontation failed to hand back control");
+        if(roundTrip100){
+            bRequire(bridgeImage146==bridgeWindows146.size(),"Confrontation proof was not observed on the ordinary route");
+            const auto png=std::to_string(bFrame)+"-bridge-confrontation-control.png";
+            r.snapshot((bProof/png).c_str());
+            bridgeProof146<<bFrame<<','<<GetCurrentProcessId()<<",control,0,"<<g.s.bridgeIntroPending<<','
+                         <<g.saveRevision<<','<<png<<'\n';
+            bridgeProof146.close();
+        }
         bMark("confrontation-finished");
         const auto v72Enemy=[&](int v72Id)->const Enemy*{
             for(const auto& v72Unit:g.enemies)if(v72Unit.id==v72Id&&v72Unit.hp>0.f)return &v72Unit;

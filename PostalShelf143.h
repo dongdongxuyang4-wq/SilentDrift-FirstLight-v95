@@ -18,8 +18,60 @@ namespace PostalShelf143 {
         m.quad(a+corner[0],a+corner[1],a+corner[2],a+corner[3],tone*.81f,18.f);
         m.quad(b+corner[3],b+corner[2],b+corner[1],b+corner[0],tone,18.f);
     }
+    // Incised, worn soles on the actual sloped bank, not a new step.
+    // Clip each original terrain face in plan; never flatten the support.
+    inline void bankWear146(Mesh& m,float xLo,float xHi,float zLo,float zHi,V pigment){
+        const auto& bank=shoreSurfaceGrid();
+        const auto clip=[&](std::array<V,12>& face,size_t count,bool alongX,float limit,bool positive){
+            std::array<V,12> next{};
+            size_t written=0;
+            const auto axis=[&](V a){return alongX?a.x:a.z;};
+            const auto inside=[&](V a){return positive?axis(a)>=limit:axis(a)<=limit;};
+            for(size_t j=0;j<count;++j){
+                const V a=face[(j+count-1)%count],b=face[j];
+                const bool insideA=inside(a),insideB=inside(b);
+                if(insideA!=insideB)next[written++]=mix(a,b,(limit-axis(a))/(axis(b)-axis(a)));
+                if(insideB)next[written++]=b;
+            }
+            face=next;
+            return written;
+        };
+        const auto face=[&](V a,V b,V c){
+            std::array<V,12> clipped{a,b,c};
+            auto size=clip(clipped,3,true,xLo,true);
+            size=clip(clipped,size,true,xHi,false);
+            size=clip(clipped,size,false,zLo,true);
+            size=clip(clipped,size,false,zHi,false);
+            if(size<3)return;
+            for(size_t i=0;i<size;++i){
+                if(clipped[i].y<WATER+.105f)return;
+                clipped[i].y+=.010f; // depth separation, not a geometric deck
+            }
+            for(size_t i=2;i<size;++i){
+                if(length(cross(clipped[i-1]-clipped[0],clipped[i]-clipped[0]))<.00002f)continue;
+                m.tri(clipped[0],clipped[i-1],clipped[i],pigment);
+            }
+        };
+        for(size_t row=1;row<bank.north.size();++row){
+            if(bank.north[row]<=zLo||bank.north[row-1]>=zHi)continue;
+            for(size_t col=1;col<bank.east.size();++col){
+                if(bank.east[col]<=xLo||bank.east[col-1]>=xHi)continue;
+                const float w=bank.east[col-1],e=bank.east[col],s=bank.north[row-1],n=bank.north[row];
+                const V sw{w,bank.height(w,s),s},nw{w,bank.height(w,n),n};
+                const V se{e,bank.height(e,s),s},ne{e,bank.height(e,n),n};
+                face(sw,nw,ne);face(sw,ne,se);
+            }
+        }
+    }
     inline Mesh makeFixture(){
-        Mesh m;m.vertices.reserve(1050);
+        Mesh m;m.vertices.reserve(1180);
+        // Very small, broken edge scuffs at the two real footing locations.
+        // Leave the continuous foreground hillside, plant roots and collision.
+        for(float stopZ:{32.76f,35.40f}){
+            bankWear146(m,32.870f,33.315f,stopZ-.125f,stopZ+.106f,rgb(156,150,115));
+            bankWear146(m,32.955f,33.18f,stopZ-.204f,stopZ-.151f,rgb(128,132,98));
+            bankWear146(m,33.192f,33.284f,stopZ+.134f,stopZ+.173f,rgb(171,161,124));
+        }
         const float y=ground(x,z);
         const V iron=rgb(38,60,73),oldJade=rgb(67,117,115),brass=rgb(185,132,82),
                 paper=rgb(229,214,171),stone=rgb(99,117,127);

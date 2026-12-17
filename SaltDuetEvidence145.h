@@ -64,7 +64,9 @@ void verifySaltDuet145(const std::filesystem::path& root){
     const auto start=[&](){
         need(g.target==&shoreRadioStops()[0],"Ordinary listening post interaction is unavailable");
         tap(use);
-        need(g.talk.title==L"听潮桩"&&g.talk.second==L"试听 · 一岸两声","The optional local score is missing");
+        // The verified world target is the pole; the title is its authored line.
+        need(g.talk.title==shoreRadioStops()[0].title&&g.talk.second==L"试听 · 一岸两声",
+            "The optional local score is missing from the actual pole dialogue");
         for(unsigned j=0;j<8&&talkPage+1<talkPages;++j)tap(VK_NEXT);
         capture("01-original-entry");
         tap('2');
@@ -75,15 +77,60 @@ void verifySaltDuet145(const std::filesystem::path& root){
     need(std::abs(center)<.28f,"No center balance at the real rack");
     capture("02-center-original-voices");
     walk(RadioPathFork.x+1.20f,RadioPathFork.z+.49f);
-    const auto copper=stationDecision88(soundtrack()).saltDuet145;
+    const auto copperState146=stationDecision88(soundtrack());
+    const auto copper=copperState146.saltDuet145;
     need(copper.play&&copper.pan<-.56f&&unchanged(),"Walking toward copper did not affect the real audio snapshot");
     capture("03-copper-crossbar");
     walk(RadioPathFork.x,RadioPathFork.z);
     walk(RadioPathFork.x-1.20f,RadioPathFork.z-.49f);
-    const auto porcelain=stationDecision88(soundtrack()).saltDuet145;
+    const auto porcelainState146=stationDecision88(soundtrack());
+    const auto porcelain=porcelainState146.saltDuet145;
     need(porcelain.play&&porcelain.pan>.56f&&porcelain.number==copper.number&&unchanged(),
         "Walking toward porcelain did not rebalance the same score");
     capture("04-porcelain-three-bars");
+    // Normal production snapshot, normal MusicDeck, memory-only PCM:
+    // compare against the identical deck/snapshot with only this local mix removed.
+    // The authored first beat has no porcelain; the third has no copper.
+    std::ofstream energy146(proof/L"salt-duet-digital-energy.csv");
+    energy146.exceptions(std::ios::failbit|std::ios::badbit);
+    energy146<<"actual_position,session,pan,beat,frames,delta_left_sq,delta_right_sq,normalized_pcm_not_device\n";
+    const auto digital146=[&](const char* stage146,const ScoreFrame88& source146){
+        auto wet146=std::make_unique<MusicDeck>(),reference146=std::make_unique<MusicDeck>();
+        auto base146=source146;base146.saltDuet145={};
+        const int duck146=source146.applyTo(*wet146),refDuck146=base146.applyTo(*reference146);
+        need(duck146==refDuck146&&source146.wanted!=MusicCue::Count,"In-memory mix needs the same live score/level");
+        std::array<int16_t,1024> on146{},off146{};
+        std::array<std::array<uint64_t,2>,2> squares146{};
+        std::array<unsigned,2> counts146{};
+        for(unsigned cursor146=0;cursor146<3u*SaltDuet145::step;){
+            const int block146=int(std::min(512u,3u*SaltDuet145::step-cursor146));
+            need(wet146->renderPcm(source146.wanted,on146.data(),block146,duck146)&&
+                 reference146->renderPcm(source146.wanted,off146.data(),block146,refDuck146),
+                "Production MusicDeck did not produce isolated digital frames");
+            for(int k146=0;k146<block146;++k146){
+                const unsigned sample146=cursor146+unsigned(k146),beat146=sample146/SaltDuet145::step;
+                if(beat146!=0&&beat146!=2)continue;
+                const auto voice146=beat146/2; ++counts146[voice146];
+                for(unsigned channel146=0;channel146<2;++channel146){
+                    const int64_t diff146=int64_t(on146[2*k146+channel146])-off146[2*k146+channel146];
+                    squares146[voice146][channel146]+=uint64_t(diff146*diff146);
+                }
+            }
+            cursor146+=unsigned(block146);
+        }
+        for(unsigned voice146=0;voice146<2;++voice146)
+            energy146<<stage146<<','<<source146.saltDuet145.number<<','<<source146.saltDuet145.pan<<','
+                <<voice146*2<<','<<counts146[voice146]<<','<<squares146[voice146][0]<<','<<squares146[voice146][1]<<",1\n";
+        energy146.flush();
+        return squares146;
+    };
+    const auto c146=digital146("true-copper-position",copperState146);
+    const auto p146=digital146("true-porcelain-position",porcelainState146);
+    const auto level146=[](const auto& energy,unsigned voice){return energy[voice][0]+energy[voice][1];};
+    need(level146(c146,0)>2*level146(p146,0)&&level146(p146,1)>2*level146(c146,1)&&
+         level146(c146,0)>1000000u&&level146(p146,1)>1000000u,
+         "Verified foot positions did not separate the actual copper and porcelain mixer contributions");
+    energy146.close();
     // Leave by the already-proven dry approach, then choose again rather than jumping or changing flags.
     walk(RadioPathFork.x,RadioPathFork.z);
     walk(shoreLandingTrailCenter(-29.2f),-29.2f);
