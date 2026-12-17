@@ -2515,27 +2515,9 @@ inline void drawLayeredWorld(Renderer& r,const Game& g,float clock,bool title,bo
                 if(hall)person2D(r,x+pix*2.15f,y+pix*.07f,pix,2,clock,0,0,false,false,false,false);
             }
             else if(g.s.chapter==4&&item->kind==Kind::ArchiveMast&&r.drewArchiveMasts()){
-                const int branch=item->index;
-                const bool filed=g.visited(*item),ready=g.archiveMastActive(branch)&&g.archiveMastReady(branch);
-                const V hue=ready?rgb(255,206,108):ArchiveMastColors[branch];
-                const float body=mix(.38f,1.f,smooth((horizontal(g.s.at,at)-.46f)/2.1f));
-                const float height=7.4f*pix,head=y-.69f*height;
-                r.ellipse(x,y,pix*1.11f,pix*.21f,rgb(29,30,61),.39f*body);
-                r.sprite(Picture::ArchiveProps,3,x,y,height,false,0,body);
-                const float light=filed?.95f:ready?.76f+.22f*std::sin(clock*4.7f):.30f;
-                r.ellipse(x,head,pix*.53f,pix*.45f,hue,.33f*light*body);
-                if(pix>=6.f){
-                    // A closed seal after the confirmation, an open fork while
-                    // the record is still at the desk awaiting collection.
-                    const float gauge=pix*.23f;
-                    r.circle(x,head,gauge*1.21f,rgb(52,55,85),.87f*body);
-                    if(filed)r.circle(x,head,gauge,hue,.94f*body,false);
-                    for(float sign:{-1.f,1.f}){
-                        const float dx=sign*gauge*(ready?.92f:.61f);
-                        r.line(x+dx,head-.55f*gauge,x+dx,head+.55f*gauge,hue,light*body,gauge*.29f);
-                    }
-                    if(filed||ready)r.circle(x,head,gauge*.34f,hue,light*body);
-                }
+                // The physical hoist, lamp and socket write depth together with
+                // the actor. Do not paint a second full-height tower over them.
+                return;
             }
             else if(g.s.chapter==4){
                 const bool mast=item->kind==Kind::ArchiveMast,core=item->kind==Kind::ArchiveCore;

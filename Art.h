@@ -1392,10 +1392,11 @@ inline void appendSeaGallery118(Mesh& m){
     const V heel=rgb(48,59,80),ash=rgb(77,86,108),cap=rgb(145,153,156),
             ink=rgb(52,68,84),brass=rgb(149,121,94),verdigris=rgb(102,123,121),
             lamp=rgb(215,164,103),sea=rgb(89,108,133),broken=rgb(105,121,143);
-    // The existing wave plane ends at z=118. Continue the same material at
-    // the same level, so the centre resolves into real water under the sky.
-    m.quad({-81.f,WATER,118.f},{-398.f,WATER,720.f},{398.f,WATER,720.f},
-           {81.f,WATER,118.f},rgb(45,54,99),12.f);
+    // The north reach meets both side channels without a wedge of empty sky.
+    m.quad({-81.f,WATER,118.f},{-81.f,WATER,720.f},{81.f,WATER,720.f},
+           {81.f,WATER,118.f},rgb(72,110,131),134.f);
+    for(size_t north130=m.vertices.size()-6;north130<m.vertices.size();++north130)
+        m.vertices[north130].u=2.8f;
     const auto front=[&](float side,float a,float b,float lo,float hi,float z,V c,float mat=0.f){
         stone.front(side*a,side*b,lo,hi,z,c,mat);
     };
@@ -1756,14 +1757,13 @@ inline void appendArchiveEntry126(Mesh& m){
     }
 }
 inline void appendArchiveWater126(Mesh& m){
-    // The grid only carries near-shore depth. The rest of the inlet
-    // shares its wave phase, with a single handoff to the northern gallery.
-    const V old=rgb(45,54,99),still=rgb(72,110,131),up{0,1,0};
+    // Only the shallows need depth samples. Outside, keep one continuous
+    // archive sea material instead of changing the wave pattern across z=5.
+    const V still=rgb(72,110,131),up{0,1,0};
     constexpr float l=-38.f,r=38.f,a=-44.f,b=5.f;
     const auto outer=[&](float x0,float x1,float z0,float z1){
-        const bool inlet127=z0<b;
-        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},old,inlet127?134.f:12.f);
-        if(inlet127)for(size_t k=m.vertices.size()-6;k<m.vertices.size();++k)m.vertices[k].u=2.8f;
+        m.quad({x0,WATER,z0},{x0,WATER,z1},{x1,WATER,z1},{x1,WATER,z0},still,134.f);
+        for(size_t k=m.vertices.size()-6;k<m.vertices.size();++k)m.vertices[k].u=2.8f;
     };
     outer(-81.f,81.f,-59.f,a);outer(-81.f,81.f,b,118.f);
     outer(-81.f,l,a,b);outer(r,81.f,a,b);
@@ -1791,6 +1791,11 @@ inline void appendArchiveSouth127(Mesh& m){
     sea127(-415.f,415.f,-422.f,-59.f);
     sea127(-415.f,-81.f,-59.f,5.f);
     sea127(81.f,415.f,-59.f,5.f);
+    for(float side130:{-1.f,1.f}){
+        const float x0130=side130<0?-415.f:81.f,x1130=side130<0?-81.f:415.f;
+        sea127(x0130,x1130,5.f,118.f);
+        sea127(x0130,x1130,118.f,720.f);
+    }
     const ArchiveGallery121::Masonry a127{m};
     const V ink=rgb(47,55,73),grey=rgb(88,104,123),cap=rgb(142,148,148),
         brass=rgb(172,127,78),lamp=rgb(252,193,105),oxide=rgb(86,124,132);
@@ -2794,6 +2799,27 @@ inline void appendArchiveMasts(Mesh& m,float left,float front,float pitch){
         for(float h:{1.f,4.f,7.f})beam(point(span,h,-1.13f),point(span,h+2.7f,1.13f),.095f,pearl);
         beam(point(0,7.83f,0),point(0,7.83f,1.13f),.15f,iron);
         beam(point(0,7.83f,0),point(0,7.31f,0),.18f,brass);
+        const V lamp130=branch?rgb(240,168,89):rgb(130,212,220);
+        for(float sign130:{-1.f,1.f}){
+            beam(point(sign130*.09f,7.34f,0),point(sign130*.33f,6.72f,0),.037f,iron);
+            beam(point(sign130*.33f,6.72f,0),point(sign130*.24f,5.90f,0),.048f,brass);
+            beam(point(sign130*.24f,5.90f,0),point(0.f,5.66f,0),.04f,pearl);
+        }
+        beam(point(-.39f,6.72f,0),point(.39f,6.72f,0),.082f,brass);
+        beam(point(0,6.64f,0),point(0,5.97f,0),.142f,lamp130,113.f);
+        for(int k130=0;k130<36;++k130){
+            const V edge0130=direction(float(k130)/36.f),edge1130=direction(float(k130+1)/36.f);
+            auto arc130=[&](float r0130,float r1130,V color130,float material130){
+                glass(bed(desk+edge0130*r0130,.043f),bed(desk+edge0130*r1130,.043f),
+                      bed(desk+edge1130*r1130,.043f),bed(desk+edge1130*r0130,.043f),
+                      color130,material130,0.f,1.f,float(branch));
+            };
+            arc130(.22f,.59f,ink,115.f);
+            arc130(.59f,.69f,k130%3?iron:brass,115.f);
+            arc130(.69f,.78f,lamp130,113.f);
+            m.tri(bed(desk,.041f),bed(desk+edge0130*.22f,.043f),
+                  bed(desk+edge1130*.22f,.043f),brass,115.f);
+        }
         if(!branch){
             // Seven leaves of the original passenger register. Deep blue
             // enamel, chained ivory faces and forked tips read as pages,
