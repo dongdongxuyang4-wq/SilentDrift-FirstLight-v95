@@ -121,6 +121,9 @@ void verifyLocalLandmark152(const std::filesystem::path& rootEv152,bool dawnEv15
             requireEv152(false,"No genuine blade contact");
         };
         contactEv152(true);
+        waitEv152(16);
+        requireEv152(liveEv152()&&g.regulatorShielded(),"Actual closed feedback was interrupted");
+        pictureEv152("05-closed-counter-window","normal-wait");
         for(unsigned iEv152=0;iEv152<2;++iEv152){
             const V pointEv152=dawnPrism(int(iEv152));const uint32_t flagEv152=iEv152?DawnPrismRight:DawnPrismLeft;
             for(unsigned nEv152=0;nEv152<320&&!(g.s.dawn&flagEv152);++nEv152){
@@ -166,14 +169,19 @@ void verifyLocalLandmark152(const std::filesystem::path& rootEv152,bool dawnEv15
         bit(rewardEv152.dead,10)&&bit(rewardEv152.dead,11)&&g.s.echo==seedEv152.echo&&g.s.archive==seedEv152.archive,
         "Old confirmation did not produce the actual equipment record");
     const auto revisionEv152=g.saveRevision;
+    requireEv152(g.status!=L"先击败守护遗迹的两台故障守卫","Stale actual guard denial remained after true saved award");
     pictureEv152("07-old-reward-claimed","Enter");
     walkEv152(poseEv152);faceEv152(deskEv152);
     requireEv152(g.target&&g.target->kind==Kind::BreakwaterLens&&g.grounded&&!g.swimming,"No recorder prompt from solid dry position");
-    pictureEv152("08-recorder-closed","normal-look");
+    pictureEv152("08-original-view-closed","normal-look");
+    walkEv152({-37.7264f,0.f,79.4320f});walkEv152({-37.598858f,0.f,78.123194f});
+    requireEv152(g.target&&g.target->kind==Kind::BreakwaterLens&&g.grounded&&!g.swimming,
+                 "No ordinary E from the dry side, separate from captured view");
+    pictureEv152("08b-recorder-closed-side","ordinary-side-walk");
     tapEv152(eEv152);waitEv152(17);
     requireEv152(liveEv152()&&g.breakwaterLens.turned&&g.breakwaterLens.reveal>=.99f&&g.saveRevision==revisionEv152&&bytesEv152()==afterEv152,
             "Ordinary recorder E did not open, or changed archive");
-    pictureEv152("09-recorder-open","new-E");
+    pictureEv152("09-recorder-open-side","new-E");
     walkEv152({-35.8f,0.f,82.f});waitEv152(18);
     requireEv152(liveEv152()&&!g.breakwaterLens.turned&&g.breakwaterLens.reveal<=.001f&&g.saveRevision==revisionEv152&&bytesEv152()==afterEv152,
             "Leaving did not restore local recorder or changed archive");

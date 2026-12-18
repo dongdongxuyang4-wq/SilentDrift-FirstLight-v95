@@ -11,6 +11,7 @@
 #include "ShipDecks.h"
 #include "ThirdKnockStory141.h"
 #include "BreakwaterLens.h"
+#include "PassageHood.h"
 #include "WallPoem147.h"
 // Stability collector only. No clock, allocation or persisted state in normal play.
 struct CheckpointObserver95 {
@@ -334,7 +335,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147,BreakwaterLens};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147,BreakwaterLens,PassageHood};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -1294,6 +1295,45 @@ public:
         breakwaterLens.step(dt,time);
     }
 
+    PassageHood::Visit passageHood;
+    float passageHoodGap() const{
+        return std::hypot(s.at.x-PassageHood::postX,s.at.z-PassageHood::postZ);
+    }
+    bool passageHoodSafe() const{
+        if(preview||s.chapter!=1||s.shipDeck!=ShipDeck::Lower||s.hp<=0.f||aboardRecall()||
+           !grounded||swimming||climbing||gliding||!talk.title.empty()||
+           guard>0.f||dash>0.f||time-lastHurt<3.6f||passageHoodGap()>PassageHood::leave)return false;
+        // The authored fight camera begins past -5.6 and sleeping sentries
+        // release past -5.05. The old lesson runs south of -9. Do not occupy
+        // the incoming fight even when the session's tips stay switched on.
+        if(firstWatch&&s.at.z> -5.65f)return false;
+        return std::none_of(enemies.begin(),enemies.end(),[&](const Enemy& e){
+            if(e.hp<=0.f||std::abs(e.at.y-s.at.y)>3.5f)return false;
+            const float gap=horizontal(s.at,e.at);
+            if(e.charge>0.f&&gap<14.f)return true;
+            if(watchSentryWaiting(e)||shipGuardBehindDoor(e))return false;
+            return gap<8.f&&clearPath(e.at,s.at);
+        });
+    }
+    const Stop* passageHoodTarget() const{
+        if(!passageHoodSafe()||passageHoodGap()>PassageHood::reach||
+           std::abs(s.at.y)>.55f||s.at.x<ShipServicePassage.west+.22f||
+           s.at.x>ShipServicePassage.east-.22f||s.at.z>PassageHood::postZ-.12f||
+           s.at.z<PassageHood::postZ-1.70f)return nullptr;
+        static const Stop local{Kind::PassageHood,0,PassageHood::standX,PassageHood::standZ,
+            PassageHood::action,PassageHood::title,L"",{.67f,.72f,.65f}};
+        return &local;
+    }
+    void resetPassageHood(){passageHood={};}
+    void stepPassageHood(float dt,const Input& in){
+        if(!passageHood.open&&passageHood.angle<=0.f)return;
+        if(s.chapter!=1||s.shipDeck!=ShipDeck::Lower||!talk.title.empty()){
+            resetPassageHood();return;
+        }
+        if(!passageHoodSafe()||s.at.z>PassageHood::postZ+.32f||in.dodge||in.jump||
+           in.attack||in.parry||in.pulse||in.shield||in.spell||in.trace)passageHood.open=false;
+        passageHood.advance(dt,time);
+    }
     // One optional pre-restart listen at the actual stationary radio operator.
     // The beat is local presentation, never a Save field or the recruit action.
     struct ThirdKnock141 {
@@ -1730,6 +1770,7 @@ public:
             (!bit(s.crew,0)&&cut(-8.1f)&&!ShipServicePassage.contains(s.at.x,s.at.z));
     }
     void rebuild(bool regionalTravel=false){
+        resetPassageHood();
         stopBreakwaterLens();
         stopWallPoem147();
         cancelThirdKnock141();
@@ -3309,10 +3350,22 @@ public:
                 L"\n第七码头给独自值班的人留了一个频道。每天落潮时，有人来听对面报平安。";
             popup(p.title,std::move(body),visited(p)?L"离开":L"写入航志",[this,entry]{s.archive|=1<<entry->index;remember();});break;
         }
-        case Kind::Ruin:
-            if(!bit(s.dead,8+p.index*2)||!bit(s.dead,9+p.index*2)){message(L"先击败守护遗迹的两台故障守卫");return;}
+        case Kind::Ruin:{
+            static constexpr wchar_t guardNotice[]=L"先击败守护遗迹的两台故障守卫";
+            if(!bit(s.dead,8+p.index*2)||!bit(s.dead,9+p.index*2)){message(guardNotice);return;}
             if(p.index==0&&(s.puzzle&3)!=3){message(L"用 F 脉冲点亮观测站两侧的导光石");return;}
-            popup(p.title,p.lines,visited(p)?L"离开":L"取走装备",[this,entry]{if(!bit(s.relic,entry->index))s.stowedRelics&=~(1u<<entry->index);s.relic|=1<<entry->index;s.hp=s.shield=100;remember();});break;
+            popup(p.title,p.lines,visited(p)?L"离开":L"取走装备",[this,entry]{
+                const bool firstAward=!bit(s.relic,entry->index);
+                if(firstAward)s.stowedRelics&=~(1u<<entry->index);
+                s.relic|=1<<entry->index;s.hp=s.shield=100;remember();
+                // Only retire the exact stale denial after this real award.
+                // A different live warning (or any other relic) is not ours.
+                if(firstAward&&!preview&&!saveFailed&&s.chapter==2&&entry->index==1&&bit(s.relic,1)&&
+                   bit(s.dead,10)&&bit(s.dead,11)&&statusTimer>0.f&&status==guardNotice){
+                    status.clear();statusTimer=0.f;
+                }
+            });break;
+        }
         case Kind::Beacon:
             if(s.ending){
                 popup(p.title,s.ending==1?L"三盏近灯走着各自的刻度。值夜人接过拨盘，今晚各岸会自己报时。":
@@ -3439,6 +3492,7 @@ public:
             break;
         }
         case Kind::BreakwaterLens: if(breakwaterLensTarget())breakwaterLens.press(time); break;
+        case Kind::PassageHood: if(passageHoodTarget())passageHood.press(time); break;
         case Kind::WallPoem147: startWallPoem147(); break;
         case Kind::PostalSort143:
             operatePostalSort143(p);
@@ -4787,6 +4841,7 @@ public:
         updateSaltDuet145(in);
         updateBreakwaterLens(dt,in);
         stepWallPoem147(dt,in);
+        stepPassageHood(dt,in);
         stepThirdKnock141(in);
         updatePostalSort143(in);
         updateRegionalRelay(dt);
@@ -4821,9 +4876,13 @@ public:
             if(const Stop* postal143=postalTarget143())target=postal143;
         if(!target)target=wallPoemTarget147();
         if(!target)target=breakwaterLensTarget();
+        if(!target)target=passageHoodTarget();
         if(in.interact&&!handleWellCore()){
             if(target){
-                if(target->kind==Kind::BreakwaterLens){
+                if(target->kind==Kind::PassageHood){
+                    if(!(in.dodge||in.jump||in.shield||in.attack||in.parry||in.pulse||in.spell||in.trace))
+                        interact(*target);
+                }else if(target->kind==Kind::BreakwaterLens){
                     if(!(in.dodge||in.jump||in.shield||in.attack||in.parry||in.pulse||in.spell||in.trace))
                         interact(*target);
                 }else if((target->kind!=Kind::ArchiveEchoPad129&&target->kind!=Kind::DawnGarden138&&target->kind!=Kind::PostalSort143&&target->kind!=Kind::WallPoem147)||

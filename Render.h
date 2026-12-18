@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v152";
+        base/=L"SilentDrift-FirstLight-v153";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v152\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v153\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v152\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v153\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -100,6 +100,7 @@ struct WindowPlayTraceV99 {
 #include "PostalShelf143.h"
 #include "WallPoemArt147.h"
 #include "BreakwaterLensArt.h"
+#include "PassageHoodArt.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
@@ -4989,6 +4990,18 @@ class Renderer {
         if(breakwaterViews[slot])bindDraw(breakwaterViews[slot].Get(),breakwaterViewCounts[slot]);
     }
 
+    static constexpr unsigned passageHoodSteps=10u;
+    ComPtr<ID3D11Buffer> passageHoodBase;
+    UINT passageHoodBaseCount=0;
+    std::array<ComPtr<ID3D11Buffer>,passageHoodSteps+1> passageHoodMeshes;
+    std::array<UINT,passageHoodSteps+1> passageHoodCounts{};
+    void drawPassageHood(const Game& game){
+        if(game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower||game.aboardRecall()||
+           game.passageHoodGap()>23.f)return;
+        if(passageHoodBase)bindDraw(passageHoodBase.Get(),passageHoodBaseCount);
+        const auto slot=static_cast<unsigned>(std::lround(sat(game.passageHood.angle)*passageHoodSteps));
+        if(passageHoodMeshes[slot])bindDraw(passageHoodMeshes[slot].Get(),passageHoodCounts[slot]);
+    }
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
         if(!listen141.live||game.s.chapter!=1||game.s.shipDeck!=ShipDeck::Lower)return;
@@ -6165,6 +6178,16 @@ public:
             return mesh;
         };
         ship=staticBuffer(inWorld(makeShip()),shipSize);
+        Mesh passageBase;
+        PassageHood::fixture(passageBase);
+        passageHoodBase=staticBuffer(inWorld(passageBase),passageHoodBaseCount);
+        for(unsigned i=0;i<=passageHoodSteps;++i){
+            Mesh hood;
+            const float progress=float(i)/float(passageHoodSteps);
+            PassageHood::hood(hood,progress);
+            PassageHood::shoulderMarks(hood,progress);
+            passageHoodMeshes[i]=staticBuffer(inWorld(hood),passageHoodCounts[i]);
+        }
         // Build once with the hull on this renderer's device; buffers share its lifetime.
         Mesh poem147;
         WallPoem147::appendFixture(poem147,FlightWorldOrigin);
@@ -6756,6 +6779,7 @@ public:
         if(!title&&!cinemaCamera&&ferryBlend<0.f&&!liftPosition){
             drawGlassBreathInlay(game);
             drawWallPoem147(game,origin);
+            drawPassageHood(game);
             drawThirdKnockGrille141(game,origin);
             drawPostalShelf143(game);
             drawBreakwaterLens(game);

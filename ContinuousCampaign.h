@@ -1,5 +1,5 @@
 // Include inside Desktop in an authorized candidate only. Each direction requires a new process.
-void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEast,bool roundTrip100=false){
+void verifyContinuousCampaign(const std::filesystem::path& runRoot,bool routeEast,bool roundTrip100=false,bool passageOnly153=false){
     const auto bProfile=runRoot/L"isolated.save",bProof=runRoot/L"proof",bSaves=bProof/L"saves";
     if(win||interactive||pollController||!g.savePath.empty()||g.saveRevision||g.hasSave||
        screen!=Screen::Title||r.width!=1366u||r.height!=768u||!runRoot.is_absolute()||

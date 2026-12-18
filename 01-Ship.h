@@ -107,6 +107,7 @@
         shipPages(watchDt);watchTap(VK_RETURN);watchTick();
         bRequire(g.firstWatch&&!wakeRunning()&&g.talk.title.empty(),"First watch did not start naturally");
         bMark("first-watch");
+        if(passageOnly153){verifyPassageHoodRoute153(runRoot,true);return;}
         constexpr float v71Dt=watchDt;
         const UINT v71Go=bindings.key(Control::Forward),v71Left=bindings.key(Control::Left);
         const UINT v71Use=bindings.key(Control::Interact),v71Blade=bindings.key(Control::Attack);
