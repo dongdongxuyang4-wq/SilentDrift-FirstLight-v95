@@ -85,10 +85,10 @@ struct NativeStartupV75 {
         saveRel99(!relMode99.empty()),rel99Resume(relMode99==L"resume"),
         proofDir99(dir/(rel99Resume?L"proof-resume":L"proof-write")){
         if(saveRel99){
-            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/save-relaunch");
+            const auto expected=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/save-relaunch");
             if((relMode99!=L"write"&&relMode99!=L"resume")||!root.is_absolute()||
                root!=root.lexically_normal()||(root!=expected&&
-               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/roundtrip/restart")))
+               !(rel99Resume&&root==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/roundtrip/restart")))
                 throw std::runtime_error("Native save slot is not the authorized D: directory");
             for(auto dir99=profile.parent_path();;dir99=dir99.parent_path()){
                 const DWORD attr99=GetFileAttributesW(dir99.c_str());
@@ -6906,6 +6906,7 @@ public:
 #include "PlayableEvidence143.h"
 #include "PlayableEvidence152.h"
 #include "PassageHoodEvidence153.h"
+#include "EastHandoffEvidence156.h"
     #include "CampaignResume.h"
     #include "CameraA04.h"
     #include "MapA05.h"
@@ -21627,23 +21628,39 @@ private:
         const float narrow118=1.f-smooth(std::abs(g.s.at.x-desk.x)/1.28f);
         const float away118=g.s.at.z>desk.z?-1.f:1.f;
         const V amber=rgb(251,214,151),blue=rgb(167,222,252),mauve=rgb(205,185,246);
-        if(handoff)renderPlayWorld(dt);
-        else{
-            const float drift=smooth(t/ArchiveLettersHandoff);
-            // Preserve the player's actual position. Look through the reading aisle
-            // with the other side left open for Lin, even on an approach from the east.
-            V camera=desk+V{side118*away118*mix(mix(1.68f,.53f,drift),5.85f,narrow118),
-                mix(3.87f,3.35f,drift),mix(-12.64f,-11.42f,drift)};
-            camera.y=std::max(camera.y,floorAt(4,camera.x,camera.z)+1.6f);
-            r.render(g,camera,desk+V{0,1.8f,.36f},clock,false,false,true,Renderer::CinemaSky::World);
-        }
-        r.beginUI();buttons.clear();
+        // Reuse only the actor marks already assigned to this archival scene.
+        // Framing follows staging; it never creates an extra actor or moves a foot.
         WorldDressing dressing;
         const V companion=archiveMastPoint(desk.x+1.68f*side118,desk.z-.61f);
         if(!handoff){
             if(bit(g.s.crew,0))dressing.archiveCompanion=&companion;
             dressing.mailBeat118=t-ArchiveLettersStamp;
         }
+        if(handoff)renderPlayWorld(dt);
+        else{
+            const float drift=smooth(t/ArchiveLettersHandoff);
+            V camera=desk+V{side118*away118*mix(mix(1.68f,.53f,drift),5.85f,narrow118),
+                mix(3.87f,3.35f,drift),mix(-12.64f,-11.42f,drift)};
+            V aim=desk+V{0,1.8f,.36f};
+            // Begin on the papers; as the originals enter the cabinet, let
+            // that cabinet join the two stationary witnesses and the sea bays.
+            if(const V* staged=dressing.archiveCompanion;staged&&g.s.hp>0.f&&
+               g.grounded&&horizontal(g.s.at,desk)<3.30f&&std::abs(g.s.at.y-desk.y)<.70f){
+                const V hero=g.s.at;
+                const float pairMid=(hero.x+staged->x)*.5f;
+                const float balance=std::clamp(pairMid-desk.x,-.74f,.74f);
+                const float fore=smooth((desk.z-std::min(hero.z,staged->z)-1.30f)/1.86f);
+                const float reveal=smooth((t-(ArchiveLettersStamp-.83f))/1.05f);
+                const V wideEye=desk+V{-.83f+balance*.34f,
+                    3.80f-fore*.21f,-14.76f-fore*1.50f-drift*.22f};
+                const V wideAim=desk+V{-1.57f+balance*.43f,1.38f-fore*.19f,2.51f};
+                camera=mix(camera,wideEye,reveal);
+                aim=mix(aim,wideAim,reveal);
+            }
+            camera.y=std::max(camera.y,floorAt(4,camera.x,camera.z)+1.6f);
+            r.render(g,camera,aim,clock,false,false,true,Renderer::CinemaSky::World);
+        }
+        r.beginUI();buttons.clear();
         drawLayeredWorld(r,g,clock,false,fullFx,dressing);
         if(handoff){
             drawHud();
@@ -26537,19 +26554,21 @@ static int runIsolatedV83(int countV83,LPWSTR* argvV83,std::wstring_view actionV
 }
 static bool isolatedActionV84(std::wstring_view actionV84){
     return actionV84==L"--verify-opening-a01"||actionV84==L"--verify-bridge-a02"||
-        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v155"||
-        actionV84==L"--verify-bluff-walk-v93"||actionV84==L"--verify-passage-hood-v155"||
+        actionV84==L"--verify-ending-a03"||actionV84==L"--b-campaign"||actionV84==L"--b-roundtrip-v156"||
+        actionV84==L"--verify-bluff-walk-v93"||actionV84==L"--verify-passage-hood-v156"||
+        actionV84==L"--verify-east-handoff-v156"||
         actionV84==L"--verify-shore-v84"||actionV84==L"--verify-warning-v84"||
         actionV84==L"--verify-save-v84"||actionV84==L"--verify-upgrade-v84";
 }
 static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV84){
     const bool openingV84=actionV84==L"--verify-opening-a01",bridgeV84=actionV84==L"--verify-bridge-a02";
-    const bool roundTrip100=actionV84==L"--b-roundtrip-v155";
+    const bool roundTrip100=actionV84==L"--b-roundtrip-v156";
     const bool endingV84=actionV84==L"--verify-ending-a03",campaignV84=actionV84==L"--b-campaign"||roundTrip100;
     const bool shoreV84=actionV84==L"--verify-shore-v84",warningV84=actionV84==L"--verify-warning-v84";
     const bool saveV84=actionV84==L"--verify-save-v84",upgradeV84=actionV84==L"--verify-upgrade-v84";
     const bool walk93=actionV84==L"--verify-bluff-walk-v93";
-    const bool passage153=actionV84==L"--verify-passage-hood-v155";
+    const bool passage153=actionV84==L"--verify-passage-hood-v156";
+    const bool eastHandoff156=actionV84==L"--verify-east-handoff-v156";
     const bool explicitCopyV84=shoreV84||saveV84||upgradeV84||walk93;
     if(countV84!=(explicitCopyV84?5:4)||!*argvV84[2])return 2;
     const std::filesystem::path rootV84(argvV84[2]),copyV84=rootV84/L"isolated.save";
@@ -26557,16 +26576,18 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
        (rootV84.root_name()!=L"D:"&&rootV84.root_name()!=L"d:"))return 2;
     if(explicitCopyV84&&std::filesystem::path(argvV84[3])!=copyV84)return 2;
     const std::wstring modeV84(argvV84[countV84-1]);
+    if(eastHandoff156&&(modeV84!=L"live"||rootV84!=std::filesystem::path(
+       L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/acceptance/east-handoff-play")))return 2;
     const bool guided153=passage153&&modeV84==L"guided";
     if(passage153&&((!guided153&&modeV84!=L"solo")||rootV84!=std::filesystem::path(
-        guided153?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/acceptance/passage-hood-guided/west":
-        L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/acceptance/passage-hood-solo")))return 2;
+        guided153?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/acceptance/passage-hood-guided/west":
+        L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/acceptance/passage-hood-solo")))return 2;
     if(walk93&&((modeV84!=L"east"&&modeV84!=L"west")||
        rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v93/bluff-walk")/modeV84))return 2;
     if((openingV84||bridgeV84||endingV84)&&modeV84!=L"full"&&modeV84!=L"skip")return 2;
     if(campaignV84&&((modeV84!=L"west"&&modeV84!=L"east")||rootV84.filename()!=modeV84))return 2;
     if(roundTrip100&&(modeV84!=L"west"||
-       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/roundtrip/west")))return 2;
+       rootV84!=std::filesystem::path(L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/roundtrip/west")))return 2;
     if(warningV84&&modeV84!=L"west"&&modeV84!=L"wall")return 2;
     if(shoreV84&&modeV84!=L"replay"&&modeV84!=L"reverse"&&modeV84!=L"bluff"&&modeV84!=L"wide")return 2;
     if(saveV84&&modeV84!=L"block"&&modeV84!=L"resume")return 2;
@@ -26605,6 +26626,7 @@ static int runIsolatedV84(int countV84,LPWSTR* argvV84,std::wstring_view actionV
         if(warningV84)return hostV84->verifyWarningV84(rootV84,modeV84);
         if(saveV84)return hostV84->verifySaveV84(rootV84,copyV84,modeV84);
         if(upgradeV84)return hostV84->verifyUpgradeV84(rootV84,copyV84,modeV84);
+        if(eastHandoff156){hostV84->verifyEastHandoff156(rootV84);return 0;}
         if(passage153){
             if(guided153)hostV84->verifyContinuousCampaign(rootV84,false,false,true);
             else hostV84->verifyPassageHoodSolo153(rootV84);
@@ -26803,18 +26825,18 @@ static int runIsolatedV87(HINSTANCE instanceV87,int countV87,LPWSTR* argvV87,std
     }
 }
 static bool isolatedActionV89(std::wstring_view actionV89){
-    return actionV89==L"--verify-music-device-v155"||actionV89==L"--verify-stability-v89"||
+    return actionV89==L"--verify-music-device-v156"||actionV89==L"--verify-stability-v89"||
            actionV89==L"--verify-stability-v91"||actionV89==L"--verify-stability-v92"||
            actionV89==L"--verify-stability-v93"||actionV89==L"--verify-stability-v94"||
            actionV89==L"--verify-shield-v94"||actionV89==L"--verify-dock-ring-v94"||
            actionV89==L"--verify-shield-v95"||actionV89==L"--verify-dock-ring-v95"||
            actionV89==L"--verify-stability-v95"||actionV89==L"--verify-shield-v96"||
            actionV89==L"--verify-dock-ring-v96"||actionV89==L"--verify-stability-v97"||
-           actionV89==L"--verify-shield-v155"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v155"||
-           actionV89==L"--verify-stability-v155";
+           actionV89==L"--verify-shield-v156"||actionV89==L"--verify-dock-ring-v98"||actionV89==L"--verify-dock-ring-v156"||
+           actionV89==L"--verify-stability-v156";
 }
 static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV89){
-    const bool audioV89=actionV89==L"--verify-music-device-v155";
+    const bool audioV89=actionV89==L"--verify-music-device-v156";
     const bool timingV91=actionV89==L"--verify-stability-v91";
     const bool timingV92=actionV89==L"--verify-stability-v92";
     const bool timingV93=actionV89==L"--verify-stability-v93";
@@ -26827,10 +26849,10 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const bool shieldV96=actionV89==L"--verify-shield-v96";
     const bool dockRingV96=actionV89==L"--verify-dock-ring-v96";
     const bool timingV97=actionV89==L"--verify-stability-v97";
-    const bool shieldV98=actionV89==L"--verify-shield-v155";
+    const bool shieldV98=actionV89==L"--verify-shield-v156";
     const bool dockRingV98=actionV89==L"--verify-dock-ring-v98";
-    const bool dockRingV99=actionV89==L"--verify-dock-ring-v155";
-    const bool timingV98=actionV89==L"--verify-stability-v155";
+    const bool dockRingV99=actionV89==L"--verify-dock-ring-v156";
+    const bool timingV98=actionV89==L"--verify-stability-v156";
     const wchar_t* errorNameV91=(dockRingV99||timingV98||shieldV98)?L"v142-error.txt":(timingV98||shieldV98||dockRingV98)?L"v98-error.txt":timingV97?L"v97-error.txt":(shieldV96||dockRingV96)?L"v96-error.txt":
         (timingV95||shieldV95||dockRingV95)?L"v95-error.txt":
         (timingV94||shieldV94||dockRingV94)?L"v94-error.txt":
@@ -26839,22 +26861,22 @@ static int runIsolatedV89(int countV89,LPWSTR* argvV89,std::wstring_view actionV
     const std::filesystem::path rootV89(argvV89[2]),copyV89=rootV89/L"isolated.save";
     if(!rootV89.is_absolute()||rootV89!=rootV89.lexically_normal())return 2;
     if(audioV89){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155-AudioRecovery/proof")return 2;
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156-AudioRecovery/proof")return 2;
     }else if(shieldV95||shieldV96||shieldV98){
         const std::wstring_view routeV95(argvV89[3]);
         if((routeV95!=L"near"&&routeV95!=L"far"&&routeV95!=L"cart"&&routeV95!=L"reuse"&&routeV95!=L"gate")||
-           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155-Shield":
+           rootV89.parent_path()!=(shieldV98?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156-Shield":
                                             shieldV96?L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96-Shield":
                                             L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v95-Shield")||
            rootV89.filename().wstring()!=routeV95)return 2;
     }else if(dockRingV99){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/dock-ring/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV98){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v98/dock-ring/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(timingV98){
-        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/stability/session"||
+        if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/stability/session"||
            std::filesystem::path(argvV89[3])!=copyV89)return 2;
     }else if(dockRingV96){
         if(rootV89!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v96/dock-ring/session"||
@@ -27182,28 +27204,28 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
             (v79Mode==L"west"||v79Mode==L"east"||v79Mode==L"east-deck"||v79Mode==L"east-files"||v79Mode==L"west-files");
         if(!v79Allowed||!*args[2]){LocalFree(args);return 2;}
     }
-    const bool paper132=argc>=2&&std::wstring_view(args[1])==L"--verify-paper-fold-v155";
-    const bool east133=argc>=2&&std::wstring_view(args[1])==L"--verify-east-dial-v155";
-    const bool sea134=argc>=2&&std::wstring_view(args[1])==L"--verify-sea-threshold-v155";
-    const bool ribbon135=argc>=2&&std::wstring_view(args[1])==L"--verify-return-ribbon-v155";
-    const bool garden139=argc>=2&&std::wstring_view(args[1])==L"--verify-garden-v155";
-    const bool saltWell139=argc>=2&&std::wstring_view(args[1])==L"--verify-saltglass-v155";
-    const bool windowWalk140=argc>=2&&std::wstring_view(args[1])==L"--verify-window-walk-v155";
-    const bool thirdKnock141=argc>=2&&std::wstring_view(args[1])==L"--verify-third-knock-v155";
-    const bool postal143=argc>=2&&std::wstring_view(args[1])==L"--verify-postal-sort-v155";
-    const bool reading144=argc>=2&&std::wstring_view(args[1])==L"--verify-focus-reading-v155";
-    const bool saltDuet145=argc>=2&&std::wstring_view(args[1])==L"--verify-salt-duet-v155";
-    const bool wallPoem147=argc>=2&&std::wstring_view(args[1])==L"--verify-wall-poem-v155";
-    const bool breakwater152=argc>=2&&std::wstring_view(args[1])==L"--verify-breakwater-v155";
-    const bool shutters152=argc>=2&&std::wstring_view(args[1])==L"--verify-regulator-shutters-v155";
+    const bool paper132=argc>=2&&std::wstring_view(args[1])==L"--verify-paper-fold-v156";
+    const bool east133=argc>=2&&std::wstring_view(args[1])==L"--verify-east-dial-v156";
+    const bool sea134=argc>=2&&std::wstring_view(args[1])==L"--verify-sea-threshold-v156";
+    const bool ribbon135=argc>=2&&std::wstring_view(args[1])==L"--verify-return-ribbon-v156";
+    const bool garden139=argc>=2&&std::wstring_view(args[1])==L"--verify-garden-v156";
+    const bool saltWell139=argc>=2&&std::wstring_view(args[1])==L"--verify-saltglass-v156";
+    const bool windowWalk140=argc>=2&&std::wstring_view(args[1])==L"--verify-window-walk-v156";
+    const bool thirdKnock141=argc>=2&&std::wstring_view(args[1])==L"--verify-third-knock-v156";
+    const bool postal143=argc>=2&&std::wstring_view(args[1])==L"--verify-postal-sort-v156";
+    const bool reading144=argc>=2&&std::wstring_view(args[1])==L"--verify-focus-reading-v156";
+    const bool saltDuet145=argc>=2&&std::wstring_view(args[1])==L"--verify-salt-duet-v156";
+    const bool wallPoem147=argc>=2&&std::wstring_view(args[1])==L"--verify-wall-poem-v156";
+    const bool breakwater152=argc>=2&&std::wstring_view(args[1])==L"--verify-breakwater-v156";
+    const bool shutters152=argc>=2&&std::wstring_view(args[1])==L"--verify-regulator-shutters-v156";
     const bool localNew139=garden139||saltWell139||windowWalk140||thirdKnock141||postal143||breakwater152||shutters152;
     if(paper132||east133||sea134||ribbon135||localNew139||reading144||saltDuet145||wallPoem147){
         if(argc!=((localNew139||saltDuet145||wallPoem147)?3:4)){LocalFree(args);return 2;}
         const auto root=std::filesystem::path(args[2]);
         const std::wstring_view mode=(localNew139||saltDuet145||wallPoem147)?L"live":args[3];
         const auto allowed=std::filesystem::path(localNew139?
-            L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/acceptance":
-            L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/acceptance");
+            L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/acceptance":
+            L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/acceptance");
         const auto chosen=breakwater152?L"breakwater-lens-play":shutters152?L"regulator-shutters-play":wallPoem147?L"wall-poem-play":saltDuet145?L"salt-duet-play":reading144?(mode==L"narrow"?L"reading-compact":mode==L"wide"?L"reading-wide":L""):postal143?L"postal-sort-play":thirdKnock141?L"third-knock-play":windowWalk140?L"window-walk-play":garden139?L"garden-play":saltWell139?L"salt-glass-play":ribbon135?(mode==L"live"?L"return-ribbon":L""):
             sea134?(mode==L"live"?L"sea-threshold":L""):east133?(mode==L"live"?L"east-dial":L""):
             mode==L"live"?L"paper-fold":mode==L"book"?L"paired-leaves":mode==L"resume"?L"paired-reopen":L"";
@@ -27249,11 +27271,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         std::wstring_view(args[3])!=L"board"&&std::wstring_view(args[3])!=L"arrival"))){
         LocalFree(args);return 2;
     }
-    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v155";
+    const bool saveRel99=argc>=2&&std::wstring_view(args[1])==L"--verify-native-save-v156";
     if(saveRel99&&(argc!=4||!*args[2]||
-        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/save-relaunch"&&
+        (std::filesystem::path(args[2])!=L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/save-relaunch"&&
          !(std::wstring_view(args[3])==L"resume"&&
-           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v155/roundtrip/restart"))||
+           std::filesystem::path(args[2])==L"D:/SilentDrift/Reviews/SilentDrift-FirstLight-v156/roundtrip/restart"))||
         (std::wstring_view(args[3])!=L"write"&&std::wstring_view(args[3])!=L"resume"))){LocalFree(args);return 2;}
     const bool startupV75=saveRel99||(argc>=2&&std::wstring_view(args[1])==L"--verify-startup-v75");
     if(startupV75&&!saveRel99&&(argc!=3||!*args[2])){LocalFree(args);return 2;}
