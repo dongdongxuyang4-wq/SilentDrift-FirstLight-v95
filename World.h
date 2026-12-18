@@ -12,6 +12,7 @@
 #include "ThirdKnockStory141.h"
 #include "BreakwaterLens.h"
 #include "PassageHood.h"
+#include "EastHandoffTouch.h"
 #include "WallPoem147.h"
 // Stability collector only. No clock, allocation or persisted state in normal play.
 struct CheckpointObserver95 {
@@ -335,7 +336,7 @@ enum class Kind{Crew,Reactor,Order,Mainframe,Echo,Beacon,Ruin,Archive,Workshop,V
     ArchiveLift,ArchiveLobby,ArchiveMast,ArchiveCore,ArchiveWitness,ArchiveEpilogue,
     TideHub,TideEscort,TideReceiver,TideRelay,TideFlight,TideDock,WellConsole,WellSource,WellGate,RelayTerminal,RelayOutput,
     RescueDesk,RescueLanding,DispatchDesk,DispatchArena,HarborSignal,HarborLamp,HarborWatch,HarborDock,
-    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147,BreakwaterLens,PassageHood};
+    RiftStation,RiftGround,RiftRidge,RiftArena,WitnessHall,WitnessSource,RecallGate,RecallPanel,RecallBridge,ShoreRadio,DawnBreaker,ShipOrder,ArchiveEchoPad129,DawnGarden138,PostalSort143,WallPoem147,BreakwaterLens,PassageHood,EastHandoffTouch};
 struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V color;};
 #include "Tide.h"
 #include "Well.h"
@@ -361,6 +362,30 @@ struct Stop{Kind kind;int index;float x,z;const wchar_t *name,*title,*lines;V co
 #include "DawnAllocation.h"
 #include "ArchiveThreshold.h"
 #include "ArchiveMasts.h"
+// The original conduit/pad meshes own this space. If old geometry occupies
+// the draft location, both the fixture and its optional action stay absent.
+inline bool eastHandoffSiteClear(){
+    static const bool clear=[] {
+        const V plinth{EastHandoffTouch::x,0.f,EastHandoffTouch::z};
+        const V stand{EastHandoffTouch::standX,0.f,EastHandoffTouch::standZ};
+        const auto d=[](V at,V a,V b){
+            a.y=b.y=at.y=0.f;
+            const V line=b-a;
+            const float u=std::clamp(dot(at-a,line)/std::max(.0001f,dot(line,line)),0.f,1.f);
+            return horizontal(at,a+line*u);
+        };
+        const auto& paths=archiveConduits();
+        if(paths[1].empty())return false;
+        const V clock=archiveClockPad(),receiver=paths[1].front();
+        if(horizontal(plinth,clock)<EastHandoffTouch::fixtureRadius+1.65f||horizontal(stand,clock)<2.f||
+           horizontal(plinth,receiver)<EastHandoffTouch::fixtureRadius+1.43f||horizontal(stand,receiver)<1.75f)return false;
+        for(const auto& path:paths)for(size_t k=1;k<path.size();++k){
+            if(d(plinth,path[k-1],path[k])<EastHandoffTouch::fixtureRadius+.295f||d(stand,path[k-1],path[k])<.54f)return false;
+        }
+        return d(plinth,clock,receiver)>=EastHandoffTouch::fixtureRadius+.35f&&d(stand,clock,receiver)>=.60f;
+    }();
+    return clear;
+}
 inline const auto& flightStops(){
     static const std::array<Stop,12> list={{
         {Kind::Crew,0,4.2f,-15,L"林照夜",L"掌心的钟纹",L"手还疼吗？刚才你一攥拳，守卫就慢了一步。到灯下我教你再试一次。\n我得去动力舱重启主机，好让大家上舰桥。跟我走，我开隔舱门。\n想先去探路也行，右舷检修道也通动力舱。",{1,.63f,.34f}},
@@ -1334,6 +1359,41 @@ public:
            in.attack||in.parry||in.pulse||in.shield||in.spell||in.trace)passageHood.open=false;
         passageHood.advance(dt,time);
     }
+    EastHandoffTouch::Run eastHandoff;
+    bool eastHandoffSafe()const{
+        using namespace EastHandoffTouch;
+        if(preview||s.chapter!=4||s.hp<=0.f||!(s.finalArc&ArchiveEast)||
+           !bit(s.dead,23)||!bit(s.dead,24)||((s.finalArc&ArchiveDuel)&&!bit(s.dead,CaptainId))||
+           !talk.title.empty()||witness.active()||rescue.active||!grounded||
+           swimming||climbing||gliding||guard>0.f||dash>0.f||pose>0.f||spellPose>0.f||
+           trace.state!=TraceState::Idle||time-lastHurt<2.0f||
+           std::hypot(s.at.x-EastHandoffTouch::x,s.at.z-EastHandoffTouch::z)>EastHandoffTouch::leave||!eastHandoffSiteClear())return false;
+        return std::none_of(enemies.begin(),enemies.end(),[&](const Enemy& e){
+            if(e.hp<=0.f||std::abs(e.at.y-s.at.y)>5.f)return false;
+            const float gap=horizontal(s.at,e.at);
+            return gap<((e.charge>0.f||e.warning>0.f||e.boss)?18.f:10.f);
+        });
+    }
+    const Stop* eastHandoffTarget()const{
+        using namespace EastHandoffTouch;
+        if(eastHandoff.active||eastHandoff.press>.02f||!eastHandoffSafe()||
+           !approach(s.at.x,s.at.z,std::sin(facing),std::cos(facing)))return nullptr;
+        static const Stop stop{Kind::EastHandoffTouch,0,EastHandoffTouch::pressX,EastHandoffTouch::pressZ,EastHandoffTouch::action,EastHandoffTouch::title,L"",{.77f,.70f,.58f}};
+        return &stop;
+    }
+    static bool eastHandoffHandsBusy(const Input& in){
+        return in.attack||in.parry||in.dodge||in.jump||in.holdJump||in.shield||in.trace||
+            in.pulse||in.spell||in.sprint||std::hypot(in.forward,in.right)>.12f;
+    }
+    void stepEastHandoff(float dt,const Input& in){
+        if(!eastHandoff.active&&eastHandoff.press<=0.f){eastHandoff.cue=0;return;}
+        const bool stillAt=EastHandoffTouch::approach(s.at.x,s.at.z,std::sin(facing),std::cos(facing));
+        eastHandoff.step(dt,!target&&stillAt&&!eastHandoffHandsBusy(in)&&eastHandoffSafe());
+    }
+    // A post-consent normal Archive route renders no live Lin follower.
+    // Do not derive presence from s.crew or reuse a staged cutscene acting mark.
+    void beginEastHandoff(){if(eastHandoffTarget())eastHandoff.begin(false);}
+
     // One optional pre-restart listen at the actual stationary radio operator.
     // The beat is local presentation, never a Save field or the recruit action.
     struct ThirdKnock141 {
@@ -1770,6 +1830,7 @@ public:
             (!bit(s.crew,0)&&cut(-8.1f)&&!ShipServicePassage.contains(s.at.x,s.at.z));
     }
     void rebuild(bool regionalTravel=false){
+        eastHandoff={};
         resetPassageHood();
         stopBreakwaterLens();
         stopWallPoem147();
@@ -2357,6 +2418,7 @@ public:
     }
     void message(const wchar_t* text){status=text;statusTimer=3.4f;}
     void popup(std::wstring title,std::wstring body,std::wstring first,std::function<void()> accept={},std::wstring second={},std::function<void()> alt={}){
+        eastHandoff.active=false;eastHandoff.cue=0;eastHandoff.companion=0;
         talk={std::move(title),std::move(body),std::move(first),std::move(second),std::move(accept),std::move(alt)};
     }
     void choose(bool second=false){auto action=second?talk.alternate:talk.accept;talk={};if(action)action();}
@@ -3493,6 +3555,7 @@ public:
         }
         case Kind::BreakwaterLens: if(breakwaterLensTarget())breakwaterLens.press(time); break;
         case Kind::PassageHood: if(passageHoodTarget())passageHood.press(time); break;
+        case Kind::EastHandoffTouch: beginEastHandoff(); break;
         case Kind::WallPoem147: startWallPoem147(); break;
         case Kind::PostalSort143:
             operatePostalSort143(p);
@@ -4877,6 +4940,9 @@ public:
         if(!target)target=wallPoemTarget147();
         if(!target)target=breakwaterLensTarget();
         if(!target)target=passageHoodTarget();
+        // Run only after every real and optional original target resolves.
+        stepEastHandoff(dt,in);
+        if(!target&&!nearSurvey116()&&!eastHandoffHandsBusy(in))target=eastHandoffTarget();
         if(in.interact&&!handleWellCore()){
             if(target){
                 if(target->kind==Kind::PassageHood){

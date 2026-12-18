@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v154";
+        base/=L"SilentDrift-FirstLight-v155";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v154\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v155\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v154\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v155\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -101,6 +101,7 @@ struct WindowPlayTraceV99 {
 #include "WallPoemArt147.h"
 #include "BreakwaterLensArt.h"
 #include "PassageHoodArt.h"
+#include "EastHandoffArt.h"
 #include "ArchiveReceiptReveal.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
@@ -4308,14 +4309,15 @@ class Renderer {
         const Vertex otTip=otPalm(otTipX,otTipY,otWarm,.059f);
         terminalPointing=project(otTip.pos-otOrigin,terminalTipX,terminalTipY);
     }
-    void drawGroundedPlayerCel(const PlayerFooting& pose,V eye,V origin){
+    void drawGroundedPlayerCel(const PlayerFooting& pose,V eye,V origin,V eastHandoffLean={}){
         heroInkSupport=pose.contact;
         heroStrideCell=pose.cell+(pose.picture==Picture::HeroFrontRest?24:pose.picture==Picture::HeroForward?20:pose.picture==Picture::HomewardRest?14:pose.picture==Picture::Homeward?10:0);
         auto& sheet=loadPicture(pose.picture);
         std::vector<Vertex> vertices;
         vertices.reserve(6);
         appendWorldCel(vertices,sheet,pose.cell,pose.foot+origin,eye+origin,pose.height,
-            pose.mirror,0.f,pose.pivot,1.f,nullptr,XMFLOAT4{},false,pose.coat,pose.grade);
+            pose.mirror,0.f,pose.pivot,1.f,nullptr,XMFLOAT4{},false,pose.coat,pose.grade,
+            eastHandoffLean*.036f,eastHandoffLean*.056f);
         poseTerminalArm(vertices,pose,origin);
         if(inspectActorShadowPixels&&inspectNear87)
             for(auto& v87:vertices)if(v87.material==92.f)v87.material=924.f;
@@ -5012,6 +5014,18 @@ class Renderer {
         if(passageHoodBase)bindDraw(passageHoodBase.Get(),passageHoodBaseCount);
         const auto slot=static_cast<unsigned>(std::lround(sat(game.passageHood.angle)*passageHoodSteps));
         if(passageHoodMeshes[slot])bindDraw(passageHoodMeshes[slot].Get(),passageHoodCounts[slot]);
+    }
+    static constexpr unsigned eastHandoffSteps=14u;
+    ComPtr<ID3D11Buffer> eastHandoffFixture;
+    UINT eastHandoffFixtureCount=0;
+    std::array<ComPtr<ID3D11Buffer>,eastHandoffSteps+1> eastHandoffStroke;
+    std::array<UINT,eastHandoffSteps+1> eastHandoffCount{};
+    void drawEastHandoff(const Game& game){
+        if(game.s.chapter!=4||!eastHandoffFixture||
+           std::hypot(game.s.at.x-EastHandoffTouch::x,game.s.at.z-EastHandoffTouch::z)>31.f)return;
+        bindDraw(eastHandoffFixture.Get(),eastHandoffFixtureCount);
+        const unsigned k=game.eastHandoff.press>=1.f?eastHandoffSteps:std::min(eastHandoffSteps-1u,static_cast<unsigned>(sat(game.eastHandoff.press)*eastHandoffSteps));
+        if(eastHandoffStroke[k])bindDraw(eastHandoffStroke[k].Get(),eastHandoffCount[k]);
     }
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
@@ -6199,6 +6213,14 @@ public:
             PassageHood::shoulderMarks(hood,progress);
             passageHoodMeshes[i]=staticBuffer(inWorld(hood),passageHoodCounts[i]);
         }
+        if(eastHandoffSiteClear()){
+            Mesh eastFixture;EastHandoffTouch::appendFixture(eastFixture);
+            eastHandoffFixture=staticBuffer(eastFixture,eastHandoffFixtureCount);
+            for(unsigned k=0;k<=eastHandoffSteps;++k){
+                Mesh stroke;EastHandoffTouch::appendMotion(stroke,float(k)/float(eastHandoffSteps));
+                eastHandoffStroke[k]=staticBuffer(stroke,eastHandoffCount[k]);
+            }
+        }
         // Build once with the hull on this renderer's device; buffers share its lifetime.
         Mesh poem147;
         WallPoem147::appendFixture(poem147,FlightWorldOrigin);
@@ -6795,6 +6817,7 @@ public:
             drawThirdKnockGrille141(game,origin);
             drawPostalShelf143(game);
             drawBreakwaterLens(game);
+            drawEastHandoff(game);
         }
         if(inlaysDrawn)bindDraw(vaultInlays.Get(),vaultInlayCount);
         if(endingRing){bindDraw(archiveCollector.Get(),archiveCollectorCount);collectorDrawn=true;}
@@ -6859,7 +6882,10 @@ public:
             if(probeMember92>=0)captureSoles92(1);
         }
         if(enableWorldPlayer&&followCamera&&!title&&!cinemaCamera&&game.grounded)
-            drawGroundedPlayerCel(heroPose,eye,origin);
+            drawGroundedPlayerCel(heroPose,eye,origin,
+                game.s.chapter==4&&game.eastHandoff.active&&terminalLift<=.001f&&game.eastHandoffSafe()?
+                unit(V{EastHandoffTouch::pressX-game.s.at.x,0.f,EastHandoffTouch::pressZ-game.s.at.z})*
+                    EastHandoffTouch::protagonistReach(game.eastHandoff):V{});
         if(probeMember92>=0)captureSoles92(2);
         contactSamples[0].drawn=playerCelDrawn;
         // The player now owns its depth before the transparent, depth-read
