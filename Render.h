@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v153";
+        base/=L"SilentDrift-FirstLight-v154";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v153\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v154\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v153\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v154\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -101,6 +101,7 @@ struct WindowPlayTraceV99 {
 #include "WallPoemArt147.h"
 #include "BreakwaterLensArt.h"
 #include "PassageHoodArt.h"
+#include "ArchiveReceiptReveal.h"
 #include "DawnGardenArt138.h"
 #include "Assets.h"
 #include "HeroRearArt.h"
@@ -1235,6 +1236,16 @@ float4 shadeWorldMesh(Pixel i,bool face){
         // The same cloud crosses both the near ground and the painted ridges.
         const float cloud=cloudNoise((q+eyeTime.w*float2(-.81,.35))*.041);
         lit*=1-.17*smoothstep(.15,.53,cloud);
+        // Contact only on the two planted BreakwaterLensArt toes. Darken the
+        // actual shore pixels, not a lifted or camera-facing shadow quad.
+        const float2 footing153=q-float2(-39.35,78.30);
+        [branch] if(distance<28.&&all(abs(footing153)<float2(1.20,1.20))){
+            const float2 uv153=float2(dot(footing153,float2(.7433,-.6689)),dot(footing153,float2(.6689,.7433)));
+            const float v153=(uv153.y-.52)/.226;
+            const float2 side153=(uv153.x-float2(-.21,.55))/.254;
+            const float reach153=v153*v153+min(side153.x*side153.x,side153.y*side153.y);
+            lit*=1.-.34*(1.-smoothstep(.22,1.,reach153))*(1.-smoothstep(15.,28.,distance));
+        }
     }
 
     if(i.material==34){
@@ -6253,6 +6264,7 @@ public:
         }
         dawnFerryTerrain=staticBuffer(dawnLocal,dawnFerryTerrainSize);
         Mesh archiveLocal=makeArchive();
+        ArchiveReceiptReveal::append(archiveLocal);
         const auto liftExtent127=archiveLocal.vertices.size();
         appendArchiveSouth127(archiveLocal);
         archive=staticBuffer(tileMesh(archiveLocal,archiveTiles),archiveSize);

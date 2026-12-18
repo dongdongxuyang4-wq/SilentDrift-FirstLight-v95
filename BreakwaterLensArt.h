@@ -15,10 +15,42 @@ inline void slab(Mesh& m,V a,V b,V c,V d,float depth,V top,V edge){
 inline void beam(Mesh& m,V at,float a,float b,float c,float d,float h,float depth,V top,V edge){
     slab(m,rect(at,a,c,h),rect(at,a,d,h),rect(at,b,d,h),rect(at,b,c,h),depth,top,edge);
 }
+inline void plantedFrontFoot(Mesh& m,V at,float mountU,float toeU){
+    // Small splayed strut under the existing shelf. Top enters the shelf;
+    // all four corners of its shoe follow the actual rendered hillside.
+    constexpr float toeV=.52f; // Keep Render.h's two terrain contact receivers here.
+    constexpr float across[]{-1.f,-1.f,1.f,1.f},along[]{-1.f,1.f,1.f,-1.f};
+    std::array<V,4> shoulder{},lower{},sole{},buried{};
+    for(unsigned i=0;i<4;++i){
+        const float a=across[i],b=along[i];
+        shoulder[i]=rect(at,mountU+.116f*a,.237f+.087f*b,.49f);
+        V p=rect(at,toeU+.103f*a,toeV+.095f*b,0);
+        p.y=ground(p.x,p.z)+.023f;
+        lower[i]=p;
+        p=rect(at,toeU+.167f*a,toeV+.142f*b,0);
+        p.y=ground(p.x,p.z);
+        sole[i]=p+V{0,.051f,0};
+        buried[i]=p-V{0,.066f,0};
+    }
+    const V shoulders=rgb(136,133,111),flank=rgb(96,104,93),iron=rgb(78,86,76);
+    m.quad(sole[0],sole[1],sole[2],sole[3],shoulders);
+    for(unsigned i=0;i<4;++i){
+        const unsigned n=(i+1)%4;
+        const V strut=i==1?shoulders:flank;
+        m.quad(shoulder[n],shoulder[i],lower[i],lower[n],strut);
+        m.quad(sole[n],sole[i],buried[i],buried[n],iron);
+    }
+    // Small fastening strap following the real front face, not a loose marker.
+    const V lip=toward*.004f;
+    const V a=mix(shoulder[1],shoulder[2],.67f),b=mix(shoulder[1],shoulder[2],.83f);
+    const V c=mix(lower[1],lower[2],.83f),d=mix(lower[1],lower[2],.67f);
+    m.quad(mix(b,c,.18f)+lip,mix(a,d,.18f)+lip,mix(a,d,.81f)+lip,mix(b,c,.81f)+lip,rgb(145,113,76));
+}
 inline void fixture(Mesh& m){
     const V at=datum(),stone=rgb(112,118,113),salt=rgb(145,153,136),sideStone=rgb(71,82,79);
     const V bronze=rgb(153,112,62),gun=rgb(54,67,66);
-    for(float u:{-.49f,.49f})for(float v:{-.29f,.25f}){
+    for(float u:{-.49f,.49f}){
+        constexpr float v=-.29f; // Existing rear pair remains in its old sockets.
         float low=at.y+100.f;
         for(float uOffset:{-.14f,.14f})for(float vOffset:{-.14f,.14f}){
             const V corner=rect(at,u+uOffset,v+vOffset,0.f);
@@ -26,6 +58,8 @@ inline void fixture(Mesh& m){
         }
         beam(m,at,u-.14f,u+.14f,v-.14f,v+.14f,.53f,at.y+.53f-low+.17f,stone,sideStone);
     }
+    plantedFrontFoot(m,at,-.245f,-.21f);
+    plantedFrontFoot(m,at,.49f,.55f);
     beam(m,at,-.72f,.72f,-.43f,.41f,.53f,.13f,salt,sideStone);
     beam(m,at,-.58f,.58f,-.40f,-.23f,.64f,.16f,stone,sideStone);
     const auto edge=[&](float a,float b,float c,float d,float lift,V color){

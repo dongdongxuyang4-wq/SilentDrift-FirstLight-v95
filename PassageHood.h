@@ -2,7 +2,7 @@
 #include <algorithm>
 
 namespace PassageHood {
-constexpr float postX=5.25f,postZ=-5.11f,standX=6.10f,standZ=-6.05f;
+constexpr float postX=7.55f,postZ=-5.11f,standX=6.55f,standZ=-6.18f;
 constexpr float reach=1.58f,leave=1.92f;
 constexpr wchar_t action[]=L"拨开检修口挡片";
 constexpr wchar_t title[]=L"右舷检修道";

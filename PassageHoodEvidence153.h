@@ -76,13 +76,14 @@ void verifyPassageHoodRoute153(const std::filesystem::path& dir153,bool accompan
     require153(!g.passageHood.open&&g.passageHood.angle==0.f,"Walking past was not optional");
     saveFrame153("03-pass-without-operating","ordinary-walk");
     walk153(stand153);
-    face153({PassageHood::postX,0.f,PassageHood::postZ});
+    face153({5.77f,0.f,-3.92f});
     require153(g.target&&g.target->kind==Kind::PassageHood,"Original input did not reach the inspect prompt");
     key(e153,true);key(dodge153,true);step153();release153();
     require153(!g.passageHood.open&&g.passageHood.angle==0.f,"E plus dodge improperly activated optional inspection");
     saveFrame153("04-prioritize-dodge","E+dodge");
     pause153(18);
     walk153(stand153);
+    face153({5.77f,0.f,-3.92f});
     require153(g.target&&g.target->kind==Kind::PassageHood&&g.firstWatch==accompanied153,"Legitimate post-dodge E missing");
     saveFrame153("05-closed-read","normal-view");
     key(e153,true);step153();key(e153,false);pause153(19);

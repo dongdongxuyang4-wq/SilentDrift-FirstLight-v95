@@ -1,9 +1,11 @@
 ﻿#pragma once
 #include <cmath>
 
-// Local lower-deck geometry. The old rail is not rebuilt or sampled as water.
+// Local lower-deck geometry. Only the bracket moves to the existing starboard outer post.
 namespace PassageHood {
 constexpr float axleY=1.017f,axleZ=postZ+.020f;
+// The new whole assembly fits x=[7.509,7.612] behind the original outer rail line.
+constexpr float outboardX(float oldX){return postX+.010f+(oldX-5.25f)*.49f;}
 inline void slab(Mesh& m,V a,V b,V c,V d,float depth,V top,V wall){
     const V down{0,-depth,0};
     m.quad(a,b,c,d,top);
@@ -14,9 +16,11 @@ inline void slab(Mesh& m,V a,V b,V c,V d,float depth,V top,V wall){
     m.quad(a,d,d+down,a+down,wall);
 }
 inline void box(Mesh& m,float x1,float x2,float z1,float z2,float y0,float y1,V top,V wall){
-    slab(m,{x1,y1,z1},{x1,y1,z2},{x2,y1,z2},{x2,y1,z1},y1-y0,top,wall);
+    const float left=outboardX(x1),right=outboardX(x2);
+    slab(m,{left,y1,z1},{left,y1,z2},{right,y1,z2},{right,y1,z1},y1-y0,top,wall);
 }
 inline void axle(Mesh& m,float start,float end,float y,float z,float radius,V color){
+    start=outboardX(start);end=outboardX(end);
     for(unsigned k=0;k<12;++k){
         const float a=float(k)*2.f*PI/12.f,b=float(k+1)*2.f*PI/12.f;
         const V u{0.f,y+std::cos(a)*radius,z+std::sin(a)*radius};
@@ -30,9 +34,9 @@ inline void axle(Mesh& m,float start,float end,float y,float z,float radius,V co
 inline void fixture(Mesh& m){
     const V rail=rgb(67,92,97),steel=rgb(75,88,95),ring=rgb(164,128,79);
     // Post top is y=.77, shaft above. Cuff crosses .77; cheek rises from it.
-    // Actual fixture/shade x bounds [5.146,5.357] remain inside the old railing.
+    // Actual fixture/shade x bounds [7.509,7.612] stay behind the inner face and inside the outer deck edge.
     // The rear stem is mortised into the real post collar. All swept plate
-    // surfaces have z >= axleZ-.005 and remain between x=[5.172,5.326].
+    // surfaces have z >= axleZ-.005 and use the same scaled x axis as both support cheeks.
     box(m,5.189f,5.304f,postZ-.058f,axleZ-.012f,.719f,.822f,ring,rail);
     box(m,5.190f,5.304f,axleZ-.065f,axleZ-.034f,.805f,1.065f,steel,rail);
     box(m,5.149f,5.166f,axleZ-.060f,axleZ+.035f,.967f,1.079f,ring,rail);
@@ -50,7 +54,7 @@ inline void hood(Mesh& m,float value){
     const float cs=std::cos(angle),sn=std::sin(angle);
     const V casePaint=rgb(55,74,79),worn=rgb(160,125,80);
     const auto p=[&](float x,float l,float localY){
-        return V{x,axleY-l*cs+localY*sn,axleZ+l*sn+localY*cs};
+        return V{outboardX(x),axleY-l*cs+localY*sn,axleZ+l*sn+localY*cs};
     };
     const auto face=[&](float l,float r,float a,float b,float lift,V tint){
         m.quad(p(l,a,lift),p(l,b,lift),p(r,b,lift),p(r,a,lift),tint);
@@ -74,9 +78,9 @@ inline void shoulderMarks(Mesh& m,float value){
     // emissive trail, global lighting change, or paint extended into a wall.
     struct Scar {float x,z,run,side;};
     static constexpr Scar scuffs[]{
-        {5.91f,-4.72f,.44f,.071f},{5.52f,-3.51f,.58f,.065f},{5.14f,-2.32f,.55f,.057f}
+        {7.01f,-4.72f,.44f,.085f},{6.91f,-3.51f,.58f,.075f},{6.63f,-2.32f,.55f,.065f}
     };
-    const V path=unit(V{-.32f,0.f,.95f}),across{path.z,0.f,-path.x};
+    const V path=unit(V{-.22f,0.f,.975f}),across{path.z,0.f,-path.x};
     for(unsigned i=0;i<3;++i){
         const auto& s=scuffs[i];
         const float glim=smooth((t-float(i)*.18f)/.56f);
