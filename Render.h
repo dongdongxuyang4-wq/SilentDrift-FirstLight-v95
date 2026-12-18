@@ -30,7 +30,7 @@ struct WindowPlayTraceV99 {
             throw std::invalid_argument("Invalid trace label");
         Path base=LR"(D:\SilentDrift\Reviews)";
         if(!realDir(base.parent_path())||!realDir(base))throw std::runtime_error("Unsafe trace parent");
-        base/=L"SilentDrift-FirstLight-v157";
+        base/=L"SilentDrift-FirstLight-v158";
         std::filesystem::create_directory(base);
         if(!realDir(base))throw std::runtime_error("Unsafe trace candidate directory");
         Path out=base/(L"window-play-"+std::wstring(slug));
@@ -41,7 +41,7 @@ struct WindowPlayTraceV99 {
         LARGE_INTEGER q{};if(!QueryPerformanceFrequency(&q))throw std::runtime_error("No QPC");
         frequency=q.QuadPart;
         std::ofstream pending(root/L"status.txt");
-        pending<<"version=FirstLight-v157\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
+        pending<<"version=FirstLight-v158\nclosed=0\nqpc_hz="<<frequency<<"\ndisplay_events=not_recorded\n";
         pending.close();if(!pending)throw std::runtime_error("Cannot create trace status");
         rows.reserve(Capacity);
     }
@@ -73,7 +73,7 @@ struct WindowPlayTraceV99 {
         for(const auto& r:rows) raw<<r.seq<<','<<r.begin<<','<<r.end<<','<<r.hostBegin<<','<<r.hostEnd<<','<<r.hr<<','<<r.width<<','<<r.height<<','<<r.chapter<<','<<r.screen<<','<<r.deck<<','<<r.flags<<','<<r.epoch<<'\n';
         raw.close();if(!raw)throw std::runtime_error("Cannot write trace CSV");
         std::ofstream done(root/L"summary.txt");
-        done<<"version=FirstLight-v157\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
+        done<<"version=FirstLight-v158\nclosed="<<int(clean)<<"\nqpc_hz="<<frequency<<"\npresent_attempts="<<attempts<<"\nrows="<<rows.size()<<"\noverflow_rows="<<dropped<<"\ndisplay_events=not_recorded\n";
         done.close();if(!done)throw std::runtime_error("Cannot finalize trace summary");
         finalized=true;
     }
@@ -4317,7 +4317,8 @@ class Renderer {
         vertices.reserve(6);
         appendWorldCel(vertices,sheet,pose.cell,pose.foot+origin,eye+origin,pose.height,
             pose.mirror,0.f,pose.pivot,1.f,nullptr,XMFLOAT4{},false,pose.coat,pose.grade,
-            eastHandoffLean*.036f,eastHandoffLean*.056f);
+            eastHandoffLean*.068f+V{0,-.048f*length(eastHandoffLean),0},
+            eastHandoffLean*.128f+V{0,-.067f*length(eastHandoffLean),0});
         poseTerminalArm(vertices,pose,origin);
         if(inspectActorShadowPixels&&inspectNear87)
             for(auto& v87:vertices)if(v87.material==92.f)v87.material=924.f;
@@ -5018,14 +5019,20 @@ class Renderer {
     static constexpr unsigned eastHandoffSteps=14u;
     ComPtr<ID3D11Buffer> eastHandoffFixture;
     UINT eastHandoffFixtureCount=0;
-    std::array<ComPtr<ID3D11Buffer>,eastHandoffSteps+1> eastHandoffStroke;
-    std::array<UINT,eastHandoffSteps+1> eastHandoffCount{};
+    static constexpr unsigned eastHandoffPhases=3u;
+    std::array<std::array<ComPtr<ID3D11Buffer>,eastHandoffSteps+1>,eastHandoffPhases> eastHandoffStroke;
+    std::array<std::array<UINT,eastHandoffSteps+1>,eastHandoffPhases> eastHandoffCount{};
     void drawEastHandoff(const Game& game){
         if(game.s.chapter!=4||!eastHandoffFixture||
            std::hypot(game.s.at.x-EastHandoffTouch::x,game.s.at.z-EastHandoffTouch::z)>31.f)return;
         bindDraw(eastHandoffFixture.Get(),eastHandoffFixtureCount);
         const unsigned k=game.eastHandoff.press>=1.f?eastHandoffSteps:std::min(eastHandoffSteps-1u,static_cast<unsigned>(sat(game.eastHandoff.press)*eastHandoffSteps));
-        if(eastHandoffStroke[k])bindDraw(eastHandoffStroke[k].Get(),eastHandoffCount[k]);
+        // Motion may be binned for reuse; stamping follows the real detents,
+        // keeping a pressed skin until its physical tray returns into the case.
+        const auto& visit=game.eastHandoff;
+        const unsigned phase=visit.press<=.001f?0u:visit.age>=EastHandoffTouch::latchContact?2u:
+            visit.age>=EastHandoffTouch::firstContact?1u:0u;
+        if(eastHandoffStroke[phase][k])bindDraw(eastHandoffStroke[phase][k].Get(),eastHandoffCount[phase][k]);
     }
     void drawThirdKnockGrille141(const Game& game,V origin){
         const auto& listen141=game.thirdKnock141;
@@ -6216,9 +6223,9 @@ public:
         if(eastHandoffSiteClear()){
             Mesh eastFixture;EastHandoffTouch::appendFixture(eastFixture);
             eastHandoffFixture=staticBuffer(eastFixture,eastHandoffFixtureCount);
-            for(unsigned k=0;k<=eastHandoffSteps;++k){
-                Mesh stroke;EastHandoffTouch::appendMotion(stroke,float(k)/float(eastHandoffSteps));
-                eastHandoffStroke[k]=staticBuffer(stroke,eastHandoffCount[k]);
+            for(unsigned phase=0;phase<eastHandoffPhases;++phase)for(unsigned k=0;k<=eastHandoffSteps;++k){
+                Mesh stroke;EastHandoffTouch::appendMotion(stroke,float(k)/float(eastHandoffSteps),phase);
+                eastHandoffStroke[phase][k]=staticBuffer(stroke,eastHandoffCount[phase][k]);
             }
         }
         // Build once with the hull on this renderer's device; buffers share its lifetime.

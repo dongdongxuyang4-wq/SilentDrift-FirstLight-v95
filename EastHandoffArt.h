@@ -25,7 +25,7 @@ inline void pressBox(Mesh& m,float l,float r,float f,float b,float down,float up
     quadVolume(m,{x+l,up,z+f},{x+l,up,z+b},{x+r,up,z+b},{x+r,up,z+f},up-down,top,side);
 }
 inline float serviceShelfY(){return stoneAt(x,z)+.95f;}
-inline float deckOfPaper(float shelf,float localZ){return shelf+.071f+.42f*(localZ+.11f);}
+inline float deckOfPaper(float shelf,float localZ){return shelf+.108f+.82f*(localZ+.19f);}
 inline void slopedVolume(Mesh& m,float shelf,float l,float r,float f,float b,float over,float depth,V top,V side){
     const float fy=deckOfPaper(shelf,f)+over,by=deckOfPaper(shelf,b)+over;
     quadVolume(m,{x+l,fy,z+f},{x+l,by,z+b},{x+r,by,z+b},{x+r,fy,z+f},depth,top,side);
@@ -56,29 +56,42 @@ inline void appendFixture(Mesh& m){
     pressBox(m,-.67f,-.39f,-.209f,-.164f,h+.022f,h+.072f,iron,slate);
     // The forward rim is below the angled tray's underside, never crossing its face.
     pressBox(m,.004f,.945f,-.243f,-.162f,h+.027f,h+.040f,oxide,iron);
-    for(float cheek:{-.021f,.955f})
-        slopedVolume(m,h,cheek-.018f,cheek+.018f,-.153f,.410f,.033f,.071f,ivory,slate);
-    // True fixed face at z+.103. Fitted to the slope, the paper and the two
-    // clips slide below its underside with 9mm minimum local clearance.
-    slopedVolume(m,h,-.035f,.965f,.103f,.423f,.064f,.050f,slate,iron);
-    slopedVolume(m,h,-.036f,.966f,.103f,.115f,.066f,.002f,brass,slate);
+    // The steeper receipt cradle is held by two full-height steel cheeks.
+    // Their bottoms key into the same frame, and their inner faces clear
+    // the travelling tray and fasteners throughout the existing slot.
+    for(float cheek:{-.021f,.955f}){
+        constexpr float from=-.188f,to=.427f,half=.017f;
+        const V a{x,h,z};
+        const auto top=[&](float u,float zz){return V{a.x+u,deckOfPaper(h,zz)+.026f,a.z+zz};};
+        const auto seat=[&](float u,float zz){return V{a.x+u,h+.022f,a.z+zz};};
+        const float l=cheek-half,r=cheek+half;
+        m.quad(top(l,from),top(l,to),top(r,to),top(r,from),ivory);
+        m.quad(top(l,to),top(l,from),seat(l,from),seat(l,to),slate);
+        m.quad(top(r,from),top(r,to),seat(r,to),seat(r,from),slate);
+        m.quad(top(l,from),top(r,from),seat(r,from),seat(l,from),iron);
+    }
+    // The same physical black cover: genuine shadow over stowed paper,
+    // not a HUD mask; keep both ends joined to the reprofiled cheeks.
+    slopedVolume(m,h,-.038f,.973f,.103f,.452f,.064f,.050f,slate,iron);
+    slopedVolume(m,h,-.039f,.974f,.103f,.115f,.066f,.002f,brass,slate);
 }
-inline void appendMotion(Mesh& m,float press){
+inline void appendMotion(Mesh& m,float press,unsigned sealedImpressions){
     press=clamp01(press);
     const float h=serviceShelfY();
     const V iron=rgb(61,65,68),walnut=rgb(104,82,63),heavyBrass=rgb(164,129,82);
-    const V brassRim=rgb(125,106,78),paper=rgb(217,199,159),bevel=rgb(126,99,75),cut=rgb(74,59,52);
-    const float d=.255f*slide(press);
-    const float palm=h+.178f-.071f*press;
-    pressBox(m,-.674f,-.386f,-.282f,-.176f,palm-.022f,palm,heavyBrass,walnut);
-    pressBox(m,-.645f,-.415f,-.274f,-.189f,palm,palm+.004f,walnut,iron);
+    const V brassRim=rgb(125,106,78),paper=rgb(225,210,177),bevel=rgb(132,104,81);
+    const V squareInk=rgb(70,54,52),diagonalInk=rgb(74,52,49);
+    const float d=.330f*slide(press);
+    const float palm=h+.188f-.086f*press;
+    pressBox(m,-.674f,-.386f,-.297f,-.176f,palm-.022f,palm,heavyBrass,walnut);
+    pressBox(m,-.645f,-.415f,-.287f,-.189f,palm,palm+.005f,walnut,iron);
     for(float s:{-.61f,-.45f})
         pressBox(m,s-.012f,s+.012f,-.240f,-.216f,h+.052f,palm-.011f,heavyBrass,iron);
 
     // Small tangible yoke transfers the palm stroke into the sloped runner.
     pressBox(m,-.462f,-.438f,-.226f,-.143f,h+.002f,h+.060f,walnut,iron);
     pressBox(m,-.508f,.057f,-.161f,-.128f,h-.007f,h+.016f,walnut,iron);
-    const float foot=.128f-d;
+    const float foot=.109f-d;
     slopedVolume(m,h,.018f,.048f,foot,foot+.026f,-.021f,.029f,walnut,iron);
     // Telescoping drive rod from the crossbar's end to the moving tray ear.
     const V heel{x+.039f,h+.011f,z-.142f},tip{x+.036f,deckOfPaper(h,foot+.019f)-.029f,z+foot+.019f};
@@ -92,39 +105,54 @@ inline void appendMotion(Mesh& m,float press){
     };
     rod(heel,mix(heel,tip,.57f),.015f,walnut);
     rod(mix(heel,tip,.51f),tip,.010f,heavyBrass);
-    slopedVolume(m,h,.003f,.926f,foot,.390f-d,-.010f,.013f,walnut,iron);
+    slopedVolume(m,h,.003f,.926f,foot,.441f-d,-.010f,.013f,walnut,iron);
     for(float edge:{.009f,.922f})
-        slopedVolume(m,h,edge-.008f,edge+.008f,.133f-d,.386f-d,.005f,.016f,brassRim,iron);
-    const float front=.133f-d,back=.386f-d;
-    slopedVolume(m,h,.018f,.914f,front,back,-.0095f,.003f,paper,walnut);
-    const auto row=[&](float l,float r,float f,float b,float p,float q,V pigment){
-        m.quad({x+l,deckOfPaper(h,f)+p,z+f},{x+l,deckOfPaper(h,b)+p,z+b},
-               {x+r,deckOfPaper(h,b)+q,z+b},{x+r,deckOfPaper(h,f)+q,z+f},pigment);
+        slopedVolume(m,h,edge-.008f,edge+.008f,.119f-d,.435f-d,.005f,.016f,brassRim,iron);
+    const float front=.117f-d,back=.435f-d;
+    slopedVolume(m,h,.018f,.914f,front,back,-.011f,.003f,paper,walnut);
+    const auto sheetPoint=[&](float u,float zz,float depth){
+        return V{x+u,deckOfPaper(h,zz)+depth,z+zz};
     };
-    const auto mark=[&](float middle,float lo,float hi,float f,float b){
-        constexpr float outer=.039f,inner=.017f;
-        row(lo,hi,front,f,0.f,0.f,paper);
-        row(lo,hi,b,back,0.f,0.f,paper);
-        row(lo,middle-outer,f,b,0.f,0.f,paper);
-        row(middle-outer,middle-inner,f,b,0.f,-.008f,bevel);
-        row(middle-inner,middle+inner,f,b,-.008f,-.008f,cut);
-        row(middle+inner,middle+outer,f,b,-.008f,0.f,bevel);
-        row(middle+outer,hi,f,b,0.f,0.f,paper);
-        const auto v=[&](float dx,float zz,float down){return V{x+middle+dx,deckOfPaper(h,zz)+down,z+zz};};
-        for(float zz:{f,b}){
-            m.tri(v(-outer,zz,0.f),v(-inner,zz,-.008f),v(inner,zz,-.008f),bevel);
-            m.tri(v(-outer,zz,0.f),v(inner,zz,-.008f),v(outer,zz,0.f),bevel);
+    const auto panel=[&](float l,float r,float f,float b,float depth,V pigment){
+        m.quad(sheetPoint(l,f,depth),sheetPoint(l,b,depth),sheetPoint(r,b,depth),sheetPoint(r,f,depth),pigment);
+    };
+    // These are two original stylised impression shapes, not text, glowing
+    // indicators or quest icons. Paper above each recess is truly absent.
+    const auto emboss=[&](float lo,float hi,float a,float b,float f,float backOfMark,
+                          unsigned required,bool square,V pigment){
+        panel(lo,hi,front,f,0.f,paper);
+        panel(lo,hi,backOfMark,back,0.f,paper);
+        panel(lo,a,f,backOfMark,0.f,paper);
+        panel(b,hi,f,backOfMark,0.f,paper);
+        if(sealedImpressions<required){panel(a,b,f,backOfMark,0.f,paper);return;}
+        constexpr int n=5;
+        const auto cuts=[&](int i,int j){
+            if(i<0||j<0||i>=n||j>=n)return false;
+            return square?(i==0||i==n-1||j==0||j==n-1):(std::abs(i-2)+std::abs(j-2)<=2);
+        };
+        const auto u=[&](int i){return mix(a,b,float(i)/float(n));};
+        const auto v=[&](int j){return mix(f,backOfMark,float(j)/float(n));};
+        const auto bevelWall=[&](float l,float zz,float r,float end){
+            m.quad(sheetPoint(l,zz,0.f),sheetPoint(r,end,0.f),
+                   sheetPoint(r,end,-.009f),sheetPoint(l,zz,-.009f),bevel);
+        };
+        for(int j=0;j<n;++j)for(int i=0;i<n;++i){
+            const bool groove=cuts(i,j);
+            panel(u(i),u(i+1),v(j),v(j+1),groove?-.009f:0.f,groove?pigment:paper);
+            if(!groove)continue;
+            if(!cuts(i-1,j))bevelWall(u(i),v(j),u(i),v(j+1));
+            if(!cuts(i+1,j))bevelWall(u(i+1),v(j+1),u(i+1),v(j));
+            if(!cuts(i,j-1))bevelWall(u(i+1),v(j),u(i),v(j));
+            if(!cuts(i,j+1))bevelWall(u(i),v(j+1),u(i+1),v(j+1));
         }
     };
-    // Real scars in the paper: the left shows at the first detent;
-    // a deeper-positioned right mark clears the hood at the second.
-    mark(.156f,.018f,.461f,.148f-d,.238f-d);
-    mark(.797f,.461f,.914f,.253f-d,.355f-d);
-    // Paper size cues, not glowing directions. Six even subdivisions sit
-    // along the same paper margin, beneath the two actual scars.
+    // At the first detent the square flange clears the real front face.
+    // The diagonal head writes its own larger impression at the second.
+    emboss(.018f,.460f,.063f,.348f,.126f-d,.248f-d,1u,true,squareInk);
+    emboss(.460f,.914f,.574f,.886f,.273f-d,.422f-d,2u,false,diagonalInk);
     for(int i=0;i<7;++i){
-        const float u=.156f+.641f*(float(i)/6.f),width=i==0||i==6?.007f:.004f;
-        row(u-width,u+width,.135f-d,.142f-d,.0006f,.0006f,bevel);
+        const float u=.206f+.523f*(float(i)/6.f),width=i==0||i==6?.006f:.003f;
+        panel(u-width,u+width,.119f-d,.124f-d,.0006f,bevel);
     }
 }
 }
